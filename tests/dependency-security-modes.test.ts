@@ -22,6 +22,12 @@ import {
   assessDependencyAdvisories,
 } from "../scripts/check-dependency-security.mjs";
 
+const callsAtImport = [
+  checks.braces.mock.calls.length,
+  checks.minimatch.mock.calls.length,
+  checks.picomatch.mock.calls.length,
+];
+
 const finding = {
   github_advisory_id: "GHSA-fc5q-39xc-vjpf",
   module_name: "picomatch",
@@ -32,9 +38,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("merged dependency check entry modes", () => {
   it("imports without invoking installed-package checks or the audit CLI", () => {
-    expect(checks.braces).not.toHaveBeenCalled();
-    expect(checks.minimatch).not.toHaveBeenCalled();
-    expect(checks.picomatch).not.toHaveBeenCalled();
+    expect(callsAtImport).toEqual([0, 0, 0]);
   });
 
   it("checks all root patch and source policies before accepting reviewed findings", () => {
