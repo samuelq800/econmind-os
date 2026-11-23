@@ -22,7 +22,7 @@ describe("expanded proposal catalog candidate is explicit, immutable and unappro
       (p: { id: string }) =>
         p.id === "postwar-complete-opening-inventory-read-repair",
     );
-    expect(item.reviewOrder).toBe(80);
+    expect(item.reviewOrder).toBe(81);
     expect(item.definedFunctions).toEqual([
       "postwar_complete_opening_inventory_document",
       "publish_postwar_complete_opening_inventory",
@@ -267,12 +267,12 @@ describe("expanded proposal catalog candidate is explicit, immutable and unappro
       "EXPLICIT_FULL_IMMUTABLE_CANDIDATE_SHA_REQUIRED",
     );
   });
-  it("has an explicit eighty-eight-file dependency order and no pretend final SHA", async () => {
+  it("has an explicit ninety-four-file dependency order and no pretend final SHA", async () => {
     const { policy } = await loadPostwarExpandedProposalPolicy();
     expect(policy.sourceCommit).toBeNull();
     expect(policy.installationAllowed).toBe(false);
     expect(policy.migrationApproval).toBe("NOT_GRANTED");
-    expect(policy.proposals).toHaveLength(88);
+    expect(policy.proposals).toHaveLength(94);
     const seen = new Set<string>();
     for (const p of policy.proposals) {
       expect(p.path).toBe(`database/proposals/${p.id}.sql`);
@@ -280,15 +280,15 @@ describe("expanded proposal catalog candidate is explicit, immutable and unappro
       expect(p.registration).toBe("UNREGISTERED_SOURCE_PROPOSAL");
       seen.add(p.id);
     }
-    expect(policy.registeredMigrationCount + policy.proposals.length).toBe(111);
+    expect(policy.registeredMigrationCount + policy.proposals.length).toBe(117);
     expect(
       policy.proposals.filter(
         (p: { disposition: string }) => !p.disposition.startsWith("EXCLUDED_"),
       ).length,
-    ).toBe(86);
+    ).toBe(92);
     expect(
       policy.proposals.map((p: { reviewOrder: number }) => p.reviewOrder),
-    ).toEqual(Array.from({ length: 88 }, (_, i) => i + 1));
+    ).toEqual(Array.from({ length: 94 }, (_, i) => i + 1));
     expect([...seen]).toContain("social-operating-match-publisher");
     expect([...seen]).toContain("postwar-social-current-derived-read");
     expect(

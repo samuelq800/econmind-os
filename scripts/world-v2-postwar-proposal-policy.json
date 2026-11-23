@@ -6,7 +6,7 @@
   "projectRef": "vimksjrhaxdpnkvgsavz",
   "registeredManifestSha256": "e675bd8bd18ba6c51aeffa674320dba3ac79299b7e12eeef834fe28547f9025e",
   "registeredMigrationCount": 23,
-  "proposalPolicy": "Fixed 84-proposal source inventory and dependency review order only; no installation order, migration approval or final World SHA selected",
+  "proposalPolicy": "Fixed 94-proposal source inventory; isolated fresh installation order is derived by world-v2-postwar-installation-plan.mjs. No production migration approval or final World SHA selected.",
   "proposals": [
     {
       "id": "runtime-read-binding-storage",
@@ -4434,6 +4434,43 @@
       "runtimePrerequisites": ["postwar-social-employment-creation"]
     },
     {
+      "id": "postwar-budget-frame-state-hash-once",
+      "path": "database/proposals/postwar-budget-frame-state-hash-once.sql",
+      "reviewOrder": 62,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": ["postwar-paged-current-projection"],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": ["world_v2_postwar_projection_owner"],
+      "createdRelations": [],
+      "definedFunctions": ["postwar_apply_current_frame_page"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "4d7e15bfc0830b7ec78059c98ec9c5665364ccb5ba691acbdf9b409cb9113bbb",
+      "sourceEvidenceCommit": "2d0ff89487c20b32d1d1f175eeb8b35068bfdd78",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.postwar_apply_current_frame_page(text,text,jsonb)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.postwar_apply_current_frame_page(text,text,jsonb)"
+      ],
+      "installationNote": "Historical reducer is installed before postwar-mixed-industry-current-effects, whose original body is required by the pending-programme guarded successor. Never append this older body after Social application support."
+    },
+    {
       "disposition": "CANDIDATE_OFFICE_OPERATION_SOURCE_NOT_INSTALLATION",
       "baselineDependencies": [
         "0002_world_v2_command_event_ledger",
@@ -4462,7 +4499,7 @@
       ],
       "id": "postwar-industry-run-custody",
       "path": "database/proposals/postwar-industry-run-custody.sql",
-      "reviewOrder": 62,
+      "reviewOrder": 63,
       "dependencies": [
         "postwar-industry-intake-binding",
         "postwar-industry-first-day-source",
@@ -4532,7 +4569,7 @@
       ],
       "id": "postwar-industry-run-history",
       "path": "database/proposals/postwar-industry-run-history.sql",
-      "reviewOrder": 63,
+      "reviewOrder": 64,
       "dependencies": [
         "postwar-industry-run-custody",
         "social-operating-custody",
@@ -4613,7 +4650,7 @@
       ],
       "id": "postwar-industry-work-custody",
       "path": "database/proposals/postwar-industry-work-custody.sql",
-      "reviewOrder": 64,
+      "reviewOrder": 65,
       "dependencies": [
         "postwar-industry-run-custody",
         "postwar-industry-first-day-source",
@@ -4696,7 +4733,7 @@
       ],
       "id": "postwar-industry-work-publication",
       "path": "database/proposals/postwar-industry-work-publication.sql",
-      "reviewOrder": 65,
+      "reviewOrder": 66,
       "dependencies": [
         "postwar-industry-work-custody",
         "postwar-industry-production-source"
@@ -4787,7 +4824,7 @@
       ],
       "id": "postwar-industry-wage-history",
       "path": "database/proposals/postwar-industry-wage-history.sql",
-      "reviewOrder": 66,
+      "reviewOrder": 67,
       "dependencies": [
         "postwar-industry-run-history",
         "postwar-industry-work-custody",
@@ -4921,7 +4958,7 @@
         }
       ],
       "runtimeDependencies": ["postwar-source-revocation-fence"],
-      "reviewOrder": 67
+      "reviewOrder": 68
     },
     {
       "disposition": "CANDIDATE_OFFICE_OPERATION_SOURCE_NOT_INSTALLATION",
@@ -5000,7 +5037,7 @@
           "executeRoles": ["world_v2_postwar_projection_reader"]
         }
       ],
-      "reviewOrder": 68
+      "reviewOrder": 69
     },
     {
       "disposition": "CANDIDATE_OFFICE_OPERATION_SOURCE_NOT_INSTALLATION",
@@ -5038,7 +5075,8 @@
         "postwar-industry-work-custody",
         "postwar-industry-production-source",
         "postwar-office-derived-read",
-        "postwar-beneficial-housing-rent-custody"
+        "postwar-beneficial-housing-rent-custody",
+        "postwar-budget-frame-state-hash-once"
       ],
       "createdRoles": [],
       "reusedRoles": [
@@ -5137,7 +5175,7 @@
         }
       ],
       "runtimeDependencies": ["postwar-source-revocation-fence"],
-      "reviewOrder": 69,
+      "reviewOrder": 70,
       "runtimePrerequisites": ["postwar-social-employment-creation"]
     },
     {
@@ -5214,7 +5252,7 @@
           "rawSeedSelect": false
         }
       ],
-      "reviewOrder": 70
+      "reviewOrder": 71
     },
     {
       "disposition": "CANDIDATE_OFFICE_OPERATION_SOURCE_NOT_INSTALLATION",
@@ -5245,7 +5283,7 @@
       ],
       "id": "postwar-industry-paid-work-read",
       "path": "database/proposals/postwar-industry-paid-work-read.sql",
-      "reviewOrder": 71,
+      "reviewOrder": 72,
       "dependencies": [
         "postwar-industry-production-source",
         "postwar-industry-first-day-source",
@@ -5313,7 +5351,7 @@
       ],
       "id": "postwar-captain-h0-current",
       "path": "database/proposals/postwar-captain-h0-current.sql",
-      "reviewOrder": 72,
+      "reviewOrder": 73,
       "dependencies": [
         "postwar-captain-current-derived-read",
         "postwar-paged-current-projection"
@@ -5402,7 +5440,7 @@
       ],
       "id": "postwar-industry-utility-custody",
       "path": "database/proposals/postwar-industry-utility-custody.sql",
-      "reviewOrder": 73,
+      "reviewOrder": 74,
       "dependencies": [
         "postwar-industry-first-day-source",
         "postwar-industry-run-history",
@@ -5568,7 +5606,7 @@
       ],
       "id": "postwar-industry-logistics-custody",
       "path": "database/proposals/postwar-industry-logistics-custody.sql",
-      "reviewOrder": 74,
+      "reviewOrder": 75,
       "dependencies": [
         "postwar-industry-first-day-source",
         "postwar-industry-run-history",
@@ -5718,7 +5756,7 @@
       ],
       "id": "postwar-mixed-industry-utility-effects",
       "path": "database/proposals/postwar-mixed-industry-utility-effects.sql",
-      "reviewOrder": 75,
+      "reviewOrder": 76,
       "dependencies": [
         "postwar-mixed-industry-current-effects",
         "postwar-industry-utility-custody",
@@ -5832,7 +5870,7 @@
       ],
       "id": "postwar-trade-current-projection",
       "path": "database/proposals/postwar-trade-current-projection.sql",
-      "reviewOrder": 76,
+      "reviewOrder": 77,
       "dependencies": [
         "postwar-paged-current-projection",
         "postwar-mixed-goods-omo-current-effects",
@@ -5945,7 +5983,7 @@
       ],
       "id": "postwar-source-revocation-fence",
       "path": "database/proposals/postwar-source-revocation-fence.sql",
-      "reviewOrder": 77,
+      "reviewOrder": 78,
       "dependencies": [
         "runtime-admission-publication",
         "runtime-read-binding-storage",
@@ -6159,7 +6197,7 @@
         }
       ],
       "runtimePrerequisites": ["postwar-source-revocation-fence"],
-      "reviewOrder": 78
+      "reviewOrder": 79
     },
     {
       "disposition": "CANDIDATE_OFFICE_OPERATION_SOURCE_NOT_INSTALLATION",
@@ -6250,12 +6288,12 @@
         }
       ],
       "runtimePrerequisites": ["postwar-source-revocation-fence"],
-      "reviewOrder": 79
+      "reviewOrder": 80
     },
     {
       "id": "postwar-complete-opening-inventory-read-repair",
       "path": "database/proposals/postwar-complete-opening-inventory-read-repair.sql",
-      "reviewOrder": 80,
+      "reviewOrder": 81,
       "disposition": "REQUIRED_COMPLETE_ADMITTED_INVENTORY_READ_REPAIR",
       "dependencies": [
         "postwar-office-derived-read",
@@ -6581,12 +6619,12 @@
         "RECORD_PREVIOUS_FUNCTION_SIGNATURE_OWNER_ACL_POLICY_TRIGGER_HASHES",
         "VERIFY_OWNED_FUNCTION_ACLS_AND_ROLE_MEMBERSHIPS_AFTER_REVIEWED_CHANGE"
       ],
-      "reviewOrder": 81
+      "reviewOrder": 82
     },
     {
       "id": "postwar-pending-programme-target-prefix",
       "path": "database/proposals/postwar-pending-programme-target-prefix.sql",
-      "reviewOrder": 82,
+      "reviewOrder": 83,
       "disposition": "CANDIDATE_EXACT_GUARDED_PENDING_PROGRAMME_TARGET_FORWARD",
       "dependencies": [
         "postwar-office-derived-read",
@@ -6845,7 +6883,7 @@
       ],
       "id": "postwar-industry-logistics-v2-utility-forward",
       "path": "database/proposals/postwar-industry-logistics-v2-utility-forward.sql",
-      "reviewOrder": 83,
+      "reviewOrder": 84,
       "disposition": "CANDIDATE_EXACT_LOGISTICS_V2_UTILITY_FORWARD",
       "dependencies": [
         "postwar-mixed-industry-utility-effects",
@@ -7016,12 +7054,12 @@
         }
       ],
       "runtimePrerequisites": ["postwar-source-revocation-fence"],
-      "reviewOrder": 84
+      "reviewOrder": 85
     },
     {
       "id": "isolated-world-clock",
       "path": "database/proposals/isolated-world-clock.sql",
-      "reviewOrder": 85,
+      "reviewOrder": 86,
       "disposition": "EXCLUDED_NOT_A_READ_DEPENDENCY",
       "dependencies": [],
       "baselineDependencies": [],
@@ -7040,7 +7078,7 @@
     {
       "id": "postwar-day-one-fx-quotes-read",
       "path": "database/proposals/postwar-day-one-fx-quotes-read.sql",
-      "reviewOrder": 86,
+      "reviewOrder": 87,
       "disposition": "CANDIDATE_BOUNDED_TREASURY_FX_QUOTE_READ",
       "dependencies": [
         "postwar-office-derived-read",
@@ -7102,7 +7140,7 @@
     {
       "id": "postwar-test-only-finite-clock-observation",
       "path": "database/proposals/postwar-test-only-finite-clock-observation.sql",
-      "reviewOrder": 87,
+      "reviewOrder": 88,
       "disposition": "EXCLUDED_TEST_ONLY_EXPLICIT_FINITE_CLOCK",
       "dependencies": ["world-command-execution-registration"],
       "baselineDependencies": [
@@ -7212,7 +7250,7 @@
       },
       "id": "postwar-social-application-prefix",
       "path": "database/proposals/postwar-social-application-prefix.sql",
-      "reviewOrder": 88,
+      "reviewOrder": 89,
       "disposition": "CANDIDATE_EXACT_GUARDED_SOCIAL_GROUP_APPLICATION_FORWARD",
       "dependencies": [
         "postwar-office-derived-read",
@@ -7372,6 +7410,253 @@
         "database/proposals/postwar-social-current-derived-read.sql": "7c891a115d5855262e8215ab6a524d77dcafa7518dbc89d007fb700c7fffdc13"
       },
       "sourceEvidenceCommit": "0cf40e283ad9d6bf3639a2354c83caaacd920f46"
+    },
+    {
+      "id": "canonical-json-scalar-fast-path",
+      "path": "database/proposals/canonical-json-scalar-fast-path.sql",
+      "reviewOrder": 90,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": [],
+      "baselineDependencies": ["0009_world_v2_posting_payload_integrity"],
+      "createdRoles": [],
+      "reusedRoles": [],
+      "createdRelations": [],
+      "definedFunctions": ["canonical_json"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {},
+      "fixedSourceSha256": "6f59c3975c1c8ca093ecaeb36fefecec049411e545256ecf1c05732296fa39b6",
+      "sourceEvidenceCommit": "2d0ff89487c20b32d1d1f175eeb8b35068bfdd78",
+      "functionContracts": [],
+      "installationNote": "Exact baseline canonical_json(jsonb) replacement; preserves existing owner, ACL, function result, volatility and strictness. No new privilege or owner declaration."
+    },
+    {
+      "id": "postwar-office-seat-admission-once",
+      "path": "database/proposals/postwar-office-seat-admission-once.sql",
+      "reviewOrder": 91,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": ["postwar-office-derived-read"],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": ["world_v2_postwar_projection_owner"],
+      "createdRelations": [],
+      "definedFunctions": ["read_postwar_office_projection_seats"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "afa35acba8347197929db58058c59efb1e7d383c5b6ec7653356a71c2d1281c8",
+      "sourceEvidenceCommit": "2d0ff89487c20b32d1d1f175eeb8b35068bfdd78",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.read_postwar_office_projection_seats(text)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": ["world_v2_postwar_projection_reader"]
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.read_postwar_office_projection_seats(text)"
+      ]
+    },
+    {
+      "id": "postwar-office-current-bundle",
+      "path": "database/proposals/postwar-office-current-bundle.sql",
+      "reviewOrder": 92,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": [
+        "postwar-paged-current-projection",
+        "postwar-trade-current-projection",
+        "postwar-industry-labour-current-read",
+        "postwar-captain-h0-current",
+        "postwar-social-application-prefix"
+      ],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": [
+        "world_v2_postwar_projection_owner",
+        "world_v2_postwar_projection_publisher",
+        "world_v2_postwar_projection_reader"
+      ],
+      "createdRelations": [],
+      "definedFunctions": [
+        "verify_postwar_current_coverage_from",
+        "publish_postwar_paged_financial_current_from_verified",
+        "publish_postwar_paged_social_current_from_verified",
+        "publish_postwar_paged_captain_current_from_verified",
+        "publish_postwar_paged_trade_current_from_verified",
+        "publish_postwar_industry_labour_current_from_verified",
+        "publish_postwar_office_current_bundle"
+      ],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read",
+        "world_v2_postwar_projection_publisher": "postwar-office-derived-read",
+        "world_v2_postwar_projection_reader": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "9716d52103a5c63200036ccc5b5da9c912ac2f3ba5bbf6b17d5e33b597e92955",
+      "sourceEvidenceCommit": "2d0ff89487c20b32d1d1f175eeb8b35068bfdd78",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.verify_postwar_current_coverage_from(world_v2.postwar_current_verified_prefix,jsonb)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        },
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_paged_financial_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        },
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_paged_social_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        },
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_paged_captain_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        },
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_paged_trade_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        },
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_industry_labour_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": []
+        },
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_office_current_bundle(text,text,text,text,text,text,text)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": ["world_v2_postwar_projection_publisher"]
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.verify_postwar_current_coverage_from(world_v2.postwar_current_verified_prefix,jsonb)",
+        "world_v2.publish_postwar_paged_financial_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+        "world_v2.publish_postwar_paged_social_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+        "world_v2.publish_postwar_paged_captain_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+        "world_v2.publish_postwar_paged_trade_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+        "world_v2.publish_postwar_industry_labour_current_from_verified(text,text,text,world_v2.postwar_current_verified_prefix)",
+        "world_v2.publish_postwar_office_current_bundle(text,text,text,text,text,text,text)"
+      ]
+    },
+    {
+      "id": "postwar-current-countries-bundle",
+      "path": "database/proposals/postwar-current-countries-bundle.sql",
+      "reviewOrder": 93,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": ["postwar-office-current-bundle"],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": [
+        "world_v2_postwar_projection_owner",
+        "world_v2_postwar_projection_publisher",
+        "world_v2_postwar_projection_reader"
+      ],
+      "createdRelations": [],
+      "definedFunctions": ["publish_postwar_current_countries_bundle"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read",
+        "world_v2_postwar_projection_publisher": "postwar-office-derived-read",
+        "world_v2_postwar_projection_reader": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "e52ae17a39230a9bca26b8f6d90d373e57eb09650b3f5838a295b01d3214a9a1",
+      "sourceEvidenceCommit": "2d0ff89487c20b32d1d1f175eeb8b35068bfdd78",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.publish_postwar_current_countries_bundle(text,jsonb)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": ["world_v2_postwar_projection_publisher"]
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.publish_postwar_current_countries_bundle(text,jsonb)"
+      ]
+    },
+    {
+      "id": "postwar-mixed-current-page-dispatch",
+      "path": "database/proposals/postwar-mixed-current-page-dispatch.sql",
+      "reviewOrder": 94,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": ["postwar-paged-current-projection"],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": ["world_v2_postwar_projection_owner"],
+      "createdRelations": [],
+      "definedFunctions": ["read_postwar_mixed_current_page"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "70644bb26bc3d62c62104c172e26cd225baea49c71506c986acaac76c00376de",
+      "sourceEvidenceCommit": "2d0ff89487c20b32d1d1f175eeb8b35068bfdd78",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.read_postwar_mixed_current_page(text,text,text,integer,integer,text)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": ["world_v2_postwar_projection_reader"]
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.read_postwar_mixed_current_page(text,text,text,integer,integer,text)"
+      ]
     }
   ],
   "requiredRoleAttributes": [

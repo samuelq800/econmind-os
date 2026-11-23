@@ -15,7 +15,7 @@ import {
 describe("November 16 exact proposal increments", () => {
   it("keeps both explicit Clock proposals and guard owner out of the default nonClock contract set", async () => {
     const { policy } = await loadPostwarExpandedProposalPolicy();
-    expect(policy.proposals).toHaveLength(88);
+    expect(policy.proposals).toHaveLength(94);
     const excluded = policy.proposals.filter((p: { disposition: string }) =>
       p.disposition.startsWith("EXCLUDED_"),
     );
@@ -24,7 +24,7 @@ describe("November 16 exact proposal increments", () => {
       "postwar-test-only-finite-clock-observation",
     ]);
     const contracts = postwarCatalogFunctionContracts(policy.proposals);
-    expect(contracts).toHaveLength(159);
+    expect(contracts).toHaveLength(168);
     expect(
       contracts.some((c: { qualifiedSignature: string }) =>
         c.qualifiedSignature.includes("finite_clock"),

@@ -9,7 +9,7 @@ const policyPath = fileURLToPath(
 );
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const POLICY_SHA256 =
-  "45908128954953bfd9b35b136d6758a7addd03e8609daeb36f586a96b8605267";
+  "5ba35296e1b743412c10b9a9e85a50e11fa3f6df347ecce5e0a68564bb5b59e9";
 export function requireImmutableProposalCandidateSha(candidateSha) {
   if (!/^[a-f0-9]{40}$/u.test(candidateSha ?? "") || /^0+$/u.test(candidateSha))
     throw Error("EXPLICIT_FULL_IMMUTABLE_CANDIDATE_SHA_REQUIRED");
@@ -27,7 +27,7 @@ export async function loadPostwarExpandedProposalPolicy() {
     policy.installationAllowed !== false ||
     policy.productionReviewVerified !== false ||
     policy.finalCandidateSelected !== false ||
-    policy.proposals.length !== 88
+    policy.proposals.length !== 94
   )
     throw Error("UNAPPROVED_EXPLICIT_CANDIDATE_POLICY_REQUIRED");
   const prior = new Set();
@@ -115,6 +115,10 @@ export function inspectPostwarFunctionContracts(item, bytes) {
             if (
               !/^(?:text|jsonb|bigint|integer|uuid|timestamptz|numeric)$/u.test(
                 fields[1] ?? "",
+              ) &&
+              !(
+                item.id === "postwar-office-current-bundle" &&
+                fields[1] === "world_v2.postwar_current_verified_prefix"
               )
             )
               throw Error("FIXED_SCALAR_FUNCTION_SIGNATURE_REQUIRED");

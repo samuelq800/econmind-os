@@ -72,7 +72,17 @@ export function postwarCatalogFunctionContracts(proposals) {
     [
       "world_v2.postwar_apply_current_frame_page(text,text,jsonb)",
       "postwar-paged-current-projection",
+      "postwar-budget-frame-state-hash-once",
+    ],
+    [
+      "world_v2.postwar_apply_current_frame_page(text,text,jsonb)",
+      "postwar-budget-frame-state-hash-once",
       "postwar-mixed-industry-current-effects",
+    ],
+    [
+      "world_v2.read_postwar_mixed_current_page(text,text,text,integer,integer,text)",
+      "postwar-paged-current-projection",
+      "postwar-mixed-current-page-dispatch",
     ],
     [
       "world_v2.read_postwar_captain_current_page(text,integer,integer,text)",

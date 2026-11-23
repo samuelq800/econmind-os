@@ -143,7 +143,7 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
     const old = policy.proposals.filter(
       (p: { id: string }) => p.id !== item.id,
     );
-    expect(postwarCatalogFunctionContracts(old)).toHaveLength(150);
+    expect(postwarCatalogFunctionContracts(old)).toHaveLength(159);
     expect(() =>
       postwarCatalogFunctionContracts(
         policy.proposals.filter(
@@ -168,7 +168,7 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
   it("separates exact-signature ACL expectations from release approval and rejects duplicate contracts", async () => {
     const { policy } = await loadPostwarExpandedProposalPolicy();
     const contracts = postwarCatalogFunctionContracts(policy.proposals);
-    expect(contracts).toHaveLength(159);
+    expect(contracts).toHaveLength(168);
     expect(
       contracts.find((c: { qualifiedSignature: string }) =>
         c.qualifiedSignature.startsWith(
@@ -206,12 +206,13 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
         v.qualifiedSignature ===
         "world_v2.read_postwar_mixed_current_page(text,text,text,integer,integer,text)",
     );
-    expect(read.proposalId).toBe("postwar-paged-current-projection");
+    expect(read.proposalId).toBe("postwar-mixed-current-page-dispatch");
     expect(
       read.providerChain.map((v: { proposalId: string }) => v.proposalId),
     ).toEqual([
       "postwar-mixed-current-projection-read",
       "postwar-paged-current-projection",
+      "postwar-mixed-current-page-dispatch",
     ]);
     const apply = contracts.find(
       (v: { qualifiedSignature: string }) =>
@@ -223,6 +224,7 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
       apply.providerChain.map((v: { proposalId: string }) => v.proposalId),
     ).toEqual([
       "postwar-paged-current-projection",
+      "postwar-budget-frame-state-hash-once",
       "postwar-mixed-industry-current-effects",
       "postwar-pending-programme-target-prefix",
       "postwar-social-application-prefix",
