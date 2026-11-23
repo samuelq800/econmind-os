@@ -15,3 +15,7 @@ export function assessDependencyAdvisories(
   }[];
   modernMinimatch: string;
 };
+
+export function assessAdminMailAdvisories(
+  advisories: Parameters<typeof assessDependencyAdvisories>[0],
+): { locallyMitigated: string[] };

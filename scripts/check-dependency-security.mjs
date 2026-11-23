@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { checkBracesPatch } from "./check-braces-patch.mjs";
+import { checkPicomatchPatch } from "./check-picomatch-patch.mjs";
 import { checkMinimatchSafety } from "./check-minimatch-safety.mjs";
 
 /** Every exceptional classification requires actual installed-code checks.
@@ -10,6 +11,7 @@ import { checkMinimatchSafety } from "./check-minimatch-safety.mjs";
 export function assessDependencyAdvisories(advisories) {
   const minimatch = checkMinimatchSafety();
   checkBracesPatch();
+  checkPicomatchPatch(["2.3.2", "4.0.7"]);
   const locallyMitigated = [];
   const notApplicable = [];
   for (const advisory of advisories) {
@@ -21,6 +23,9 @@ export function assessDependencyAdvisories(advisories) {
         assert.equal(finding.version, "3.0.3");
         assert.equal(finding.dev, true);
       }
+      locallyMitigated.push(advisory.github_advisory_id);
+    } else if (advisory.github_advisory_id === "GHSA-fc5q-39xc-vjpf") {
+      assertPicomatchAdvisory(advisory, ["2.3.2", "4.0.7"]);
       locallyMitigated.push(advisory.github_advisory_id);
     } else if (advisory.github_advisory_id === "GHSA-g3hv-75wg-m249") {
       // The advisory's broad <11.0.1 registry range includes legacy 3, whose
@@ -50,6 +55,27 @@ export function assessDependencyAdvisories(advisories) {
   };
 }
 
+function assertPicomatchAdvisory(advisory, versions) {
+  assert.equal(advisory.github_advisory_id, "GHSA-fc5q-39xc-vjpf");
+  assert.equal(advisory.module_name, "picomatch");
+  assert.ok(advisory.findings.length > 0);
+  for (const finding of advisory.findings) {
+    assert.ok(versions.includes(finding.version), advisory.url);
+    assert.equal(finding.dev, true, advisory.url);
+  }
+}
+
+// The worker has its own installed tooling and patch set. It must not inspect
+// root-only braces/minimatch dependencies or inherit their audit exceptions.
+export function assessAdminMailAdvisories(advisories) {
+  checkPicomatchPatch(["4.0.7"]);
+  for (const advisory of advisories)
+    assertPicomatchAdvisory(advisory, ["4.0.7"]);
+  return {
+    locallyMitigated: advisories.map((advisory) => advisory.github_advisory_id),
+  };
+}
+
 function main() {
   assert.ok(process.env.npm_execpath, "Run through pnpm security:check");
   const result = spawnSync(
@@ -65,11 +91,15 @@ function main() {
     "Audit response missing evidence",
   );
   const advisories = Object.values(audit.advisories);
-  const assessment = assessDependencyAdvisories(advisories);
-  assert.match(
-    readFileSync(new URL("../pnpm-workspace.yaml", import.meta.url), "utf8"),
-    /braces@3\.0\.3: patches\/braces@3\.0\.3\.patch/,
-  );
+  const worker = process.argv.includes("--admin-mail-tooling");
+  const assessment = worker
+    ? assessAdminMailAdvisories(advisories)
+    : assessDependencyAdvisories(advisories);
+  if (!worker)
+    assert.match(
+      readFileSync(new URL("../pnpm-workspace.yaml", import.meta.url), "utf8"),
+      /braces@3\.0\.3: patches\/braces@3\.0\.3\.patch/,
+    );
   console.log(
     JSON.stringify({
       result: "PASS",

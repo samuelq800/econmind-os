@@ -6,10 +6,10 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
 
+overrides:
+  "@typescript-eslint/typescript-estree>minimatch": 11.0.1
+
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
-
-# Keep legacy callable minimatch 3 APIs; upgrade only the vulnerable modern
-# optimizer used by TypeScript's parser to the upstream fixed implementation.
-overrides:
-  minimatch@10.2.6: 11.0.1
+  picomatch@2.3.2: patches/picomatch@2.3.2.patch
+  picomatch@4.0.7: patches/picomatch@4.0.7.patch
