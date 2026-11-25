@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Season1WorldArtwork } from "./season1-world-artwork";
+import { WorldPlayerSeats } from "./world-player-seats";
 import { Season1WorkspaceNav } from "./season1-workspace-nav";
 import { startVisiblePolling } from "@/lib/visible-polling";
 import {
@@ -160,6 +161,9 @@ export function Season1MyTeam() {
   return (
     <main className="season1-lobby min-h-screen px-5 py-8 sm:px-8 lg:px-12" onPointerMove={moveSpotlight}>
       <Season1WorkspaceNav active="team" />
+      {process.env.NEXT_PUBLIC_WORLD_PLAYER_ENABLED === "true" && !authLoading && !roleLoading && user && (
+        <WorldPlayerSeats key={user.id} subject={user.id} />
+      )}
       {joinCode && <Card className="season1-room-card mb-8 p-6 sm:p-8">
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent)]">Season 1 / Team invitation</p>
         <h2 className="mt-3 text-2xl font-bold">Join a team in one click</h2>
