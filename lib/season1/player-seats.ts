@@ -16,6 +16,20 @@ export type PlayerSeat = {
   countryId: string;
   officeId: string;
 };
+/** The game reorders its two query fields and uses a fragment for in-page navigation. */
+export function matchesPlayerSeatLocation(actual: URL, expected: URL): boolean {
+  return (
+    actual.origin === expected.origin &&
+    actual.pathname === expected.pathname &&
+    !actual.username &&
+    !actual.password &&
+    actual.searchParams.size === 2 &&
+    actual.searchParams.get("country") ===
+      expected.searchParams.get("country") &&
+    actual.searchParams.get("role") === expected.searchParams.get("role")
+  );
+}
+
 export interface SeatDirectory {
   seats: PlayerSeat[];
   receipt: unknown;

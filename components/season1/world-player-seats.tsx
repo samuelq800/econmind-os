@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
+  matchesPlayerSeatLocation,
   readPlayerSeats,
   type PlayerAuth,
   type PlayerSeat,
@@ -58,8 +59,10 @@ function AssignedWorkspace({
           | null;
         if (!child || child.location.href === "about:blank") return;
         if (
-          child.location.href !==
-          new URL(seat.href, window.location.origin).href
+          !matchesPlayerSeatLocation(
+            new URL(child.location.href),
+            new URL(seat.href, window.location.origin),
+          )
         ) {
           failed();
           return;

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readPlayerSeats } from "@/lib/season1/player-seats";
+import {
+  matchesPlayerSeatLocation,
+  readPlayerSeats,
+} from "@/lib/season1/player-seats";
 
 const subject = "00000000-0000-4000-8000-000000000001";
 function seat(officeId = "FINANCE") {
@@ -88,5 +91,33 @@ describe("authenticated World seat navigation", () => {
   it("rejects another request's receipt", async () => {
     service(() => ({ ...response([seat()]), requestId: "replayed" }));
     await expect(read()).rejects.toThrow();
+  });
+});
+
+describe("assigned player frame navigation", () => {
+  const expected = new URL(
+    "https://play.example/season1-immersive/index.html?country=01&role=finance",
+  );
+
+  it("accepts the country game's own reordered URL and in-document route", () => {
+    expect(
+      matchesPlayerSeatLocation(
+        new URL("?role=finance&country=01#office/finance", expected),
+        expected,
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    "?role=finance&country=02",
+    "?role=trade&country=01",
+    "?role=finance&role=finance",
+    "?country=01&role=finance&role=trade",
+    "/another-page?country=01&role=finance",
+    "https://other.example/season1-immersive/index.html?country=01&role=finance",
+  ])("rejects an unexpected seat or document", (url) => {
+    expect(matchesPlayerSeatLocation(new URL(url, expected), expected)).toBe(
+      false,
+    );
   });
 });
