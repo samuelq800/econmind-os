@@ -6,7 +6,7 @@
   "projectRef": "vimksjrhaxdpnkvgsavz",
   "registeredManifestSha256": "e675bd8bd18ba6c51aeffa674320dba3ac79299b7e12eeef834fe28547f9025e",
   "registeredMigrationCount": 23,
-  "proposalPolicy": "Fixed 94-proposal source inventory; isolated fresh installation order is derived by world-v2-postwar-installation-plan.mjs. No production migration approval or final World SHA selected.",
+  "proposalPolicy": "Fixed 95-proposal source inventory; isolated fresh installation order is derived by world-v2-postwar-installation-plan.mjs. No production migration approval or final World SHA selected.",
   "proposals": [
     {
       "id": "runtime-read-binding-storage",
@@ -7656,6 +7656,42 @@
       ],
       "definedFunctionSignatures": [
         "world_v2.read_postwar_mixed_current_page(text,text,text,integer,integer,text)"
+      ]
+    },
+    {
+      "id": "postwar-office-seat-absence-proof",
+      "path": "database/proposals/postwar-office-seat-absence-proof.sql",
+      "reviewOrder": 95,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": ["postwar-office-seat-admission-once"],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": ["world_v2_postwar_projection_owner"],
+      "createdRelations": [],
+      "definedFunctions": ["read_postwar_office_projection_seats"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "13f1e1e6d5bc59591c18efcce207ae5d505d326d7ca0678cf3b3db2d33bb85fe",
+      "sourceEvidenceCommit": "71e776b6665c31a4d6507ded6eb27ec7c757606a",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.read_postwar_office_projection_seats(text)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": ["world_v2_postwar_projection_reader"]
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.read_postwar_office_projection_seats(text)"
       ]
     }
   ],

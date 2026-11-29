@@ -56,8 +56,15 @@ describe("canonical postwar fresh installation", () => {
       const ordinary = await plan();
       const offline = await plan(true);
       expect(ordinary.baselineSteps).toHaveLength(23);
-      expect(ordinary.proposalSteps).toHaveLength(91);
-      expect(offline.proposalSteps).toHaveLength(92);
+      for (const profile of [ordinary, offline]) {
+        const ids = profile.proposalSteps.map(
+          (step: { id: string }) => step.id,
+        );
+        expect(ids.at(-1)).toBe("postwar-office-seat-absence-proof");
+        expect(ids).toContain("postwar-office-seat-admission-once");
+      }
+      expect(ordinary.proposalSteps).toHaveLength(92);
+      expect(offline.proposalSteps).toHaveLength(93);
       expect(ordinary.exclusions.map((p: { id: string }) => p.id)).toEqual([
         "postwar-runtime-source-read-policy",
         "isolated-world-clock",

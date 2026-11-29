@@ -206,6 +206,22 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
         v.qualifiedSignature ===
         "world_v2.read_postwar_mixed_current_page(text,text,text,integer,integer,text)",
     );
+    const seats = contracts.find(
+      (contract: { qualifiedSignature: string }) =>
+        contract.qualifiedSignature ===
+        "world_v2.read_postwar_office_projection_seats(text)",
+    );
+    expect(
+      seats.providerChain.map(
+        (step: { proposalId: string }) => step.proposalId,
+      ),
+    ).toEqual([
+      "postwar-office-seat-admission-once",
+      "postwar-office-seat-absence-proof",
+    ]);
+    expect(seats.providerChain[1].contract).toEqual(
+      seats.providerChain[0].contract,
+    );
     expect(read.proposalId).toBe("postwar-mixed-current-page-dispatch");
     expect(
       read.providerChain.map((v: { proposalId: string }) => v.proposalId),
@@ -258,7 +274,7 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
       contracts.filter(
         (v: { providerChain: unknown[] }) => v.providerChain.length > 1,
       ),
-    ).toHaveLength(27);
+    ).toHaveLength(28);
     for (const [signature, predecessor, successor] of [
       [
         "world_v2.postwar_mixed_industry_utility_group(text,jsonb,jsonb,jsonb,jsonb,jsonb)",
