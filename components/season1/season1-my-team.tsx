@@ -19,6 +19,8 @@ import {
 
 export function Season1MyTeam() {
   const { user, loading: authLoading, roleLoading, openAuth } = useAuth();
+  const seatsEnabled = process.env.NEXT_PUBLIC_WORLD_PLAYER_ENABLED === "true";
+  const countryEnabled = process.env.NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED === "true";
   const [data, setData] = useState<Season1TeamWorkspaceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -161,8 +163,8 @@ export function Season1MyTeam() {
   return (
     <main className="season1-lobby min-h-screen px-5 py-8 sm:px-8 lg:px-12" onPointerMove={moveSpotlight}>
       <Season1WorkspaceNav active="team" />
-      {process.env.NEXT_PUBLIC_WORLD_PLAYER_ENABLED === "true" && !authLoading && !roleLoading && user && (
-        <WorldPlayerSeats key={user.id} subject={user.id} />
+      {(seatsEnabled || countryEnabled) && !authLoading && !roleLoading && user && (
+        <WorldPlayerSeats key={user.id} subject={user.id} seatsEnabled={seatsEnabled} countryEnabled={countryEnabled} />
       )}
       {joinCode && <Card className="season1-room-card mb-8 p-6 sm:p-8">
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent)]">Season 1 / Team invitation</p>

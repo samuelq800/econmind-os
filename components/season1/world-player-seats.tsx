@@ -122,7 +122,15 @@ function AssignedWorkspace({
   );
 }
 
-export function WorldPlayerSeats({ subject }: { subject: string }) {
+export function WorldPlayerSeats({
+  subject,
+  seatsEnabled,
+  countryEnabled,
+}: {
+  subject: string;
+  seatsEnabled: boolean;
+  countryEnabled: boolean;
+}) {
   const [directory, setDirectory] = useState<SeatContext | "error" | null>(
     null,
   );
@@ -136,6 +144,7 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
+    if (!seatsEnabled && !countryEnabled) return;
     const client = requireSupabaseBrowserClient();
     const listeners = new Set<() => void>();
     let controller: AbortController | undefined;
@@ -174,15 +183,17 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
         setDirectory(null);
         return;
       }
-      void readConfirmedCountry(session.access_token, signal).then(
-        (code) => {
-          if (active && !signal.aborted) setCountry({ code, auth, signal });
-        },
-        () => {
-          if (active && !signal.aborted)
-            setCountry({ code: undefined, auth, signal });
-        },
-      );
+      if (countryEnabled)
+        void readConfirmedCountry(session.access_token, signal).then(
+          (code) => {
+            if (active && !signal.aborted) setCountry({ code, auth, signal });
+          },
+          () => {
+            if (active && !signal.aborted)
+              setCountry({ code: undefined, auth, signal });
+          },
+        );
+      if (!seatsEnabled) return;
       try {
         const result = await readPlayerSeats(
           subject,
@@ -224,7 +235,7 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
       listeners.forEach((listener) => listener());
       listeners.clear();
     };
-  }, [subject, attempt]);
+  }, [subject, attempt, countryEnabled, seatsEnabled]);
 
   async function openCountry() {
     if (
@@ -265,63 +276,70 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
       : undefined;
   return (
     <>
-      <Card className="mb-4 p-6">
-        <h2 className="text-xl font-bold">Your Season 1 country</h2>
-        {country === null ? (
-          <p role="status">Checking your country assignment…</p>
-        ) : country.code === undefined ? (
-          <>
-            <p role="alert">Your country assignment could not be loaded.</p>
+      {countryEnabled && (
+        <Card className="mb-4 p-6">
+          <h2 className="text-xl font-bold">Your Season 1 country</h2>
+          {country === null ? (
+            <p role="status">Checking your country assignment…</p>
+          ) : country.code === undefined ? (
+            <>
+              <p role="alert">Your country assignment could not be loaded.</p>
+              <Button
+                variant="secondary"
+                disabled={openingCountry}
+                onClick={() => void openCountry()}
+              >
+                Retry country lookup
+              </Button>
+            </>
+          ) : country.code === null ? (
+            <p>Your team has no confirmed country assignment.</p>
+          ) : (
             <Button
-              variant="secondary"
               disabled={openingCountry}
               onClick={() => void openCountry()}
             >
-              Retry country lookup
+              Open C{country.code} country map
             </Button>
-          </>
-        ) : country.code === null ? (
-          <p>Your team has no confirmed country assignment.</p>
-        ) : (
-          <Button disabled={openingCountry} onClick={() => void openCountry()}>
-            Open C{country.code} country map
-          </Button>
-        )}
-      </Card>
-      <Card className="mb-8 p-6">
-        <h2 className="text-xl font-bold">Your World seat</h2>
-        {directory === null ? (
-          <p role="status">Checking your assignment…</p>
-        ) : directory === "error" ? (
-          <>
-            <p role="alert">Your World seat could not be loaded.</p>
-            <Button variant="secondary" onClick={() => retry((n) => n + 1)}>
-              Retry
-            </Button>
-          </>
-        ) : seat ? (
-          <AssignedWorkspace
-            seat={seat}
-            context={directory}
-            close={() => {
-              setSelected("");
-              retry((n) => n + 1);
-            }}
-          />
-        ) : directory.seats.length === 0 ? (
-          <p>You do not have an assigned World seat.</p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {directory.seats.map((seat) => (
-              <li key={seat.href}>
-                <Button onClick={() => setSelected(seat.href)}>
-                  Enter {seat.label}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+          )}
+        </Card>
+      )}
+      {seatsEnabled && (
+        <Card className="mb-8 p-6">
+          <h2 className="text-xl font-bold">Your World seat</h2>
+          {directory === null ? (
+            <p role="status">Checking your assignment…</p>
+          ) : directory === "error" ? (
+            <>
+              <p role="alert">Your World seat could not be loaded.</p>
+              <Button variant="secondary" onClick={() => retry((n) => n + 1)}>
+                Retry
+              </Button>
+            </>
+          ) : seat ? (
+            <AssignedWorkspace
+              seat={seat}
+              context={directory}
+              close={() => {
+                setSelected("");
+                retry((n) => n + 1);
+              }}
+            />
+          ) : directory.seats.length === 0 ? (
+            <p>You do not have an assigned World seat.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {directory.seats.map((seat) => (
+                <li key={seat.href}>
+                  <Button onClick={() => setSelected(seat.href)}>
+                    Enter {seat.label}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
     </>
   );
 }
