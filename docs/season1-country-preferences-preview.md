@@ -59,3 +59,45 @@ The migration `supabase/migrations/20261018000000_season1_country_preferences.sq
 Production checks: exact ledger statement digest matched; guarded RPC grants, RLS, private helper restrictions, unique partial index and automatic-release triggers verified; anonymous read/write HTTP requests denied with 401/42501; preference table contains zero records. The migration transaction compared all existing team/member row fingerprints and captain-remove/member-leave/recruitment-lock function definitions before/after, and would have rolled back on any difference. Preflight contained 57 teams and 127 memberships. No test reservation was created and no World runtime tables were read or written.
 
 `scripts/test-season1-country-release.mjs` additionally executed the exact publisher transaction in disposable PostgreSQL 16 and verified its independent readback and no-replay branch. All local behavioral/concurrency tests remain separate from production activation evidence. Real authenticated browser save, multiple production browsers' Realtime propagation and user acceptance are NOT RUN; a qualified captain must sign in to exercise the real workflow. Website release still requires separate user authorization.
+
+## Confirmed country registration
+
+Apply the pending Supabase migrations to the designated isolated environment before enabling navigation. The forward migration installs the allocation ledger, the member lookup and the two preference guards in one transaction. It checks both predecessor definitions from migration `20261018000000`. Existing preference RPCs retain their identity and grants. Installation creates zero assignments. [Forward migration](../supabase/migrations/20261129000000_season1_country_registration.sql)
+
+The release operator needs the approved fixed plan, the matching private season snapshot, confirmation references for both batches, and a backup of the target. Treat the 15 owner-confirmed saved choices and the authorized draw for other unselected locked or full teams separately. Recheck roster, account, season, existing preferences and allocation conflicts immediately before import. Keep plan data, identity references and database credentials out of repository history.
+
+In the owner's trusted release session, call `public.import_season1_country_allocations($1::jsonb,true)` with the fixed plan as a bound parameter. Review every returned row. Reuse the exact plan for the authorized write with `false` and check the resulting country, provenance and number of inserted rows in the same transaction. Roll back that transaction if reviewed and returned rows differ. A subsequent identical import must insert zero rows. Publishing a country and publishing an office seat have separate authorities.
+
+The ordinary client calls `public.get_world_preseason_my_country()` with its real authenticated session. Two current members of the same assigned team see the same geography link. A member without a confirmed allocation remains unbound. Table access, the hash helpers, import and rollback are restricted to their database owner. This migration clears inherited default-object grants on its new objects. It makes no changes to schema-wide defaults or World roles.
+
+For application rollback, disable the new navigation entry and retain recorded assignments. To reverse an approved import, use the same owner session and original verified plan with `public.rollback_season1_country_allocations($1,$2::jsonb)`, then confirm the removed count and inspect unaffected batches. For an explicitly approved full schema withdrawal, first roll back all owned batches, verify the table is empty and restore the previous application. The compensating script checks for changed preference RPCs and refuses to drop a table that still has assignments or dependencies. Record any approved schema compensation in deployment history before the next migration. [Schema rollback](../scripts/rollback-season1-country-registration.sql)
+
+### Owner preflight and batch scope
+
+Export the current assignments in the owner's private environment at the same repeatable-read snapshot as the team, membership and preference data. Use parameter binding with `$1 = 'season-1'`. Resolve exactly one season and keep its UUID with the snapshot.
+
+```sql
+select id::text as "seasonId"
+from public.world_preseason_seasons
+where code = $1;
+```
+
+After checking the expected schema and ledger exist, bind the verified UUID as `$2`. The aggregation produces the planner's `existingAllocations` array, including an empty array when that verified season has zero rows.
+
+```sql
+select coalesce(
+  jsonb_agg(
+    jsonb_build_object('teamId', a.team_id::text, 'countryCode', a.country_code)
+    order by a.team_id
+  ) filter (where a.team_id is not null),
+  '[]'::jsonb
+) as "existingAllocations"
+from public.world_preseason_seasons as s
+left join public.season1_country_allocations as a on a.season_id = s.id
+where s.code = $1 and s.id = $2::uuid
+group by s.id;
+```
+
+Require exactly one result row and preserve `snapshotHash`, `expectedTeamHash`, `expectedMembershipHash`, `protectedCountryCodes`, and the fixed country order. If a query fails, the season changes, or a present ledger cannot be read, stop before import. Restrict private exports of team-country mappings to the release owner.
+
+For a staged write, archive the complete reviewed plan and the exact canary subset. Once the remainder has been imported, rollback must compare **every currently stored row belonging to that batch** against the fixed complete plan. An obsolete canary subset will fail the full-batch guard and must never be used to roll back the expanded batch.
