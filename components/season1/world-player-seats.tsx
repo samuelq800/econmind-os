@@ -11,6 +11,7 @@ import {
   type PlayerSeat,
   type SeatDirectory,
 } from "@/lib/season1/player-seats";
+import { readConfirmedCountry } from "@/lib/season1/confirmed-country";
 import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 
 interface SeatContext extends SeatDirectory {
@@ -125,6 +126,12 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
   const [directory, setDirectory] = useState<SeatContext | "error" | null>(
     null,
   );
+  const [country, setCountry] = useState<{
+    code: string | null | undefined;
+    auth: PlayerAuth;
+    signal: AbortSignal;
+  } | null>(null);
+  const [openingCountry, setOpeningCountry] = useState(false);
   const [selected, setSelected] = useState("");
   const [attempt, retry] = useState(0);
 
@@ -167,6 +174,15 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
         setDirectory(null);
         return;
       }
+      void readConfirmedCountry(session.access_token, signal).then(
+        (code) => {
+          if (active && !signal.aborted) setCountry({ code, auth, signal });
+        },
+        () => {
+          if (active && !signal.aborted)
+            setCountry({ code: undefined, auth, signal });
+        },
+      );
       try {
         const result = await readPlayerSeats(
           subject,
@@ -194,6 +210,8 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
             }
           : null;
       listeners.forEach((listener) => listener());
+      setCountry(null);
+      setOpeningCountry(false);
       setDirectory(null);
       void load(session);
     });
@@ -208,44 +226,102 @@ export function WorldPlayerSeats({ subject }: { subject: string }) {
     };
   }, [subject, attempt]);
 
+  async function openCountry() {
+    if (
+      !country ||
+      country.code === null ||
+      country.signal.aborted ||
+      openingCountry
+    )
+      return;
+    const { auth, signal } = country;
+    setOpeningCountry(true);
+    try {
+      const token = await auth.getAccessToken();
+      if (signal.aborted) return;
+      if (!token) throw new Error("Sign in to check your country.");
+      const code = await readConfirmedCountry(token, signal);
+      if (signal.aborted) return;
+      if (code && code === country.code) {
+        window.location.assign(
+          new URL(
+            `/index.html?atlas=explorer&country=${code}`,
+            window.location.origin,
+          ).href,
+        );
+      } else {
+        setCountry({ auth, signal, code });
+      }
+    } catch {
+      if (!signal.aborted) setCountry({ code: undefined, auth, signal });
+    } finally {
+      if (!signal.aborted) setOpeningCountry(false);
+    }
+  }
+
   const seat =
     directory && directory !== "error"
       ? directory.seats.find((s) => s.href === selected)
       : undefined;
   return (
-    <Card className="mb-8 p-6">
-      <h2 className="text-xl font-bold">Your World seat</h2>
-      {directory === null ? (
-        <p role="status">Checking your assignment…</p>
-      ) : directory === "error" ? (
-        <>
-          <p role="alert">Your World seat could not be loaded.</p>
-          <Button variant="secondary" onClick={() => retry((n) => n + 1)}>
-            Retry
+    <>
+      <Card className="mb-4 p-6">
+        <h2 className="text-xl font-bold">Your Season 1 country</h2>
+        {country === null ? (
+          <p role="status">Checking your country assignment…</p>
+        ) : country.code === undefined ? (
+          <>
+            <p role="alert">Your country assignment could not be loaded.</p>
+            <Button
+              variant="secondary"
+              disabled={openingCountry}
+              onClick={() => void openCountry()}
+            >
+              Retry country lookup
+            </Button>
+          </>
+        ) : country.code === null ? (
+          <p>Your team has no confirmed country assignment.</p>
+        ) : (
+          <Button disabled={openingCountry} onClick={() => void openCountry()}>
+            Open C{country.code} country map
           </Button>
-        </>
-      ) : seat ? (
-        <AssignedWorkspace
-          seat={seat}
-          context={directory}
-          close={() => {
-            setSelected("");
-            retry((n) => n + 1);
-          }}
-        />
-      ) : directory.seats.length === 0 ? (
-        <p>You do not have an assigned World seat.</p>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {directory.seats.map((seat) => (
-            <li key={seat.href}>
-              <Button onClick={() => setSelected(seat.href)}>
-                Enter {seat.label}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+        )}
+      </Card>
+      <Card className="mb-8 p-6">
+        <h2 className="text-xl font-bold">Your World seat</h2>
+        {directory === null ? (
+          <p role="status">Checking your assignment…</p>
+        ) : directory === "error" ? (
+          <>
+            <p role="alert">Your World seat could not be loaded.</p>
+            <Button variant="secondary" onClick={() => retry((n) => n + 1)}>
+              Retry
+            </Button>
+          </>
+        ) : seat ? (
+          <AssignedWorkspace
+            seat={seat}
+            context={directory}
+            close={() => {
+              setSelected("");
+              retry((n) => n + 1);
+            }}
+          />
+        ) : directory.seats.length === 0 ? (
+          <p>You do not have an assigned World seat.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {directory.seats.map((seat) => (
+              <li key={seat.href}>
+                <Button onClick={() => setSelected(seat.href)}>
+                  Enter {seat.label}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
   );
 }
