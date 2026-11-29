@@ -218,10 +218,11 @@ describe("fixed postwar catalog handoff never executes or grants", () => {
     ).toEqual([
       "postwar-office-seat-admission-once",
       "postwar-office-seat-absence-proof",
+      "postwar-office-seat-absence-pins",
     ]);
-    expect(seats.providerChain[1].contract).toEqual(
-      seats.providerChain[0].contract,
-    );
+    for (const replacement of seats.providerChain.slice(1)) {
+      expect(replacement.contract).toEqual(seats.providerChain[0].contract);
+    }
     expect(read.proposalId).toBe("postwar-mixed-current-page-dispatch");
     expect(
       read.providerChain.map((v: { proposalId: string }) => v.proposalId),

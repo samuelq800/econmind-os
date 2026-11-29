@@ -3,7 +3,7 @@
 The reusable entry is `scripts/world-v2-postwar-installation-plan.mjs` in this
 repository, the schema publication owner. World remains the authority for SQL
 source bytes. The plan requires an explicit full World commit, a clean checkout,
-the unchanged 23-migration manifest, and the complete 95-proposal inventory.
+the unchanged 23-migration manifest, and the complete 96-proposal inventory.
 It does not use a historical H9/H10 checkpoint or patch an installed database.
 
 This entry executes only into an empty, explicitly named disposable PostgreSQL
@@ -25,13 +25,13 @@ node scripts/world-v2-postwar-installation-plan.mjs \
   --output-directory /absolute/path/to/new/evidence/plan
 ```
 
-The default contains 23 baseline migrations and 92 proposals. The two Clock
+The default contains 23 baseline migrations and 93 proposals. The two Clock
 proposals are excluded: neither a clock service nor the test-only finite
 observation is needed to install or start the ordinary runtime. The optional
 `postwar-runtime-source-read-policy` is also excluded by default because it
 requires a separately provisioned, restricted offline source-reader group.
 For source initialization acceptance, explicitly add
-`--include-offline-source-policy`; this selects 93 proposals and requires the
+`--include-offline-source-policy`; this selects 94 proposals and requires the
 existing `world_v2_postwar_offline_seed_reader` group to be NOLOGIN,
 NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE and NOREPLICATION. The installer
 does not create that group or enroll online logins in it.
@@ -110,6 +110,6 @@ them or modifies the existing certificate feature.
 
 ## Empty and unavailable seat directories
 
-The last installation step, `postwar-office-seat-absence-proof`, follows `postwar-office-seat-admission-once`. It replaces the existing bounded, same-principal seat reader while preserving its signature, owner and execution ACL. On an already installed candidate, review and apply only this guarded forward step to the intended isolated database. Verify the source bytes, existing function and effective access before proceeding. A verified empty directory produces an ordinary no-seat response. Missing projection or admission evidence remains an operational read failure.
+The final two steps, `postwar-office-seat-absence-proof` and `postwar-office-seat-absence-pins`, replace the same restricted seat reader in sequence. Both preserve its signature, owner and execution privileges. A signed-in player receives the ordinary no-seat response when the database proves the directory is empty in the requested world and the source and version match the API configuration. An unavailable source or an incompatible snapshot keeps the seat query unavailable.
 
-For an authorized test clone that has completed the preceding installation, use the plan renderer above with the new immutable World commit. Check that its final step ID is `postwar-office-seat-absence-proof`, and verify the emitted numbered SQL document against that step's SHA-256. Record the original function identity, execution ACL, predecessor digest and economic checkpoint. Use the clone's private database connection with `psql -X --set=ON_ERROR_STOP=1` to execute that single rendered SQL transaction. Inspect the installed body, owner, ACL, and checkpoint afterwards. If the result is unknown, read back the function and ledger before considering another operation.
+To upgrade an authorized isolated clone, render the plan with the new immutable World commit. Verify the source digest of every outstanding numbered SQL file. Compare the installed function's predecessor digest, OID, owner and ACL with the plan, and record the economic checkpoint. A clone already at the first proof needs only the pins step. A clone on `postwar-office-seat-admission-once` needs both steps in order. Execute each outstanding rendered transaction with the clone's private database connection using `psql -X --set=ON_ERROR_STOP=1`. Check the resulting function identity and economic checkpoint. If a connection drops before confirmation, read back the installed definition before resuming.

@@ -6,7 +6,7 @@
   "projectRef": "vimksjrhaxdpnkvgsavz",
   "registeredManifestSha256": "e675bd8bd18ba6c51aeffa674320dba3ac79299b7e12eeef834fe28547f9025e",
   "registeredMigrationCount": 23,
-  "proposalPolicy": "Fixed 95-proposal source inventory; isolated fresh installation order is derived by world-v2-postwar-installation-plan.mjs. No production migration approval or final World SHA selected.",
+  "proposalPolicy": "Fixed 96-proposal source inventory; isolated fresh installation order is derived by world-v2-postwar-installation-plan.mjs. No production migration approval or final World SHA selected.",
   "proposals": [
     {
       "id": "runtime-read-binding-storage",
@@ -7680,6 +7680,42 @@
       },
       "fixedSourceSha256": "13f1e1e6d5bc59591c18efcce207ae5d505d326d7ca0678cf3b3db2d33bb85fe",
       "sourceEvidenceCommit": "71e776b6665c31a4d6507ded6eb27ec7c757606a",
+      "functionContracts": [
+        {
+          "qualifiedSignature": "world_v2.read_postwar_office_projection_seats(text)",
+          "owner": "world_v2_postwar_projection_owner",
+          "securityDefiner": true,
+          "searchPath": "pg_catalog",
+          "publicExecute": false,
+          "executeRoles": ["world_v2_postwar_projection_reader"]
+        }
+      ],
+      "definedFunctionSignatures": [
+        "world_v2.read_postwar_office_projection_seats(text)"
+      ]
+    },
+    {
+      "id": "postwar-office-seat-absence-pins",
+      "path": "database/proposals/postwar-office-seat-absence-pins.sql",
+      "reviewOrder": 96,
+      "disposition": "CANDIDATE_EXISTING_CURRENT_RUNTIME_INSTALLATION_DEPENDENCY",
+      "dependencies": ["postwar-office-seat-absence-proof"],
+      "baselineDependencies": [],
+      "createdRoles": [],
+      "reusedRoles": ["world_v2_postwar_projection_owner"],
+      "createdRelations": [],
+      "definedFunctions": ["read_postwar_office_projection_seats"],
+      "renamedFunctions": [],
+      "registration": "UNREGISTERED_SOURCE_PROPOSAL",
+      "productionApproval": "NOT_GRANTED",
+      "productionReviewVerified": false,
+      "deniedRoleNames": [],
+      "roleNamePrefixContext": [],
+      "sourceRoleDeps": {
+        "world_v2_postwar_projection_owner": "postwar-office-derived-read"
+      },
+      "fixedSourceSha256": "e2a64416eb88534a9015e999b426bd415b48771d7e357332dc514713c60fb407",
+      "sourceEvidenceCommit": "d1474d2f684d985a9bb5e3c8bbcf1b840baf33ee",
       "functionContracts": [
         {
           "qualifiedSignature": "world_v2.read_postwar_office_projection_seats(text)",

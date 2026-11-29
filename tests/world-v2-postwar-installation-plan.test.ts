@@ -60,11 +60,14 @@ describe("canonical postwar fresh installation", () => {
         const ids = profile.proposalSteps.map(
           (step: { id: string }) => step.id,
         );
-        expect(ids.at(-1)).toBe("postwar-office-seat-absence-proof");
+        expect(ids.slice(-2)).toEqual([
+          "postwar-office-seat-absence-proof",
+          "postwar-office-seat-absence-pins",
+        ]);
         expect(ids).toContain("postwar-office-seat-admission-once");
       }
-      expect(ordinary.proposalSteps).toHaveLength(92);
-      expect(offline.proposalSteps).toHaveLength(93);
+      expect(ordinary.proposalSteps).toHaveLength(93);
+      expect(offline.proposalSteps).toHaveLength(94);
       expect(ordinary.exclusions.map((p: { id: string }) => p.id)).toEqual([
         "postwar-runtime-source-read-policy",
         "isolated-world-clock",

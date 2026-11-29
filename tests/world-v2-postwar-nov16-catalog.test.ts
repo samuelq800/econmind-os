@@ -15,7 +15,7 @@ import {
 describe("November 16 exact proposal increments", () => {
   it("keeps both explicit Clock proposals and guard owner out of the default nonClock contract set", async () => {
     const { policy } = await loadPostwarExpandedProposalPolicy();
-    expect(policy.proposals).toHaveLength(95);
+    expect(policy.proposals).toHaveLength(96);
     const excluded = policy.proposals.filter((p: { disposition: string }) =>
       p.disposition.startsWith("EXCLUDED_"),
     );

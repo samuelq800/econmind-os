@@ -65,6 +65,11 @@ export function postwarCatalogFunctionContracts(proposals) {
       "postwar-office-seat-absence-proof",
     ],
     [
+      "world_v2.read_postwar_office_projection_seats(text)",
+      "postwar-office-seat-absence-proof",
+      "postwar-office-seat-absence-pins",
+    ],
+    [
       "world_v2.postwar_mixed_industry_utility_group(text,jsonb,jsonb,jsonb,jsonb,jsonb)",
       "postwar-mixed-industry-utility-effects",
       "postwar-industry-logistics-v2-utility-forward",
