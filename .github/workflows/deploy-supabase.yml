@@ -95,8 +95,12 @@ jobs:
         if: ${{ inputs.apply_migrations || inputs.deploy_workers || inputs.apply_auth_config }}
         run: exit 1
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
         with:
           node-version: 24.22.1
       - name: Check or publish the exact registration migration
         run: node scripts/publish-season1-country-registration.mjs
+      - name: Inspect seven historical migration statement fingerprints
+        if: ${{ inputs.country_registration == 'check' && !cancelled() && steps.checkout.outcome == 'success' && !inputs.apply_migrations && !inputs.deploy_workers && !inputs.apply_auth_config }}
+        run: node scripts/check-legacy-migration-evidence.mjs

@@ -8,13 +8,10 @@ const NAME = "season1_country_registration";
 const SHA256 =
   "0bc3026d16f15e5ea55020142b3e82ef5af30da6f9018fa12100a61aa146a77e";
 const ledger = "supabase_migrations.schema_migrations";
-const statusQuery = `select
-  exists(select 1 from ${ledger} where version='${VERSION}') as installed,
-  exists(select 1 from ${ledger} where version='20261018000000') as predecessor,
-  to_regclass('public.season1_country_allocations') is not null as has_table,
-  to_regprocedure('public.get_world_preseason_my_country()') is not null as has_rpc,
-  coalesce(has_function_privilege('authenticated',to_regprocedure('public.get_world_preseason_my_country()'),'EXECUTE'),false) as authenticated_can_read,
-  coalesce(has_function_privilege('anon',to_regprocedure('public.get_world_preseason_my_country()'),'EXECUTE'),false) as anon_can_read`;
+const statusQuery = readFileSync(
+  new URL("./verify-season1-country-registration.sql", import.meta.url),
+  "utf8",
+).trim();
 const fingerprint = `select
   (select md5(coalesce(jsonb_agg(to_jsonb(t) order by id)::text,'[]')) from public.world_preseason_teams t) as teams,
   (select md5(coalesce(jsonb_agg(to_jsonb(m) order by id)::text,'[]')) from public.world_preseason_team_members m) as members,
@@ -30,34 +27,21 @@ export async function releaseCountryRegistration({
     throw new Error("COUNTRY_REGISTRATION_MIGRATION_HASH_MISMATCH");
   const read = async () => {
     const rows = await request(statusQuery, true);
-    const keys = [
-      "installed",
-      "predecessor",
-      "has_table",
-      "has_rpc",
-      "authenticated_can_read",
-      "anon_can_read",
-    ];
-    if (
-      !Array.isArray(rows) ||
-      rows.length !== 1 ||
-      keys.some((key) => typeof rows[0]?.[key] !== "boolean")
-    )
+    if (!Array.isArray(rows) || rows.length !== 1)
       throw new Error("COUNTRY_REGISTRATION_METADATA_INVALID");
-    return rows[0];
+    switch (rows[0]?.state) {
+      case "installed":
+      case "pending":
+        return rows[0].state;
+      case "predecessor-missing":
+        throw new Error("COUNTRY_REGISTRATION_PREDECESSOR_MISSING");
+      case "drift":
+        throw new Error("COUNTRY_REGISTRATION_SCHEMA_DRIFT");
+      default:
+        throw new Error("COUNTRY_REGISTRATION_METADATA_INVALID");
+    }
   };
-  const verified = (s) =>
-    s.installed &&
-    s.has_table &&
-    s.has_rpc &&
-    s.authenticated_can_read &&
-    !s.anon_can_read;
-  const before = await read();
-  if (verified(before)) return "already-installed";
-  if (before.installed || before.has_table || before.has_rpc)
-    throw new Error("COUNTRY_REGISTRATION_SCHEMA_DRIFT");
-  if (!before.predecessor)
-    throw new Error("COUNTRY_REGISTRATION_PREDECESSOR_MISSING");
+  if ((await read()) === "installed") return "already-installed";
   if (!apply) return "pending";
 
   const transaction = source
@@ -78,14 +62,14 @@ do $verify$ begin
   if exists ((select * from pg_temp.country_registration_preserved) except (${fingerprint}))
     or exists (select 1 from public.season1_country_allocations)
     or not exists (select 1 from (${statusQuery}) status
-      where installed and has_table and has_rpc and authenticated_can_read and not anon_can_read)
+      where state='installed')
   then raise exception 'COUNTRY_REGISTRATION_TRANSACTION_VERIFICATION_FAILED';
   end if;
 end $verify$;
 commit;`,
     );
   await request(transaction, false);
-  if (!verified(await read()))
+  if ((await read()) !== "installed")
     throw new Error("COUNTRY_REGISTRATION_READBACK_FAILED");
   return "published";
 }
