@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { ArrowRight, Check, Copy, Crown, LoaderCircle, LogOut, MessageCircle, RefreshCw, Send, Share2, ShieldCheck, UserMinus, UsersRound, X } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Season1WorldArtwork } from "./season1-world-artwork";
 import { WorldPlayerSeats } from "./world-player-seats";
+import { Season1WorldOverview } from "./season1-world-overview";
 import { Season1WorkspaceNav } from "./season1-workspace-nav";
 import { startVisiblePolling } from "@/lib/visible-polling";
 import {
@@ -17,7 +18,20 @@ import {
   subscribeToSeason1Lobby, unsubscribeSeason1Lobby, type Season1TeamWorkspaceData,
 } from "@/lib/supabase/season1";
 
-export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, countryEnabled, signIn, retry }: {
+function subscribeOfficeLocation(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  window.addEventListener("popstate", notify);
+  return () => {
+    window.removeEventListener("hashchange", notify);
+    window.removeEventListener("popstate", notify);
+  };
+}
+
+function atOfficeLocation() {
+  return window.location.hash === "#world-office";
+}
+
+export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, countryEnabled, signIn, retry, autoOpen = false }: {
   loading: boolean;
   subject: string | undefined;
   team: Season1TeamWorkspaceData["team"] | undefined;
@@ -25,6 +39,7 @@ export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, country
   countryEnabled: boolean;
   signIn: () => void;
   retry: () => void;
+  autoOpen?: boolean;
 }) {
   let content;
   if (loading) {
@@ -44,15 +59,23 @@ export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, country
   }
   // The OS owns team membership. The World service owns the caller's office seats.
   const showCountry = countryEnabled && !loading && Boolean(team);
-  return <section id="world-office" aria-label="World access" className="mb-8">
+  const overview = <>
+    <Season1WorldOverview />
     {content}
-    {subject && (showCountry || seatsEnabled) && <WorldPlayerSeats
-      key={subject} subject={subject} seatsEnabled={seatsEnabled} countryEnabled={showCountry}
-    />}
     {subject && !seatsEnabled && <Card className="p-6">
       <h2 className="text-xl font-bold">My World office</h2>
       <p>Office access is not open on this site yet.</p>
     </Card>}
+  </>;
+  return <section id="world-office" aria-label="World access" className="mb-8 scroll-mt-20">
+    {subject && (showCountry || seatsEnabled) ? <WorldPlayerSeats
+      key={subject}
+      subject={subject}
+      seatsEnabled={seatsEnabled}
+      countryEnabled={showCountry}
+      autoOpen={autoOpen}
+      overview={overview}
+    /> : overview}
   </section>;
 }
 
@@ -63,6 +86,7 @@ export function Season1MyTeam() {
 
 function MemberWorkspace({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const { user, loading: authLoading, roleLoading, openAuth } = auth;
+  const autoOpen = useSyncExternalStore(subscribeOfficeLocation, atOfficeLocation, () => false);
   const seatsEnabled = process.env.NEXT_PUBLIC_WORLD_PLAYER_ENABLED === "true";
   const countryEnabled = process.env.NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED === "true";
   const [data, setData] = useState<Season1TeamWorkspaceData | null>(null);
@@ -226,6 +250,7 @@ function MemberWorkspace({ auth }: { auth: ReturnType<typeof useAuth> }) {
         team={loadedFor === user?.id ? data?.team : undefined}
         seatsEnabled={seatsEnabled}
         countryEnabled={countryEnabled}
+        autoOpen={autoOpen}
         signIn={() => openAuth("sign-in")}
         retry={() => void refresh()}
       />
