@@ -56,6 +56,11 @@ jobs:
           pnpm lint
           pnpm test
 
+      - name: Verify same-origin country route for an enabled country entry
+        env:
+          NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED: ${{ vars.NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED }}
+        run: node scripts/check-season1-country-route.mjs
+
       - name: Verify prepared stable-email backend before publishing its client
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

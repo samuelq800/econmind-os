@@ -116,3 +116,8 @@ Set the repository variable `NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED` to
 `true` for the verified deployment and rebuild Pages. To roll back the entry,
 clear this variable and rerun Deploy Website with `frontend_only=true`. The
 World office entry has its own activation and same-origin service requirements.
+
+An enabled Pages build requires the same-origin country route to return its
+private, uncached HTTP 401 JSON response to an anonymous request. A mismatch
+stops publication before any optional database steps. Ordinary-member
+acceptance separately exercises authenticated lookups.
