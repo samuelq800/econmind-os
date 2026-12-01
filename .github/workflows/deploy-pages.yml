@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: samuelq800/econmind-os-world-simulation
-          ref: c423f955bad4888d0e2f5772bdb60ddf94a599d2
+          ref: c0b13dc5a28ba94cb552bc895e5419118712d09f
           path: world-source
           persist-credentials: false
       - uses: pnpm/action-setup@v4
