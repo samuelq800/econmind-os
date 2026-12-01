@@ -11,7 +11,10 @@ import {
   type PlayerSeat,
   type SeatDirectory,
 } from "@/lib/season1/player-seats";
-import { readConfirmedCountry } from "@/lib/season1/confirmed-country";
+import {
+  openConfirmedCountryMap,
+  readConfirmedCountry,
+} from "@/lib/season1/confirmed-country";
 import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 
 interface SeatContext extends SeatDirectory {
@@ -254,12 +257,7 @@ export function WorldPlayerSeats({
       const code = await readConfirmedCountry(token, signal);
       if (signal.aborted) return;
       if (code && code === country.code) {
-        window.location.assign(
-          new URL(
-            `/index.html?atlas=explorer&country=${code}`,
-            window.location.origin,
-          ).href,
-        );
+        openConfirmedCountryMap(code);
       } else {
         setCountry({ auth, signal, code });
       }

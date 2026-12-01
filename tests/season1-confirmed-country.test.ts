@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readConfirmedCountry } from "../lib/season1/confirmed-country";
+import {
+  openConfirmedCountryMap,
+  readConfirmedCountry,
+} from "../lib/season1/confirmed-country";
 
 const bound = {
   ok: true,
@@ -28,6 +31,27 @@ describe("My Team public country navigation", () => {
       referrerPolicy: "no-referrer",
     });
   });
+
+  it.each([
+    ["https://econmind.group", "https://world.econmind.group"],
+    ["https://private.example", "https://private.example"],
+  ])(
+    "opens a confirmed map from %s with only the country code",
+    async (origin, mapOrigin) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(bound)));
+      vi.stubGlobal("window", { location: { origin } });
+      const link = { href: "", referrerPolicy: "", click: vi.fn() };
+      vi.stubGlobal("document", { createElement: () => link });
+      const code = await readConfirmedCountry("ordinary-test-session", signal);
+      expect(code).toBe("02");
+      openConfirmedCountryMap(code!);
+      expect(link.href).toBe(
+        `${mapOrigin}/index.html?atlas=explorer&country=02`,
+      );
+      expect(link.referrerPolicy).toBe("no-referrer");
+      expect(link.click).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each(["NO_ACTIVE_MEMBERSHIP", "NO_CONFIRMED_ALLOCATION"])(
     "renders %s as unassigned",
