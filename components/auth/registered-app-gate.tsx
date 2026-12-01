@@ -28,13 +28,15 @@ export function RegisteredAppGate({ children }: { children: React.ReactNode }) {
   } = useAuth();
   const pathname = usePathname();
   const policy = pageAccessForPath(pathname);
+  // Before the private workspace can mount, its deep link targets the account gate.
+  const gateId = pathname.replace(/\/+$/, "") === "/season1/my-team" ? "world-office" : undefined;
 
   if (policy.audience === "public") return <>{children}</>;
 
   if (loading || viewerLoading || (user && roleLoading)) {
     return (
 
-      <main className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5" aria-live="polite">
+      <main id={gateId} className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5" aria-live="polite">
         <div className="flex items-center gap-3 text-sm font-semibold text-[var(--ink-muted)]">
           <LoaderCircle className="animate-spin text-[var(--accent)]" size={18} />
           Checking your secure session…
@@ -44,7 +46,7 @@ export function RegisteredAppGate({ children }: { children: React.ReactNode }) {
   }
 
   if (user && profileError) {
-    return <main className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5 py-10">
+    return <main id={gateId} className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5 py-10">
       <section className="w-full max-w-lg rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-7 text-center shadow-sm">
         <h1 className="text-2xl font-bold">Account check unavailable</h1>
         <p role="alert" className="mt-3 text-sm text-[var(--ink-muted)]">{profileError}</p>
@@ -56,7 +58,7 @@ export function RegisteredAppGate({ children }: { children: React.ReactNode }) {
   const accountRequired = policy.audience === "account";
   if (!user && (!viewerAccess || accountRequired)) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5 py-10">
+      <main id={gateId} className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5 py-10">
         <section className="w-full max-w-lg rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-7 text-center shadow-sm sm:p-10">
           <span className="mx-auto grid size-12 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
             <LockKeyhole size={22} />
@@ -90,7 +92,7 @@ export function RegisteredAppGate({ children }: { children: React.ReactNode }) {
 
   if (!hasRequiredPageRole(policy, role, platformRole)) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5 py-10">
+      <main id={gateId} className="grid min-h-screen place-items-center bg-[var(--canvas)] px-5 py-10">
         <section className="w-full max-w-lg rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-7 text-center shadow-sm sm:p-10">
           <span className="mx-auto grid size-12 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
             <LockKeyhole size={22} />
