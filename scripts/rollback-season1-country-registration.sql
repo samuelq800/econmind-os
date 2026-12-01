@@ -4,6 +4,21 @@ begin;
 set local search_path to pg_catalog;
 set local lock_timeout='2s';
 select pg_advisory_xact_lock(hashtext('season1_country_allocation'));
+-- A standalone isolated install may predate release-ledger support. When a
+-- ledger exists, only the exact reviewed forward row is removable.
+do $ledger$
+begin
+  if to_regclass('supabase_migrations.schema_migrations') is not null then
+    lock table supabase_migrations.schema_migrations in share row exclusive mode;
+    delete from supabase_migrations.schema_migrations
+      where version='20261129000000' and name='season1_country_registration'
+      and cardinality(statements)=1
+      and encode(sha256(convert_to(statements[1],'UTF8')),'hex')='0bc3026d16f15e5ea55020142b3e82ef5af30da6f9018fa12100a61aa146a77e';
+    if exists(select 1 from supabase_migrations.schema_migrations where version='20261129000000') then
+      raise exception 'COUNTRY_REGISTRATION_LEDGER_DRIFT';
+    end if;
+  end if;
+end $ledger$;
 lock table public.season1_country_allocations in access exclusive mode;
 do $guard$
 begin
