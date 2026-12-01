@@ -73,7 +73,8 @@ export function GlobalSearch({ className = "" }: { className?: string }) {
   const visit = useCallback(
     (entry: GlobalSearchEntry) => {
       closeSearch();
-      router.push(entry.href);
+      if (/^https?:\/\//i.test(entry.href)) window.location.assign(entry.href);
+      else router.push(entry.href);
     },
     [closeSearch, router],
   );

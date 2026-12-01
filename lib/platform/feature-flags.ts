@@ -38,7 +38,7 @@ export type PlatformNavigationItem = {
  * working. Simulation and League retain their dedicated secondary navigation.
  */
 export type NavigationSection = {
-  id: "home" | "about" | "explore" | "learn" | "lab" | "simulation" | "league" | "season1" | "competition" | "teams" | "community-legal" | "workspace";
+  id: "home" | "about" | "explore" | "learn" | "lab" | "simulation" | "league" | "season1" | "world" | "competition" | "teams" | "community-legal" | "workspace";
   label: string;
   href: string;
   system: ProductSystem;
@@ -75,6 +75,7 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
       { href: "/models/practice", label: "Model Practice", system: "learning-research", feature: "modelPractice", description: "Check understanding with versioned questions." },
       { href: "/models/composer", label: "Model Composer", system: "learning-research", feature: "modelComposer", description: "Connect existing models with explicit assumptions." },
       { href: "/learn/research", label: "Research Library", system: "learning-research", description: "Research and writing from the EconMind Network." },
+      { href: "/simulation/world", label: "12-Country Teaching Simulation", system: "learning-research", description: "Explore the existing twelve-country teaching simulation." },
     ],
   },
   {
@@ -106,8 +107,17 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     ],
   },
   {
+    id: "world", label: "World", href: "https://world.econmind.group/", system: "world-economy",
+    description: "Explore EconMind World and Season 1.",
+    children: [
+      { href: "https://world.econmind.group/", label: "World preview (read-only)", system: "world-economy" },
+      { href: "/season1/", label: "Join Season 1", system: "world-economy" },
+      { href: "/season1/my-team/", label: "My workspace", system: "world-economy" },
+    ],
+  },
+  {
     id: "season1", label: "Season 1", href: "/season1", system: "world-economy",
-    description: "Countdown, gateway and the Season 1 Team Lobby for registered members.",
+    description: "The Season 1 Team Lobby for registered members.",
     children: [],
   },
   {
