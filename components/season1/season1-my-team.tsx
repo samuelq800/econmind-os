@@ -35,6 +35,11 @@ export function Season1MyTeam() {
   const request = useRef(0);
 
   useEffect(() => {
+    if (!authLoading && !roleLoading && window.location.hash === "#world-office")
+      document.getElementById("world-office")?.scrollIntoView();
+  }, [authLoading, roleLoading]);
+
+  useEffect(() => {
     const incoming = new URL(window.location.href).searchParams.get("join")?.trim().toUpperCase() ?? "";
     const timer = window.setTimeout(() => {
       if (/^EM-T1-[A-Z0-9]{10}$/.test(incoming)) {
@@ -166,6 +171,10 @@ export function Season1MyTeam() {
       {(seatsEnabled || countryEnabled) && !authLoading && !roleLoading && user && (
         <WorldPlayerSeats key={user.id} subject={user.id} seatsEnabled={seatsEnabled} countryEnabled={countryEnabled} />
       )}
+      {!seatsEnabled && <Card id="world-office" className="mb-8 p-6">
+        <h2 className="text-xl font-bold">My World office</h2>
+        <p>Office access is not open on this site yet.</p>
+      </Card>}
       {joinCode && <Card className="season1-room-card mb-8 p-6 sm:p-8">
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent)]">Season 1 / Team invitation</p>
         <h2 className="mt-3 text-2xl font-bold">Join a team in one click</h2>

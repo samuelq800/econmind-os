@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
-import { shouldGoHomeAfterAuth } from "@/lib/supabase/post-auth-navigation";
+import {
+  rememberGooglePlayerReturn,
+  season1LoginReturn,
+  shouldGoHomeAfterAuth,
+  takeGooglePlayerReturn,
+} from "@/lib/supabase/post-auth-navigation";
 describe("one-time homepage redirect", () => {
   it("still redirects once after an actual password login following empty initialization", async () => {
     const user = {
@@ -15,20 +20,18 @@ describe("one-time homepage redirect", () => {
     const encode = (value: unknown) =>
       Buffer.from(JSON.stringify(value)).toString("base64url");
     const accessToken = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`;
-    const fetch = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            user,
-            access_token: accessToken,
-            refresh_token: "synthetic-refresh",
-            token_type: "bearer",
-            expires_in: 3600,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      );
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          user,
+          access_token: accessToken,
+          refresh_token: "synthetic-refresh",
+          token_type: "bearer",
+          expires_in: 3600,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
     const client = createClient(
       "https://diagnostic.invalid",
       "synthetic-public-key",
@@ -235,4 +238,59 @@ describe("one-time homepage redirect", () => {
       }
     },
   );
+});
+
+describe("Season 1 player login return", () => {
+  const origin = "https://os.example";
+  it.each([
+    ["/season1/my-team/#world-office", "/season1/my-team/#world-office"],
+    [
+      "/season1/my-team?country=70#world-office",
+      "/season1/my-team?country=70#world-office",
+    ],
+    ["/season1/", "/season1/"],
+    ["/season1/countries", "/season1/countries"],
+    ["/season1/my-team?country=70&country=01", null],
+    ["/season1/my-team?country=71", null],
+    ["/season1/my-team?token=sensitive", null],
+    ["/season1/?country=01", null],
+    ["/season1/countries/#world-office", null],
+    ["/season1/my-team/#access_token=private", null],
+    ["/season1/my-team-other", null],
+    ["/admin", null],
+  ])("validates the app-relative target %s", (input, expected) => {
+    expect(season1LoginReturn(new URL(input!, origin), "")).toBe(expected);
+  });
+  it("restores a Pages subpath for the Next router after Google sign-in, once", () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal("window", {
+      location: { origin },
+      sessionStorage: {
+        getItem: (key: string) => data.get(key) ?? null,
+        removeItem: (key: string) => data.delete(key),
+        setItem: (key: string, value: string) => data.set(key, value),
+      },
+    });
+    try {
+      const url = new URL(
+        "/econmind-os/season1/my-team/?country=01#world-office",
+        origin,
+      );
+      rememberGooglePlayerReturn(season1LoginReturn(url, "/econmind-os"));
+      expect(takeGooglePlayerReturn()).toBe(
+        "/season1/my-team/?country=01#world-office",
+      );
+      expect(takeGooglePlayerReturn()).toBeNull();
+      for (const target of [
+        "https://external.example/season1",
+        "//external.example/season1",
+        "/season1?secret=x",
+      ]) {
+        rememberGooglePlayerReturn(target);
+        expect(takeGooglePlayerReturn()).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

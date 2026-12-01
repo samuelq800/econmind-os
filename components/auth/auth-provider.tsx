@@ -2,7 +2,11 @@
 
 import type { User } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
-import { shouldGoHomeAfterAuth } from "@/lib/supabase/post-auth-navigation";
+import {
+  season1LoginReturn,
+  shouldGoHomeAfterAuth,
+  takeGooglePlayerReturn,
+} from "@/lib/supabase/post-auth-navigation";
 import {
   createContext,
   useContext,
@@ -131,14 +135,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fragment.has("error_code");
       const googleCallbackPending =
         currentUrl.searchParams.has("code") || fragment.has("access_token");
+      let googleReturn: string | null = null;
       if (authMarker === "google") {
         if (googleCallbackFailed || (!nextUser && !googleCallbackPending)) {
+          takeGooglePlayerReturn();
           setAuthNotice(
             "Google sign-in was not completed. Please try again or use email and password.",
           );
           setAuthMode("sign-in");
           setAuthOpen(true);
         } else if (nextUser) {
+          const pendingReturn = takeGooglePlayerReturn();
+          if (!nextUser.is_anonymous) googleReturn = pendingReturn;
           setAuthNotice(null);
           setAuthOpen(false);
         }
@@ -174,6 +182,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setLoading(false);
       if (
+        googleReturn ||
         shouldGoHomeAfterAuth(
           event,
           previousUserId,
@@ -183,8 +192,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         )
       ) {
         setAuthOpen(false);
+        const target = googleReturn ?? season1LoginReturn(currentUrl) ?? "/";
         queueMicrotask(() => {
-          if (active) router.replace("/");
+          if (active) router.replace(target);
         });
       }
     });

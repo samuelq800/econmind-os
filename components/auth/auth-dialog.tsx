@@ -29,6 +29,10 @@ import {
   OFFICIAL_CONTACT_MAILTO,
 } from "@/lib/platform/contact";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  rememberGooglePlayerReturn,
+  season1LoginReturn,
+} from "@/lib/supabase/post-auth-navigation";
 import { googleSignInRedirectUrl } from "@/lib/supabase/google-sign-in";
 import { verifyStableEmailCode } from "@/lib/supabase/stable-email-verification";
 import { registerWithGroupCode } from "@/lib/supabase/group-registration";
@@ -323,6 +327,9 @@ export function AuthDialog() {
     try {
       if (registering) rememberOAuthRegistrationConsent(legalAcceptance);
       else clearOAuthRegistrationConsent();
+      rememberGooglePlayerReturn(
+        registering ? null : season1LoginReturn(new URL(window.location.href)),
+      );
       const redirectTo = new URL(
         googleSignInRedirectUrl(window.location.origin),
       );
@@ -333,6 +340,7 @@ export function AuthDialog() {
       if (oauthError) throw oauthError;
     } catch {
       clearOAuthRegistrationConsent();
+      rememberGooglePlayerReturn(null);
       setError("Google sign-in could not start. Please try again.");
     } finally {
       oauthStarting.current = false;
