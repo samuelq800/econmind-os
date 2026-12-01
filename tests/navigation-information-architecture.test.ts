@@ -18,7 +18,7 @@ const expectedTopLevelLabels = [
   "Lab",
   "Simulation",
   "League",
-  "World",
+  "Enter World",
   "Season 1",
   "Competition",
   "Teams",
@@ -28,7 +28,7 @@ const expectedTopLevelLabels = [
 
 function routeHasPage(route: string) {
   if (route === "https://world.econmind.group/") return true;
-  const path = route.replace(/\/+$/, "");
+  const path = route.split("#")[0].replace(/\/+$/, "");
   return existsSync(`app${path}/page.tsx`) || (Boolean(policyByKey(path.replace(/^\/legal\//, ""))) && existsSync("app/legal/[...slug]/page.tsx"));
 }
 
@@ -48,14 +48,19 @@ describe("Phase 2 information architecture", () => {
     expect(NAVIGATION_SECTIONS.find((section) => section.id === "season1")?.href).toBe("/season1");
   });
 
-  it("offers the read-only World preview, Season 1 and My Team in the World menu", () => {
+  it("routes both player shortcuts to the assigned office and labels the public preview", () => {
     const world = NAVIGATION_SECTIONS.find((section) => section.id === "world");
+    const href = "/season1/my-team/#world-office";
+    expect(world?.href).toBe(href);
+    expect(MOBILE_NAVIGATION_GROUPS.find(group => group.label === "Enter World")?.href).toBe(href);
+    expect(isNavigationSectionActive(world!, "/season1/my-team/")).toBe(true);
+    expect(isNavigationSectionActive(world!, "/season1/")).toBe(false);
+    const lobby = NAVIGATION_SECTIONS.find(section => section.id === "season1")!;
+    expect(isNavigationSectionActive(lobby, "/season1/my-team/")).toBe(false);
     expect(world?.children.map(({ href, label }) => ({ href, label }))).toEqual([
       { href: "https://world.econmind.group/", label: "World preview (read-only)" },
       { href: "/season1/", label: "Join Season 1" },
-      { href: "/season1/my-team/", label: "My workspace" },
     ]);
-    expect(navbar).toContain('item.href !== section.href || section.id === "world"');
   });
 
   it("uses one configuration for desktop, mobile and footer navigation", () => {
