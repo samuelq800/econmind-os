@@ -70,6 +70,12 @@ export async function getSeason1TeamWorkspace() {
   if ((myTeam.team?.id ?? null) !== (lobby.currentMembership?.teamId ?? null)) {
     throw new Error("Your team membership changed. Refresh to load your current team.");
   }
+  const confirmedMembership = myTeam.team === null
+    ? myTeam.membership === null && lobby.currentMembership === null && Array.isArray(myTeam.members) && myTeam.members.length === 0
+    : Boolean(myTeam.team?.id && myTeam.membership && lobby.currentMembership);
+  if (!confirmedMembership) {
+    throw new Error("Your team membership could not be checked. Refresh to try again.");
+  }
   return {
     ...myTeam,
     messages: myTeam.team ? lobby.teamMessages : [],

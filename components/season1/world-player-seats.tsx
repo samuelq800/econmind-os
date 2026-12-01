@@ -305,7 +305,7 @@ export function WorldPlayerSeats({
         </Card>
       )}
       {seatsEnabled && (
-        <Card id="world-office" className="mb-8 p-6">
+        <Card className="mb-8 p-6">
           <h2 className="text-xl font-bold">Your World seat</h2>
           {directory === null ? (
             <p role="status">Checking your assignment…</p>

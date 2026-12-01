@@ -17,6 +17,42 @@ import {
   subscribeToSeason1Lobby, unsubscribeSeason1Lobby, type Season1TeamWorkspaceData,
 } from "@/lib/supabase/season1";
 
+export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, countryEnabled, signIn, retry }: {
+  loading: boolean;
+  subject: string | undefined;
+  team: Season1TeamWorkspaceData["team"] | undefined;
+  seatsEnabled: boolean;
+  countryEnabled: boolean;
+  signIn: () => void;
+  retry: () => void;
+}) {
+  let content;
+  if (loading) {
+    content = <p role="status">Checking your team membership…</p>;
+  } else if (!subject) {
+    content = <Button onClick={signIn}>Sign in to enter World</Button>;
+  } else if (team === undefined) {
+    content = <Card className="p-6">
+      <p role="alert">Your team membership could not be checked.</p>
+      <Button className="mt-3" onClick={retry}>Retry team lookup</Button>
+    </Card>;
+  } else if (team === null) {
+    content = <Card className="p-6">
+      <p>You have not joined a Season 1 team.</p>
+      <Link href="/season1/#discover" className="mt-3 inline-block font-bold text-[var(--accent)]">Find a team</Link>
+    </Card>;
+  } else {
+    content = <>
+      {(countryEnabled || seatsEnabled) && <WorldPlayerSeats key={subject} subject={subject} seatsEnabled={seatsEnabled} countryEnabled={countryEnabled} />}
+      {!seatsEnabled && <Card className="p-6">
+        <h2 className="text-xl font-bold">My World office</h2>
+        <p>Office access is not open on this site yet.</p>
+      </Card>}
+    </>;
+  }
+  return <section id="world-office" aria-label="World access" className="mb-8">{content}</section>;
+}
+
 export function Season1MyTeam() {
   const { user, loading: authLoading, roleLoading, openAuth } = useAuth();
   const seatsEnabled = process.env.NEXT_PUBLIC_WORLD_PLAYER_ENABLED === "true";
@@ -84,7 +120,6 @@ export function Season1MyTeam() {
       if (draftTeam.current !== (next.team?.id ?? null)) setDraft("");
       draftTeam.current = next.team?.id ?? null;
       setData(next);
-      setLoadedFor(user?.id ?? null);
       setError("");
     } catch (caught) {
       if (current !== request.current) return;
@@ -93,7 +128,10 @@ export function Season1MyTeam() {
       setDraft("");
       setError(caught instanceof Error ? caught.message : "Your team could not be loaded.");
     } finally {
-      if (current === request.current) setLoading(false);
+      if (current === request.current) {
+        setLoadedFor(user?.id ?? null);
+        setLoading(false);
+      }
     }
   }, [user]);
 
@@ -145,6 +183,7 @@ export function Season1MyTeam() {
     }
   }
 
+  const workspaceLoading = authLoading || roleLoading || Boolean(user && (loading || loadedFor !== user.id || (busy && !data)));
   const team = data?.team;
   const captain = data?.membership?.memberRole === "captain" && team?.captainUserId === user?.id;
   const rosterLocked = Boolean(team && ["frozen", "dissolved", "registered", "active"].includes(team.status));
@@ -168,19 +207,22 @@ export function Season1MyTeam() {
   return (
     <main className="season1-lobby min-h-screen px-5 py-8 sm:px-8 lg:px-12" onPointerMove={moveSpotlight}>
       <Season1WorkspaceNav active="team" />
-      {(seatsEnabled || countryEnabled) && !authLoading && !roleLoading && user && (
-        <WorldPlayerSeats key={user.id} subject={user.id} seatsEnabled={seatsEnabled} countryEnabled={countryEnabled} />
-      )}
-      {!seatsEnabled && <Card id="world-office" className="mb-8 p-6">
-        <h2 className="text-xl font-bold">My World office</h2>
-        <p>Office access is not open on this site yet.</p>
-      </Card>}
+      <MyTeamWorldEntry
+        loading={workspaceLoading}
+        subject={user?.id}
+        team={data?.team}
+        seatsEnabled={seatsEnabled}
+        countryEnabled={countryEnabled}
+        signIn={() => openAuth("sign-in")}
+        retry={() => void refresh()}
+      />
       {joinCode && <Card className="season1-room-card mb-8 p-6 sm:p-8">
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--accent)]">Season 1 / Team invitation</p>
         <h2 className="mt-3 text-2xl font-bold">Join a team in one click</h2>
         <p className="mt-3 text-sm text-[var(--ink-muted)]">Team code: <span className="font-mono">{joinCode}</span>. The team must be unlocked and have space.</p>
-        {authLoading || roleLoading || (user && (loading || loadedFor !== user.id)) ? <p role="status" className="mt-4">Loading your account and team…</p>
+        {workspaceLoading ? <p role="status" className="mt-4">Loading your account and team…</p>
           : !user ? <Button className="mt-5" onClick={() => openAuth("sign-in")}>Sign in to join</Button>
+          : !data ? <p role="status" className="mt-4">Check your membership before joining.</p>
           : team ? <p className="mt-4 font-bold">{team.code === joinCode ? "You are already in this team." : "You already belong to a team. Leave it before joining another."}</p>
           : <Button className="mt-5" disabled={busy || !data} onClick={() => void act(() => applyToSeason1TeamByCode(joinCode), "You have joined the team.")}>{busy ? "Joining…" : "Join team"}</Button>}
         {error && <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-300">{error}</p>}
@@ -209,7 +251,7 @@ export function Season1MyTeam() {
       {message && <p role="status" className="mb-5 rounded-xl border border-[var(--line)] bg-[var(--accent-soft)] p-4 text-sm text-[var(--accent)]">{message}</p>}
       {authLoading || roleLoading ? <p role="status">Checking account…</p> : !user ? (
         <Card className="p-8"><h2 className="text-xl font-bold">Sign in to view your team.</h2><Button className="mt-5" onClick={() => openAuth("sign-in")}>Sign in</Button></Card>
-      ) : loading || busy && !data || data && loadedFor !== user.id ? <p role="status" className="flex items-center gap-2"><LoaderCircle size={18} className="animate-spin" /> Loading your team…</p> : !data ? (
+      ) : workspaceLoading ? <p role="status" className="flex items-center gap-2"><LoaderCircle size={18} className="animate-spin" /> Loading your team…</p> : !data ? (
         <Button onClick={() => void refresh()}>Try again</Button>
       ) : !team ? (
         <Card className="season1-room-card p-6 sm:p-8">
