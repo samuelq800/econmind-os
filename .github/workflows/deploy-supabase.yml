@@ -4,6 +4,16 @@ run-name: Supabase backend · migrations=${{ inputs.apply_migrations }} · funct
 on:
   workflow_dispatch:
     inputs:
+      country_registration:
+        description: Check or apply only the Season 1 country registration migration
+        required: true
+        type: choice
+        default: "off"
+        options: ["off", check, apply]
+      country_registration_confirmation:
+        description: For apply, enter the exact migration version
+        required: false
+        type: string
       apply_migrations:
         description: Apply pending migrations to the linked EconMind project
         required: true
@@ -29,6 +39,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ inputs.country_registration == 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -69,3 +80,23 @@ jobs:
           supabase functions deploy send-admin-email --project-ref "$SUPABASE_PROJECT_REF"
           supabase functions deploy ingest-admin-email --project-ref "$SUPABASE_PROJECT_REF"
           supabase functions deploy brevo-mail-events --project-ref "$SUPABASE_PROJECT_REF"
+
+  season1-country-registration:
+    if: ${{ inputs.country_registration != 'off' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      COUNTRY_REGISTRATION_MODE: ${{ inputs.country_registration }}
+      COUNTRY_REGISTRATION_CONFIRMATION: ${{ inputs.country_registration_confirmation }}
+    steps:
+      - name: Reject mixed release modes
+        if: ${{ inputs.apply_migrations || inputs.deploy_workers || inputs.apply_auth_config }}
+        run: exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - name: Check or publish the exact registration migration
+        run: node scripts/publish-season1-country-registration.mjs
