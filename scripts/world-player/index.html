@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EconMind World</title>
+  </head>
+  <body>
+    <p>
+      <a href="/season1/my-team/#world-office" target="_top"
+        >My Season 1 office</a
+      >
+    </p>
+    <p>
+      <a
+        id="atlas"
+        href="https://world.econmind.group/"
+        target="_blank"
+        rel="noreferrer"
+        >Open the public world map</a
+      >
+    </p>
+    <script>
+      const from = new URL(location.href);
+      const map = document.querySelector("#atlas");
+      const url = new URL(map.href);
+      const country = from.searchParams.get("country");
+      if (/^(0[1-9]|[1-6][0-9]|70)$/.test(country))
+        url.searchParams.set("country", country);
+      if (from.searchParams.get("atlas") === "crisis")
+        url.searchParams.set("atlas", "crisis");
+      map.href = url.href;
+    </script>
+  </body>
+</html>

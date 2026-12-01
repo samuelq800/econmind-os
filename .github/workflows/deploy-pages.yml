@@ -4,6 +4,12 @@ run-name: Deploy website from ${{ github.ref_name }} · @${{ github.actor }}
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/deploy-pages.yml
+      - scripts/world-player/**
+      - scripts/check-season1-player-route.mjs
+      - lib/season1/player-seats.ts
   workflow_dispatch:
     inputs:
       frontend_only:
@@ -21,11 +27,58 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('player-package-pr-{0}', github.event.number) || 'pages' }}
   cancel-in-progress: true
 
 jobs:
+  player:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the reviewed World player
+        uses: actions/checkout@v4
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c423f955bad4888d0e2f5772bdb60ddf94a599d2
+          path: world-source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: world-source/package.json
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.20.0
+          cache: pnpm
+          cache-dependency-path: world-source/pnpm-lock.yaml
+      - name: Build the same-origin player from the frozen lockfile
+        working-directory: world-source
+        env:
+          ECONMIND_ENV: production
+          WORLD_WEB_PUBLIC_BASE_PATH: /world-player/
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @econmind/core build
+          pnpm --filter @econmind/world-web build
+          node scripts/check-world-web-public-base.mjs /world-player/
+      - name: Stage the player without the standalone atlas
+        run: bash scripts/world-player/package.sh world-source/apps/world-web/dist world-player
+      - uses: actions/upload-artifact@v4
+        with:
+          name: same-origin-world-player
+          path: world-player/
+          retention-days: 1
+          if-no-files-found: error
+
   build:
+    if: github.event_name != 'pull_request'
+    needs: player
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -60,6 +113,12 @@ jobs:
         env:
           NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED: ${{ vars.NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED }}
         run: node scripts/check-season1-country-route.mjs
+
+      - name: Verify the registered seat endpoint for an enabled player
+        env:
+          NEXT_PUBLIC_WORLD_PLAYER_ENABLED: ${{ vars.NEXT_PUBLIC_WORLD_PLAYER_ENABLED }}
+          NEXT_PUBLIC_WORLD_PLAYER_DEPLOYMENT_REF: ${{ vars.NEXT_PUBLIC_WORLD_PLAYER_DEPLOYMENT_REF }}
+        run: node scripts/check-season1-player-route.mjs
 
       - name: Verify prepared stable-email backend before publishing its client
         env:
@@ -222,6 +281,9 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PROXY_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_PROXY_URL }}
           NEXT_PUBLIC_CREDENTIAL_RENDERER_URL: ${{ vars.NEXT_PUBLIC_CREDENTIAL_RENDERER_URL }}
           NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED: ${{ vars.NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED }}
+          NEXT_PUBLIC_WORLD_PLAYER_BASE_PATH: /world-player
+          NEXT_PUBLIC_WORLD_PLAYER_ENABLED: ${{ vars.NEXT_PUBLIC_WORLD_PLAYER_ENABLED }}
+          NEXT_PUBLIC_WORLD_PLAYER_DEPLOYMENT_REF: ${{ vars.NEXT_PUBLIC_WORLD_PLAYER_DEPLOYMENT_REF }}
           NEXT_PUBLIC_ENABLE_CONTINUOUS_WORLD: ${{ vars.NEXT_PUBLIC_ENABLE_CONTINUOUS_WORLD }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -242,6 +304,18 @@ jobs:
           pnpm league:snapshot
           pnpm build
           node scripts/verify-legal-static-build.mjs
+
+      - name: Confirm a separate player asset directory
+        run: test ! -e out/world-player
+      - uses: actions/download-artifact@v4
+        with:
+          name: same-origin-world-player
+          path: out/world-player
+      - name: Check the packaged office and Pages size
+        run: |
+          test -s out/world-player/season1-immersive/index.html
+          test -s out/world-player/country-runtime-entry.js
+          test "$(du -sb out | cut -f1)" -le 1073741824
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
