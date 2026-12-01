@@ -41,20 +41,28 @@ export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, country
       <p>You have not joined a Season 1 team.</p>
       <Link href="/season1/#discover" className="mt-3 inline-block font-bold text-[var(--accent)]">Find a team</Link>
     </Card>;
-  } else {
-    content = <>
-      {(countryEnabled || seatsEnabled) && <WorldPlayerSeats key={subject} subject={subject} seatsEnabled={seatsEnabled} countryEnabled={countryEnabled} />}
-      {!seatsEnabled && <Card className="p-6">
-        <h2 className="text-xl font-bold">My World office</h2>
-        <p>Office access is not open on this site yet.</p>
-      </Card>}
-    </>;
   }
-  return <section id="world-office" aria-label="World access" className="mb-8">{content}</section>;
+  // The OS owns team membership. The World service owns the caller's office seats.
+  const showCountry = countryEnabled && !loading && Boolean(team);
+  return <section id="world-office" aria-label="World access" className="mb-8">
+    {content}
+    {subject && (showCountry || seatsEnabled) && <WorldPlayerSeats
+      key={subject} subject={subject} seatsEnabled={seatsEnabled} countryEnabled={showCountry}
+    />}
+    {subject && !seatsEnabled && <Card className="p-6">
+      <h2 className="text-xl font-bold">My World office</h2>
+      <p>Office access is not open on this site yet.</p>
+    </Card>}
+  </section>;
 }
 
 export function Season1MyTeam() {
-  const { user, loading: authLoading, roleLoading, openAuth } = useAuth();
+  const auth = useAuth();
+  return <MemberWorkspace key={auth.user?.id ?? "guest"} auth={auth} />;
+}
+
+function MemberWorkspace({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  const { user, loading: authLoading, roleLoading, openAuth } = auth;
   const seatsEnabled = process.env.NEXT_PUBLIC_WORLD_PLAYER_ENABLED === "true";
   const countryEnabled = process.env.NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED === "true";
   const [data, setData] = useState<Season1TeamWorkspaceData | null>(null);
@@ -69,6 +77,7 @@ export function Season1MyTeam() {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const draftTeam = useRef<string | null>(null);
   const request = useRef(0);
+  const active = useRef(false);
 
   useEffect(() => {
     if (!authLoading && !roleLoading && window.location.hash === "#world-office")
@@ -113,6 +122,7 @@ export function Season1MyTeam() {
   }
 
   const refresh = useCallback(async () => {
+    if (!active.current) return;
     const current = ++request.current;
     try {
       const next = await getSeason1TeamWorkspace();
@@ -137,11 +147,13 @@ export function Season1MyTeam() {
 
   useEffect(() => {
     if (authLoading || roleLoading || !user) return;
+    active.current = true;
     const initial = window.setTimeout(() => void refresh(), 0);
     // Polling also covers DELETE events not delivered after membership is lost.
     const stopPolling = startVisiblePolling(() => void refresh(), 10_000);
     const channel = subscribeToSeason1Lobby(() => void refresh());
     return () => {
+      active.current = false;
       request.current += 1;
       window.clearTimeout(initial);
       stopPolling();
@@ -156,6 +168,7 @@ export function Season1MyTeam() {
     setMessage("");
     try {
       await action();
+      if (!active.current) return;
       // Immediately clear old membership data before the authoritative reload.
       if (clearMembership) { setData(null); setDraft(""); }
       await refresh();
@@ -209,8 +222,8 @@ export function Season1MyTeam() {
       <Season1WorkspaceNav active="team" />
       <MyTeamWorldEntry
         loading={workspaceLoading}
-        subject={user?.id}
-        team={data?.team}
+        subject={!authLoading && !roleLoading && !user?.is_anonymous ? user?.id : undefined}
+        team={loadedFor === user?.id ? data?.team : undefined}
         seatsEnabled={seatsEnabled}
         countryEnabled={countryEnabled}
         signIn={() => openAuth("sign-in")}

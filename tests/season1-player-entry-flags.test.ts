@@ -3,6 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { WorldPlayerSeats } from "../components/season1/world-player-seats";
 
+const auth = vi.hoisted(() => ({
+  user: { id: "test-player", is_anonymous: false },
+  expires_at: 2_000_000_000,
+  access_token: "test-only",
+}));
 const effects = vi.hoisted(() => [] as (() => void | (() => void))[]);
 vi.mock("react", async (load) => ({
   ...(await load<typeof import("react")>()),
@@ -16,11 +21,7 @@ vi.mock("@/lib/supabase/client", () => ({
       onAuthStateChange: (
         accept: (event: string, session: unknown) => void,
       ) => {
-        accept("INITIAL_SESSION", {
-          user: { id: "test-player" },
-          expires_at: 2_000_000_000,
-          access_token: "test-only",
-        });
+        accept("INITIAL_SESSION", auth);
         return { data: { subscription: { unsubscribe() {} } } };
       },
     },
@@ -28,6 +29,8 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 afterEach(() => {
   effects.length = 0;
+  auth.user = { id: "test-player", is_anonymous: false };
+  auth.expires_at = 2_000_000_000;
   vi.unstubAllGlobals();
 });
 
@@ -60,3 +63,15 @@ it.each([
     cleanups.forEach((dispose) => dispose?.());
   },
 );
+
+it.each(["anonymous", "expired", "previous subject"])("makes no private request for a %s session", kind => {
+  if (kind === "anonymous") auth.user.is_anonymous = true;
+  if (kind === "expired") auth.expires_at = 1;
+  if (kind === "previous subject") auth.user.id = "other";
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  renderToStaticMarkup(createElement(WorldPlayerSeats, { subject: "test-player", seatsEnabled: true, countryEnabled: true }));
+  const cleanups = effects.map(effect => effect());
+  expect(request).not.toHaveBeenCalled();
+  cleanups.forEach(dispose => dispose?.());
+});

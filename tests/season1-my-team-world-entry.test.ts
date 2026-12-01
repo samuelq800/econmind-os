@@ -31,5 +31,20 @@ it.each([
 it("offers the team directory to a player with a confirmed empty membership", () => {
   const html = renderToStaticMarkup(createElement(MyTeamWorldEntry, { ...defaults, team: null }));
   expect(html).toMatch(/href="\/season1\/?#discover"/);
+  expect(html).toContain("Your World seat");
+  expect(html).not.toContain("Your Season 1 country");
+});
+
+it("keeps an authenticated player's seat lookup available when membership cannot be checked", () => {
+  const html = renderToStaticMarkup(createElement(MyTeamWorldEntry, { ...defaults, team: undefined }));
+  expect(html).toContain("Retry team lookup");
+  expect(html).toContain("Your World seat");
+  expect(html).not.toContain("Your Season 1 country");
+  expect(html).not.toContain("#discover");
+});
+
+it("withholds both private lookups while there is no authenticated subject", () => {
+  const html = renderToStaticMarkup(createElement(MyTeamWorldEntry, { ...defaults, loading: true, subject: undefined }));
   expect(html).not.toContain("Your World seat");
+  expect(html).not.toContain("Your Season 1 country");
 });
