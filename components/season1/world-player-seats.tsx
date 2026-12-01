@@ -158,14 +158,15 @@ export function WorldPlayerSeats({
     let active = true;
 
     const auth: PlayerAuth = {
-      currentSession: () => current,
+      currentSession: () =>
+        current && current.expiresAtEpochSeconds * 1000 > Date.now() ? current : null,
       async getAccessToken() {
         const snapshot = current;
         const { data, error } = await client.auth.getSession();
         const session = data.session;
         return active &&
           snapshot &&
-          current === snapshot &&
+          auth.currentSession() === snapshot &&
           !error &&
           session?.user.id === subject &&
           session.access_token === previousToken
@@ -184,14 +185,14 @@ export function WorldPlayerSeats({
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
-      if (!session || session.user.id !== subject || !session.expires_at) {
+      if (!session || !auth.currentSession()) {
         setDirectory(null);
         return;
       }
       if (countryEnabled)
         void readConfirmedCountry(session.access_token, signal).then(
           (code) => {
-            if (active && !signal.aborted) setCountry({ code, auth, signal });
+            if (active && !signal.aborted && auth.currentSession()) setCountry({ code, auth, signal });
           },
           () => {
             if (active && !signal.aborted)
@@ -205,7 +206,7 @@ export function WorldPlayerSeats({
           session.access_token,
           signal,
         );
-        if (active && !signal.aborted) setDirectory({ ...result, auth });
+        if (active && !signal.aborted && auth.currentSession()) setDirectory({ ...result, auth });
       } catch {
         if (active && !signal.aborted) setDirectory("error");
       }
@@ -218,7 +219,10 @@ export function WorldPlayerSeats({
         return;
       previousToken = session?.access_token;
       current =
-        session?.user.id === subject && session.expires_at
+        session?.user.id === subject &&
+        !session.user.is_anonymous &&
+        session.expires_at &&
+        session.expires_at * 1000 > Date.now()
           ? {
               subject,
               sessionRef: crypto.randomUUID(),
@@ -305,7 +309,7 @@ export function WorldPlayerSeats({
         </Card>
       )}
       {seatsEnabled && (
-        <Card id="world-office" className="mb-8 p-6">
+        <Card className="mb-8 p-6">
           <h2 className="text-xl font-bold">Your World seat</h2>
           {directory === null ? (
             <p role="status">Checking your assignment…</p>

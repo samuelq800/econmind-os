@@ -19,9 +19,16 @@ const explore = readFileSync("app/explore/page.tsx", "utf8");
 
 
 describe("editorial public architecture", () => {
-  it("offers a dismissible Season 1 preview without changing the account-only destination", () => {
+  it("opens the same office from the homepage and dismissible Season 1 promotion", () => {
     expect(home).toContain("<Season1HomePromo />");
-    expect(season1Promo).toContain('href="/season1"');
+    const office = 'href="/season1/my-team/#world-office"';
+    expect(home).toContain(office + ' className="home-primary-action">Enter World');
+    expect(season1Promo).toContain(office);
+    expect(season1Promo).toContain('aria-label="Enter World"');
+    expect(home).toContain('href="/season1/" className="home-secondary-action">Join Season 1');
+    expect(home).toContain('href="https://world.econmind.group/"');
+    expect(home).toContain("Explore the world in read-only mode.");
+    expect(home).toContain("12-Country Teaching Simulation");
     expect(season1Promo).toContain('aria-label="Dismiss Season 1 announcement"');
     expect(season1Promo).toContain("window.sessionStorage");
     expect(season1Promo).toContain("season1-gateway-wide.jpg");

@@ -76,3 +76,18 @@ describe("Season 1 My Team", () => {
     expect(readFileSync(".github/workflows/ci.yml", "utf8")).toContain("scripts/test-season1-my-team.sql");
   });
 });
+
+it.each([
+  [{ members: [] }, null],
+  [{ team: null, membership: null, members: [] }, undefined],
+  [{ team: null, membership: { memberRole: "member" }, members: [] }, null],
+  [{ team: null, membership: null, members: [{ userId: "old" }] }, null],
+])("rejects incomplete membership evidence instead of offering recruitment", async (myTeam, membership) => {
+  rpc.mockImplementation(async (name: string) => ({
+    data: name === "get_world_preseason_my_team" ? myTeam
+      : name === "get_world_preseason_my_pending_team_ids" ? []
+      : { membership, season: { config: { roles: [] } }, applications: [] },
+    error: null,
+  }));
+  await expect(getSeason1TeamWorkspace()).rejects.toThrow("membership could not be checked");
+});

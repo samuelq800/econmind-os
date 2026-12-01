@@ -271,7 +271,7 @@ export function Navbar() {
             <div className="mt-4 space-y-1">
               {links.map((section) => {
                 const active = isNavigationSectionActive(section, path);
-                const children = section.children.filter((item) => item.href !== section.href || section.id === "world");
+                const children = section.children.filter((item) => item.href !== section.href);
                 const expanded = mobileSection === section.id;
                 return <div key={section.id} className={`overflow-hidden rounded-xl border ${active ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-transparent"}`}>
                   <div className="flex min-h-12 items-center">

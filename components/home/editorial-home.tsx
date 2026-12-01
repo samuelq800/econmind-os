@@ -65,8 +65,8 @@ export function EditorialHome() {
             <p className="home-hero-line">From the real world<br />to economic reasoning.</p>
             <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--ink-muted)]">An interactive economics laboratory for models, policy simulation, evidence and cross-school economic experimentation.</p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link href="/explore" className="home-primary-action">Explore EconMind <ArrowRight size={17} /></Link>
-              <Link href="/league" className="home-secondary-action">Explore League <Globe2 size={16} /></Link>
+              <Link href="/season1/my-team/#world-office" className="home-primary-action">Enter World <ArrowRight size={17} /></Link>
+              <Link href="/season1/" className="home-secondary-action">Join Season 1 <Globe2 size={16} /></Link>
             </div>
           </div>
           <HeroVisual />
@@ -78,13 +78,13 @@ export function EditorialHome() {
           <div>
             <Eyebrow>EconMind World · Season 1</Eyebrow>
             <h2 id="world-entry">Explore the World.</h2>
-            <p className="mt-3 max-w-2xl text-[var(--ink-muted)]">Preview the world and its countries, join the Season 1 team lobby, or open your team workspace.</p>
+            <p className="mt-3 max-w-2xl text-[var(--ink-muted)]">Open your team workspace, join the Season 1 lobby or explore the public map.</p>
           </div>
         </div>
         <div className="mt-8 grid gap-4 md:grid-cols-3">
-          <a href="https://world.econmind.group/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">World preview</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Explore the world in read-only mode.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open preview <ArrowRight size={15} /></span></a>
+          <Link href="/season1/my-team/#world-office" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">Enter World</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Sign in to find your team and check your office assignment.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open workspace <ArrowRight size={15} /></span></Link>
           <Link href="/season1/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">Join Season 1</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Visit the Season 1 team lobby.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open lobby <ArrowRight size={15} /></span></Link>
-          <Link href="/season1/my-team/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">My workspace</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Open your Season 1 team workspace.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open My Team <ArrowRight size={15} /></span></Link>
+          <a href="https://world.econmind.group/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">World preview</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Explore the world in read-only mode.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open preview <ArrowRight size={15} /></span></a>
         </div>
       </section>
 

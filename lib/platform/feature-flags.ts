@@ -107,12 +107,11 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     ],
   },
   {
-    id: "world", label: "World", href: "https://world.econmind.group/", system: "world-economy",
-    description: "Explore EconMind World and Season 1.",
+    id: "world", label: "Enter World", href: "/season1/my-team/#world-office", system: "world-economy",
+    description: "Open your Season 1 team workspace and assigned office.",
     children: [
       { href: "https://world.econmind.group/", label: "World preview (read-only)", system: "world-economy" },
       { href: "/season1/", label: "Join Season 1", system: "world-economy" },
-      { href: "/season1/my-team/", label: "My workspace", system: "world-economy" },
     ],
   },
   {
@@ -175,10 +174,11 @@ export function availableNavigationSections() {
 }
 
 export function isNavigationSectionActive(section: Pick<NavigationSection, "href" | "children">, pathname: string) {
-  const clean = (path: string) => path.replace(/\/+$/, "") || "/";
+  const clean = (path: string) => path.split("#")[0].replace(/\/+$/, "") || "/";
   pathname = clean(pathname);
   section = { ...section, href: clean(section.href), children: section.children.map(item => ({ ...item, href: clean(item.href) })) };
   if (pathname === section.href) return true;
+  if (NAVIGATION_SECTIONS.some(candidate => clean(candidate.href) === pathname)) return false;
 
   const matchesAChild = section.children.some((item) => pathname === item.href || (item.href !== section.href && pathname.startsWith(`${item.href}/`)));
   if (matchesAChild) return true;
