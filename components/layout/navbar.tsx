@@ -15,7 +15,7 @@ import { withBasePath } from "@/lib/base-path";
 import { useTheme } from "./theme-provider";
 
 const navigationSections = availableNavigationSections();
-const compactDesktopSectionIds = new Set(["home", "explore", "learn", "lab", "simulation", "league", "season1", "competition"]);
+const compactDesktopSectionIds = new Set(["home", "explore", "learn", "lab", "simulation", "league", "world", "season1", "competition"]);
 const DESIGNATED_ACCOUNT_MODERATOR_ID = "ffc87a95-f535-4781-9c2d-c2fac962ea9e";
 
 export function Navbar() {
@@ -271,7 +271,7 @@ export function Navbar() {
             <div className="mt-4 space-y-1">
               {links.map((section) => {
                 const active = isNavigationSectionActive(section, path);
-                const children = section.children.filter((item) => item.href !== section.href);
+                const children = section.children.filter((item) => item.href !== section.href || section.id === "world");
                 const expanded = mobileSection === section.id;
                 return <div key={section.id} className={`overflow-hidden rounded-xl border ${active ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-transparent"}`}>
                   <div className="flex min-h-12 items-center">

@@ -189,7 +189,7 @@ function WorldTopNav({ basePath, systemLabel }: { basePath: string; systemLabel:
           {systemLabel}
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-[-.04em] sm:text-3xl">
-          World Simulation
+          12-Country Teaching Simulation
         </h1>
       </div>
       <div className="flex flex-wrap gap-2">

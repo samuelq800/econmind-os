@@ -18,6 +18,7 @@ const expectedTopLevelLabels = [
   "Lab",
   "Simulation",
   "League",
+  "World",
   "Season 1",
   "Competition",
   "Teams",
@@ -26,6 +27,7 @@ const expectedTopLevelLabels = [
 ];
 
 function routeHasPage(route: string) {
+  if (route === "https://world.econmind.group/") return true;
   const path = route.replace(/\/+$/, "");
   return existsSync(`app${path}/page.tsx`) || (Boolean(policyByKey(path.replace(/^\/legal\//, ""))) && existsSync("app/legal/[...slug]/page.tsx"));
 }
@@ -44,6 +46,16 @@ describe("Phase 2 information architecture", () => {
     }
     expect(NAVIGATION_SECTIONS.find((section) => section.id === "simulation")?.children).toEqual([]);
     expect(NAVIGATION_SECTIONS.find((section) => section.id === "season1")?.href).toBe("/season1");
+  });
+
+  it("offers the read-only World preview, Season 1 and My Team in the World menu", () => {
+    const world = NAVIGATION_SECTIONS.find((section) => section.id === "world");
+    expect(world?.children.map(({ href, label }) => ({ href, label }))).toEqual([
+      { href: "https://world.econmind.group/", label: "World preview (read-only)" },
+      { href: "/season1/", label: "Join Season 1" },
+      { href: "/season1/my-team/", label: "My workspace" },
+    ]);
+    expect(navbar).toContain('item.href !== section.href || section.id === "world"');
   });
 
   it("uses one configuration for desktop, mobile and footer navigation", () => {
@@ -86,7 +98,7 @@ describe("Phase 2 information architecture", () => {
     expect(applicationShell).toContain("<RegisteredAppGate><Navbar />{children}<Footer /></RegisteredAppGate>");
     expect(teamPage).not.toContain("components/layout/navbar");
     expect(teamPage).not.toContain("<Navbar");
-    for (const label of ["12-Country World", "1973 Oil Shock", "Scenario Studio", "Model Battle"]) {
+    for (const label of ["12-Country Teaching Simulation", "1973 Oil Shock", "Scenario Studio", "Model Battle"]) {
       expect(simulationNavigation).toContain(label);
     }
   });

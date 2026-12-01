@@ -21,9 +21,9 @@ import { withBasePath } from "@/lib/base-path";
 const zones = [
   { number: "01", title: "Real World", detail: "Daily Brief · Cases", href: "/daily-brief", icon: Newspaper, description: "Start from a current issue, a published case or a concrete economic decision." },
   { number: "02", title: "Models & Mechanisms", detail: "Model Library · Mechanism Arena", href: "/models", icon: CircleDotDashed, description: "Make assumptions visible, then trace the mechanism that connects them to outcomes." },
-  { number: "03", title: "Simulation", detail: "World · Oil Shock · Sandbox", href: "/simulation", icon: BarChart3, description: "Run a persistent world, test a historical counterfactual or change a controlled teaching model in real time." },
+  { number: "03", title: "Simulation", detail: "Teaching simulations · Oil Shock · Sandbox", href: "/simulation", icon: BarChart3, description: "Explore a teaching simulation, test a historical counterfactual or change a controlled model." },
   { number: "04", title: "Evidence", detail: "Evidence Lab", href: "/research", icon: BookOpenCheck, description: "Test claims with curated sources, methods and clearly stated limits." },
-  { number: "05", title: "League", detail: "Teams · Countries · Decisions", href: "/league", icon: Globe2, description: "Connect schools through one persistent fictional world economy." },
+  { number: "05", title: "League", detail: "Teams · Countries · Decisions", href: "/league", icon: Globe2, description: "Connect schools through shared economic learning and collaboration." },
 ] as const;
 
 const modelFamilies = [
@@ -73,6 +73,21 @@ export function EditorialHome() {
         </div>
       </section>
 
+      <section className="home-section border-b border-[var(--line)]" aria-labelledby="world-entry">
+        <div className="home-section-heading">
+          <div>
+            <Eyebrow>EconMind World · Season 1</Eyebrow>
+            <h2 id="world-entry">Explore the World.</h2>
+            <p className="mt-3 max-w-2xl text-[var(--ink-muted)]">Preview the world and its countries, join the Season 1 team lobby, or open your team workspace.</p>
+          </div>
+        </div>
+        <div className="mt-8 grid gap-4 md:grid-cols-3">
+          <a href="https://world.econmind.group/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">World preview</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Explore the world in read-only mode.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open preview <ArrowRight size={15} /></span></a>
+          <Link href="/season1/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">Join Season 1</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Visit the Season 1 team lobby.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open lobby <ArrowRight size={15} /></span></Link>
+          <Link href="/season1/my-team/" className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 transition hover:border-[var(--accent)]"><h3 className="text-lg font-bold">My workspace</h3><p className="mt-2 text-sm text-[var(--ink-muted)]">Open your Season 1 team workspace.</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--accent)]">Open My Team <ArrowRight size={15} /></span></Link>
+        </div>
+      </section>
+
       <section className="home-process-band" aria-label="Economic reasoning process">
         {[["REAL WORLD", "↓"], ["MODEL", "↓"], ["SIMULATE", "↓"], ["EVIDENCE", "↓"], ["DECIDE", ""]].map(([label, arrow]) => <span key={label}>{label} {arrow}</span>)}
       </section>
@@ -84,7 +99,7 @@ export function EditorialHome() {
       <section className="home-section border-y border-[var(--line)] py-14">
         <div className="home-section-heading"><div><Eyebrow>Open Simulation</Eyebrow><h2>Explore economic systems directly.</h2><p className="mt-3 max-w-2xl text-[var(--ink-muted)]">Open a scenario, test decisions and compare outcomes at your own pace. Simulation no longer depends on League membership or a season.</p></div><Link href="/simulation" className="home-primary-action">Open Simulation <ArrowRight size={17} /></Link></div>
         <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">{LEAGUE_CHALLENGE_CATALOG.map((challenge) => <Link key={challenge.slug} href={`/simulation/arena/${challenge.slug}/`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 transition hover:-translate-y-0.5 hover:border-[var(--accent)]"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">{challenge.eyebrow}</p><h3 className="mt-3 text-lg font-bold tracking-[-.035em]">{challenge.title}</h3><p className="mt-3 text-sm leading-6 text-[var(--ink-muted)]">{challenge.stageCount} stages · open exploration</p><span className="mt-5 inline-flex items-center gap-1 text-sm font-bold text-[var(--accent)]">Open scenario <ArrowRight size={14} /></span></Link>)}</div>
-        <div className="mt-6 grid gap-4 md:grid-cols-3"><div className="rounded-xl bg-[var(--surface-subtle)] p-5"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">Access</p><p className="mt-2 text-lg font-bold">Simulation is open now.</p></div><div className="rounded-xl bg-[var(--surface-subtle)] p-5"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">League</p><p className="mt-2 text-lg font-bold">Schools and Teams organise locally.</p></div><div className="rounded-xl bg-[var(--surface-subtle)] p-5"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">Persistent World</p><Link href="/simulation/world" className="mt-2 inline-flex text-lg font-bold text-[var(--ink)] hover:text-[var(--accent)]">World Economy remains live <ArrowRight size={15} /></Link></div></div>
+        <div className="mt-6 grid gap-4 md:grid-cols-3"><div className="rounded-xl bg-[var(--surface-subtle)] p-5"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">Access</p><p className="mt-2 text-lg font-bold">Simulation is open now.</p></div><div className="rounded-xl bg-[var(--surface-subtle)] p-5"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">League</p><p className="mt-2 text-lg font-bold">Schools and Teams organise locally.</p></div><div className="rounded-xl bg-[var(--surface-subtle)] p-5"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-[var(--accent)]">Teaching simulation</p><Link href="/simulation/world" className="mt-2 inline-flex text-lg font-bold text-[var(--ink)] hover:text-[var(--accent)]">12-Country Teaching Simulation <ArrowRight size={15} /></Link></div></div>
       </section>
 
       <section className="home-section home-thesis-section">
@@ -126,7 +141,7 @@ export function EditorialHome() {
       </section>
 
       <section className="home-section home-league-section">
-        <div className="home-league-panel"><div><Eyebrow>Inter-school League</Eyebrow><h2>One connected<br />economic world.</h2><p>Teams learn through one persistent fictional economy: countries remain connected, policies take time to work, and decisions create effects beyond one screen.</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/league" className="home-primary-action">Explore the League <ArrowRight size={17} /></Link><Link href="/league/join" className="home-secondary-action">Join a school team <UsersRound size={16} /></Link></div></div><LeagueNetworkMotif /></div>
+        <div className="home-league-panel"><div><Eyebrow>Inter-school League</Eyebrow><h2>One connected<br />economic world.</h2><p>Schools and teams connect through economic learning, collaboration and Season 1.</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/league" className="home-primary-action">Explore the League <ArrowRight size={17} /></Link><Link href="/league/join" className="home-secondary-action">Join a school team <UsersRound size={16} /></Link></div></div><LeagueNetworkMotif /></div>
       </section>
 
       <section className="home-section home-how-section">

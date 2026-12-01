@@ -47,6 +47,7 @@ export function normaliseSearchText(value: string) {
 
 function normaliseHref(href: string) {
   const trimmed = href.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\/+$/, "");
   const withLeadingSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return withLeadingSlash === "/" ? "/" : withLeadingSlash.replace(/\/+$/, "");
 }

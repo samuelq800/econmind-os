@@ -29,8 +29,8 @@ export const SIMULATION_NAVIGATION_ITEMS = [
   },
   {
     href: "/simulation/world",
-    label: "12-Country World",
-    description: "Enter the twelve-country world economy.",
+    label: "12-Country Teaching Simulation",
+    description: "Open the twelve-country teaching simulation.",
     icon: "world",
     match: (path) => path.startsWith("/simulation/world"),
   },
