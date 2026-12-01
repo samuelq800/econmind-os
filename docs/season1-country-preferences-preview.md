@@ -121,3 +121,11 @@ An enabled Pages build requires the same-origin country route to return its
 private, uncached HTTP 401 JSON response to an anonymous request. A mismatch
 stops publication before any optional database steps. Ordinary-member
 acceptance separately exercises authenticated lookups.
+
+## Publishing the player site
+
+The World map links to the Season 1 My Team page. The public map can be used without signing in. The country reader and the player's active office seats each have their own authorization check.
+
+Pages builds the player from the immutable World commit in the `player` job of `deploy-pages.yml`. It uses the World repository's lockfile and toolchain. The job validates the build with `node scripts/check-world-web-public-base.mjs /world-player/` before packaging it. The website embeds the office from `/world-player/season1-immersive/index.html`; the public atlas remains on `world.econmind.group`. To roll back the static bundle, revert the World pin and corresponding OS client changes together, then publish the previous verified build with the existing frontend-only Pages workflow.
+
+Keep `NEXT_PUBLIC_WORLD_PLAYER_ENABLED` unset until the registered Node service has passed authorized seat, cross-country, receipt and restart checks through the OS origin. When enabling it, set the reviewed `NEXT_PUBLIC_WORLD_PLAYER_DEPLOYMENT_REF`; Pages also checks that an anonymous read of `/v1/current-seat` returns the registered handler's private authentication error. Country navigation retains its separate opt-in and endpoint check. If either service becomes unavailable, disable its corresponding switch and republish the website with `frontend_only=true`. No database migration or season clock is required for a static rollback.

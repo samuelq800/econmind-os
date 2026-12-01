@@ -117,6 +117,8 @@ function AssignedWorkspace({
       )}
       <iframe
         ref={frame}
+        hidden={status !== "ready"}
+        inert={status !== "ready"}
         title={seat.label}
         src={seat.href}
         className="mt-3 h-[80vh] w-full rounded-lg border border-[var(--line)]"
@@ -303,7 +305,7 @@ export function WorldPlayerSeats({
         </Card>
       )}
       {seatsEnabled && (
-        <Card className="mb-8 p-6">
+        <Card id="world-office" className="mb-8 p-6">
           <h2 className="text-xl font-bold">Your World seat</h2>
           {directory === null ? (
             <p role="status">Checking your assignment…</p>

@@ -92,6 +92,9 @@ export async function readPlayerSeats(
   const worldId = record(result.world).worldId;
   if (typeof worldId !== "string" || !worldId)
     throw new Error("Invalid World seat response.");
+  const basePath = process.env.NEXT_PUBLIC_WORLD_PLAYER_BASE_PATH ?? "";
+  if (basePath !== "" && basePath !== "/world-player")
+    throw new Error("Invalid World player asset path.");
   const seats = result.bindings.map((item: unknown) => {
     const binding = record(item);
     const identity = record(binding.identity);
@@ -117,7 +120,7 @@ export async function readPlayerSeats(
       countryId: identity.countryId,
       officeId: office,
       label: `C${country} · ${officeLabels[office]}`,
-      href: `/season1-immersive/index.html?country=${country}&role=${office.toLowerCase()}`,
+      href: `${basePath}/season1-immersive/index.html?country=${country}&role=${office.toLowerCase()}`,
     };
   });
   return { seats, receipt: result };

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { WORLD_URL } from "@/lib/season1/countries";
 import { Season1PolicyLinks } from "@/components/legal/season1-policy-links";
 
 export function Season1WorkspaceNav({
@@ -38,6 +39,8 @@ export function Season1WorkspaceNav({
           {item.label}
         </Link>
       ))}
+      <Link href="/season1/my-team/#world-office" className="rounded-lg border border-[var(--line)] px-4 py-2 hover:bg-[var(--surface-subtle)]">My World office</Link>
+      <a href={WORLD_URL} rel="noreferrer" className="rounded-lg border border-[var(--line)] px-4 py-2 hover:bg-[var(--surface-subtle)]">Public World map</a>
       {children}
     </nav><Season1PolicyLinks /></>
   );

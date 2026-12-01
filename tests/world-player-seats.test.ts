@@ -47,8 +47,28 @@ const response = (bindings: unknown[]) => ({
   world: { worldId: "WORLD_ONE" },
   bindings,
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 describe("authenticated World seat navigation", () => {
+  it("uses the same-origin Pages player package when configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WORLD_PLAYER_BASE_PATH", "/world-player");
+    service(() => response([seat()]));
+    expect((await read()).seats[0].href).toBe(
+      "/world-player/season1-immersive/index.html?country=01&role=finance",
+    );
+  });
+
+  it.each(["https://external.example", "//elsewhere", "/unreviewed"])(
+    "rejects other player asset paths (%s)",
+    async (path) => {
+      vi.stubEnv("NEXT_PUBLIC_WORLD_PLAYER_BASE_PATH", path);
+      service(() => response([seat()]));
+      await expect(read()).rejects.toThrow("asset path");
+    },
+  );
+
   it("opens only returned active offices on the local World route", async () => {
     service(() => response([seat(), seat("CENTRAL_BANK")]));
     const directory = await read();
