@@ -101,3 +101,23 @@ group by s.id;
 Require exactly one result row and preserve `snapshotHash`, `expectedTeamHash`, `expectedMembershipHash`, `protectedCountryCodes`, and the fixed country order. If a query fails, the season changes, or a present ledger cannot be read, stop before import. Restrict private exports of team-country mappings to the release owner.
 
 For a staged write, archive the complete reviewed plan and the exact canary subset. Once the remainder has been imported, rollback must compare **every currently stored row belonging to that batch** against the fixed complete plan. An obsolete canary subset will fail the full-batch guard and must never be used to roll back the expanded batch.
+
+### Publish the confirmed-country map entry
+
+Before enabling the Pages build flag, verify the registration migration and the
+same-origin country endpoint with an ordinary member, a member of another team
+and an unassigned member. From My Team, check the country again after signing
+out and back in. On the public OS site a confirmed country opens on
+`https://world.econmind.group/index.html?atlas=explorer&country=NN`. Private
+trials continue serving the map on the OS origin. The lookup and its bearer
+stay on the OS origin.
+
+Set the repository variable `NEXT_PUBLIC_WORLD_COUNTRY_NAVIGATION_ENABLED` to
+`true` for the verified deployment and rebuild Pages. To roll back the entry,
+clear this variable and rerun Deploy Website with `frontend_only=true`. The
+World office entry has its own activation and same-origin service requirements.
+
+An enabled Pages build requires the same-origin country route to return its
+private, uncached HTTP 401 JSON response to an anonymous request. A mismatch
+stops publication before any optional database steps. Ordinary-member
+acceptance separately exercises authenticated lookups.

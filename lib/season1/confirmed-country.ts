@@ -1,3 +1,6 @@
+import { SITE_ORIGIN } from "../seo/routes";
+import { WORLD_URL } from "./countries";
+
 // Country registration opens public geography. Office assignments come from the
 // separate current-seat directory.
 export async function readConfirmedCountry(
@@ -38,4 +41,19 @@ export async function readConfirmedCountry(
       return row.countryCode;
   }
   throw new Error("Invalid country assignment.");
+}
+
+// The private trial serves the map and My Team on the same origin.
+export function openConfirmedCountryMap(countryCode: string) {
+  const origin = window.location.origin;
+  const map = new URL(
+    "/index.html",
+    origin === SITE_ORIGIN ? WORLD_URL : origin,
+  );
+  map.searchParams.set("atlas", "explorer");
+  map.searchParams.set("country", countryCode);
+  const link = document.createElement("a");
+  link.href = map.href;
+  link.referrerPolicy = "no-referrer";
+  link.click();
 }
