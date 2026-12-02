@@ -1,6 +1,6 @@
 # World V2 Registered Node registration release candidate
 
-The companion release chain owns database publication. This candidate inventories the SQL required for opening admission, actor and seat registration, execution registration, and their prerequisite role groups. It reads the existing pinned proposal policy and leaves the production publication workflow disabled for this scope until an approved release registers it.
+The companion release chain owns database publication. This candidate inventories the SQL required for opening admission, actor and seat registration, execution registration, and their prerequisite role groups. The manual Registered Node schema workflow reads the same pinned policy and requires an exact `0001`–`0023` production baseline and absent registration objects before applying these eight files in one transaction.
 
 Run the inventory from the companion repository with an exact clean World checkout at `4831f00cb0006141f19d28a1e8b51dd0dbabbefd`. On Windows, use a checkout that preserves the Git artifact bytes with `core.autocrlf=false`.
 
@@ -18,4 +18,6 @@ Candidate manifest fingerprint `b8a724f8938bdc89e721c330dde646a6f49b5333fcaee163
 
 ## Production inputs
 
-The target readback ends at `0022`. The existing `0023` publication and the registration artifacts require their respective approvals in the companion release chain. The release still needs an independently issued signed opening permit for the exact adopted seed and source bundle, scoped actor and seat originals, and a reviewed execution registration. Dedicated runtime logins and their precise grants belong to that release. Bind their connections in Cloudflare secret storage, outside the manifest and the image.
+Use `READBACK_WORLD_V2_NODE_REGISTRATION_ONLY` to classify the current catalog. The apply phase accepts `RELEASE_WORLD_V2_NODE_REGISTRATION_ONCE` with a publication lock bound to the fingerprint above. Preserve the run artifact. If a write response is uncertain, dispatch readback before taking any further action.
+
+Opening activation needs the production permit for the exact adopted seed and source bundle, scoped actor and seat originals, and the execution registration. Dedicated runtime logins and their precise grants belong to that release. Bind their connections in Cloudflare secret storage, outside the manifest and the image.
