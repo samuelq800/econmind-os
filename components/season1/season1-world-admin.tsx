@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { getSeason1Opening, setSeason1Opening, type Season1Opening } from "@/lib/supabase/season1";
 import { getWorldEntryControl, setWorldEntryControl, type WorldEntryControl } from "@/lib/supabase/season1-world-control";
+import { Season1WorldTesterPanel } from "./season1-world-tester-panel";
 
 const utc = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "UTC",
@@ -134,7 +135,7 @@ function WorldControls() {
           </div>
           {request && <div className="mt-5 rounded-xl border border-[#5d6e57] p-4">
             <p className="text-sm">{request === "open"
-              ? "Open the My Team office entry for players with an assigned seat?"
+              ? "Open the My Team office entry for approved testers with an assigned seat?"
               : "Close the My Team office entry for all players?"}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button disabled={busy} onClick={() => void changeEntry()}>{busy ? "Saving…" : request === "open" ? "Confirm opening" : "Confirm pause"}</Button>
@@ -158,6 +159,8 @@ function WorldControls() {
           </form>
         </section>
       </div>
+
+      <Season1WorldTesterPanel />
 
       <section className="mt-5 border-t border-[var(--line)] pt-5">
         <h2 className="font-bold">Simulation clock and settlement</h2>

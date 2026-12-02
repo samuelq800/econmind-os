@@ -9,11 +9,12 @@ import { WorldPlayerSeats } from "./world-player-seats";
 const statusText = {
   preparing: "World is being prepared. Office access will open after the organizers are ready.",
   paused: "World office access is paused. You can still use the team lobby and public map.",
+  restricted: "World office access is currently limited to approved testers.",
   unavailable: "World office availability could not be verified. This page will retry.",
 } as const;
 
 export function Season1ControlledPlayerEntry(props: ComponentProps<typeof WorldPlayerSeats>) {
-  const [state, setState] = useState<WorldEntryState | "unavailable">();
+  const [state, setState] = useState<WorldEntryState | "unavailable" | "restricted">();
 
   useEffect(() => {
     if (!props.seatsEnabled) return;
@@ -24,7 +25,7 @@ export function Season1ControlledPlayerEntry(props: ComponentProps<typeof WorldP
       inFlight = true;
       try {
         const control = await getWorldEntryControl();
-        if (active) setState(control.state);
+        if (active) setState(control.state === "open" && !control.isTester ? "restricted" : control.state);
       } catch {
         if (active) setState("unavailable");
       } finally {

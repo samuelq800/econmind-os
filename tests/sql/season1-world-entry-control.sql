@@ -3,6 +3,11 @@ begin;
 create role anon;
 create role authenticated;
 create schema auth;
+create table auth.users (id uuid primary key, email text not null, is_anonymous boolean not null default false);
+insert into auth.users values
+  ('00000000-0000-4000-8000-000000000001', 'organizer@example.invalid', false),
+  ('00000000-0000-4000-8000-000000000002', 'player@example.invalid', false),
+  ('00000000-0000-4000-8000-000000000003', 'suspended@example.invalid', false);
 create table public.profiles (user_id uuid primary key, account_status text not null, is_admin boolean not null default false);
 insert into public.profiles values
   ('00000000-0000-4000-8000-000000000001', 'active', true),
@@ -33,6 +38,16 @@ do $$ begin
     raise exception 'A fresh World must be preparing';
   end if;
   begin
+    perform public.find_season1_world_tester('player@example.invalid');
+    raise exception 'Ordinary account could search the tester list';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.set_season1_world_tester('00000000-0000-4000-8000-000000000002', true);
+    raise exception 'Ordinary account could grant pilot access';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     perform public.set_season1_world_entry_control('open', 0);
     raise exception 'Ordinary account mutated the control';
   exception when insufficient_privilege then null;
@@ -56,6 +71,14 @@ end $$;
 set test.user_id = '00000000-0000-4000-8000-000000000001';
 do $$ declare v_value jsonb;
 begin
+  v_value := public.find_season1_world_tester('PLAYER@example.invalid');
+  if v_value->>'userId' is distinct from '00000000-0000-4000-8000-000000000002'
+    or v_value->>'isTester' is distinct from 'false'
+  then raise exception 'Exact email lookup did not find the active tester'; end if;
+  if public.find_season1_world_tester('suspended@example.invalid') is not null
+    or public.find_season1_world_tester('play@example.invalid') is not null
+  then raise exception 'Inexact or inactive match was returned'; end if;
+  perform public.set_season1_world_tester((v_value->>'userId')::uuid, true);
   v_value := public.set_season1_world_entry_control('open', 0);
   if (v_value->>'state', (v_value->>'revision')::integer) is distinct from ('open', 1) then
     raise exception 'Expected first opening at revision 1';
@@ -78,6 +101,17 @@ set test.user_id = '00000000-0000-4000-8000-000000000002';
 do $$ begin
   if public.get_season1_world_entry_control()->>'state' is distinct from 'paused' then
     raise exception 'Player did not observe the confirmed pause';
+  end if;
+  if public.get_season1_world_entry_control()->>'isTester' is distinct from 'true' then
+    raise exception 'The exact account did not receive pilot access';
+  end if;
+end $$;
+set test.user_id = '00000000-0000-4000-8000-000000000001';
+select public.set_season1_world_tester('00000000-0000-4000-8000-000000000002', false);
+set test.user_id = '00000000-0000-4000-8000-000000000002';
+do $$ begin
+  if public.get_season1_world_entry_control()->>'isTester' is distinct from 'false' then
+    raise exception 'Removing the tester did not revoke pilot access';
   end if;
 end $$;
 reset role;

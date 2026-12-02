@@ -92,6 +92,7 @@ export async function startSeason1Fixture({ root = "out", onSeatRead = () => {} 
   const localPolicy = "connect-src 'self'; form-action 'self'; frame-src 'self'; base-uri 'self'; object-src 'none'";
   let entryControl = { state: "open", revision: 0, changedAt: "2026-12-01T00:00:00Z" };
   let lobbyOpening = { opensAt: "2026-11-30T00:00:00Z", serverNow: "2026-12-01T00:00:00Z", isOpen: true };
+  const testers = new Set(names.filter((name) => name !== "organizer"));
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, origin);
@@ -126,14 +127,29 @@ export async function startSeason1Fixture({ root = "out", onSeatRead = () => {} 
           lobbyOpening = { ...lobbyOpening, opensAt: change.p_opens_at, isOpen: Date.parse(change.p_opens_at) <= Date.parse(lobbyOpening.serverNow) };
           return reply(res, 200, lobbyOpening);
         }
-        if (path.endsWith("/get_season1_world_entry_control")) return reply(res, 200, entryControl);
+        if (path.endsWith("/get_season1_world_entry_control")) return reply(res, 200, { ...entryControl, isTester: testers.has(name) });
+        if (path.endsWith("/find_season1_world_tester")) {
+          if (!account.admin) return reply(res, 403, { code: "42501" });
+          const { p_email: email } = await readJson(req);
+          const match = names.find((candidate) => `${candidate}@fixture.invalid` === email?.trim().toLowerCase());
+          return reply(res, 200, match ? { userId: userId(match), isTester: testers.has(match) } : null);
+        }
+        if (path.endsWith("/set_season1_world_tester")) {
+          if (!account.admin) return reply(res, 403, { code: "42501" });
+          const { p_user_id: id, p_allowed: allowed } = await readJson(req);
+          const match = names.find((candidate) => userId(candidate) === id);
+          if (!match || typeof allowed !== "boolean") return reply(res, 400, { code: "22023" });
+          if (allowed) testers.add(match);
+          else testers.delete(match);
+          return reply(res, 200, allowed);
+        }
         if (path.endsWith("/set_season1_world_entry_control")) {
           const change = await readJson(req);
           if (!account.admin) return reply(res, 403, { code: "42501" });
           if (change.p_expected_revision !== entryControl.revision) return reply(res, 409, { code: "40001" });
           if (!["open", "paused"].includes(change.p_state)) return reply(res, 400, { code: "22023" });
           entryControl = { state: change.p_state, revision: entryControl.revision + 1, changedAt: new Date().toISOString() };
-          return reply(res, 200, entryControl);
+          return reply(res, 200, { ...entryControl, isTester: testers.has(name) });
         }
         if (path.endsWith("/get_world_preseason_my_pending_team_ids")) return reply(res, 200, []);
         if (path.endsWith("/get_world_preseason_lobby")) return reply(res, 200, {
@@ -308,6 +324,20 @@ async function check() {
     await organizer.getByText("Team lobby opening time saved.", { exact: true }).waitFor();
     await organizer.getByText("The lobby is scheduled to open.", { exact: true }).waitFor();
     console.log("PASS administrator access, pause closes an existing office, paused refresh avoids seat lookup, and reopening restores entry");
+    await organizer.getByLabel("Account email").fill("player@fixture.invalid");
+    await organizer.getByRole("button", { name: "Find account" }).click();
+    await organizer.getByRole("button", { name: "Remove tester" }).click();
+    await organizer.getByText("Tester removed.", { exact: true }).waitFor();
+    await desktop.bringToFront();
+    await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
+    await desktop.getByText(/limited to approved testers/).waitFor();
+    assert.equal(await desktop.locator('iframe[title^="C01"]').count(), 0);
+    await organizer.getByRole("button", { name: "Add tester" }).click();
+    await organizer.getByText("Tester added.", { exact: true }).waitFor();
+    await desktop.bringToFront();
+    await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
+    await office(desktop).waitFor();
+    console.log("PASS exact email lookup, tester removal denies and closes office, re-adding restores pilot access");
   } finally {
     await browser.close();
     server.close();
