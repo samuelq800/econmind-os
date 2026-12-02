@@ -1,0 +1,55 @@
+name: Release · World V2 Registered Node schema
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: READBACK_WORLD_V2_NODE_REGISTRATION_ONLY or RELEASE_WORLD_V2_NODE_REGISTRATION_ONCE
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WORLD_SHA: 4831f00cb0006141f19d28a1e8b51dd0dbabbefd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch the exact registration candidate
+        run: |
+          world_source="$RUNNER_TEMP/registered-node-schema-source"
+          git clone --no-checkout https://github.com/samuelq800/econmind-os-world-simulation.git "$world_source"
+          git -C "$world_source" sparse-checkout set database
+          git -C "$world_source" checkout --detach "$WORLD_SHA"
+          test "$(git -C "$world_source" rev-parse HEAD)" = "$WORLD_SHA"
+      - name: Publish or read back the registration schema
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          WORLD_V2_NODE_REGISTRATION_LOCK: ${{ vars.WORLD_V2_NODE_REGISTRATION_LOCK }}
+          RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          mkdir -p artifacts/registered-node-schema
+          node scripts/release-world-v2-registered-node-schema.mjs \
+            "$RUNNER_TEMP/registered-node-schema-source" artifacts/registered-node-schema/evidence.json
+      - name: Save release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-v2-registered-node-schema-release-evidence
+          path: artifacts/registered-node-schema/evidence.json
+          if-no-files-found: warn

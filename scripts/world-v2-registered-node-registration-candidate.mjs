@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadPostwarExpandedProposalCandidate } from "./world-v2-postwar-proposal-candidate.mjs";
 
-const worldRevision = "4831f00cb0006141f19d28a1e8b51dd0dbabbefd";
+export const worldRevision = "4831f00cb0006141f19d28a1e8b51dd0dbabbefd";
 const registrationSteps = [
   "runtime-read-binding-storage",
   "runtime-admission-publication",
@@ -12,17 +13,7 @@ const registrationSteps = [
   "postwar-office-seat-admission-once",
 ];
 
-async function main([sourcePath, outputPath, ...extra]) {
-  if (!sourcePath || !outputPath || extra.length > 0) {
-    throw new Error("WORLD_SOURCE_AND_NEW_REVIEW_MANIFEST_REQUIRED");
-  }
-  const sourceRoot = path.resolve(sourcePath);
-  const output = path.resolve(outputPath);
-  const relative = path.relative(sourceRoot, output);
-  if (!relative.startsWith(".." + path.sep) && !path.isAbsolute(relative)) {
-    throw new Error("OUTPUT_MUST_BE_OUTSIDE_WORLD_SOURCE");
-  }
-
+export async function buildRegistrationCandidate(sourceRoot) {
   const { manifest, pins } = await loadPostwarExpandedProposalCandidate(
     sourceRoot,
     worldRevision,
@@ -57,7 +48,7 @@ async function main([sourcePath, outputPath, ...extra]) {
     createsNoLoginRoles: entry.createdRoles,
     reusesRoles: entry.reusedRoles,
   }));
-  const result = {
+  return {
     schemaVersion: "WORLD_V2_REGISTERED_NODE_REGISTRATION_REVIEW_V1",
     authority: "REVIEW_CANDIDATE_ONLY",
     sourceCommit: worldRevision,
@@ -82,12 +73,30 @@ async function main([sourcePath, outputPath, ...extra]) {
     executionRegistrationIncluded: false,
     clockIncluded: false,
   };
+}
+
+async function main([sourcePath, outputPath, ...extra]) {
+  if (!sourcePath || !outputPath || extra.length > 0) {
+    throw new Error("WORLD_SOURCE_AND_NEW_REVIEW_MANIFEST_REQUIRED");
+  }
+  const sourceRoot = path.resolve(sourcePath);
+  const output = path.resolve(outputPath);
+  const relative = path.relative(sourceRoot, output);
+  if (!relative.startsWith(".." + path.sep) && !path.isAbsolute(relative)) {
+    throw new Error("OUTPUT_MUST_BE_OUTSIDE_WORLD_SOURCE");
+  }
+  const result = await buildRegistrationCandidate(sourceRoot);
   await writeFile(output, JSON.stringify(result, null, 2) + "\n", {
     flag: "wx",
   });
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
