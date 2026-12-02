@@ -14,6 +14,7 @@ const myTeamUrl = "/season1/my-team/#world-office";
 const password = "preview-only";
 const officeNames = { FINANCE: "Finance & Economy", TRADE: "Trade" };
 const profiles = {
+  organizer: { team: false, country: null, offices: [], admin: true },
   player: { team: true, country: "01", offices: ["FINANCE", "TRADE"] },
   solo: { team: false, country: null, offices: [] },
   waiting: { team: true, country: null, offices: [] },
@@ -89,6 +90,8 @@ export async function startSeason1Fixture({ root = "out", onSeatRead = () => {} 
     return contents.includes(origin) && contents.includes(fixtureKey);
   }), "Rebuild with the loopback Supabase URL and synthetic preview key.");
   const localPolicy = "connect-src 'self'; form-action 'self'; frame-src 'self'; base-uri 'self'; object-src 'none'";
+  let entryControl = { state: "open", revision: 0, changedAt: "2026-12-01T00:00:00Z" };
+  let lobbyOpening = { opensAt: "2026-11-30T00:00:00Z", serverNow: "2026-12-01T00:00:00Z", isOpen: true };
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, origin);
@@ -108,14 +111,30 @@ export async function startSeason1Fixture({ root = "out", onSeatRead = () => {} 
       if (path === "/auth/v1/logout" && name) return reply(res, 200, {});
       if (path === "/auth/v1/user" && name) return reply(res, 200, user(name));
       if (path === "/rest/v1/profiles" && name && req.method === "GET") return reply(res, 200, [{
-        role: "student", platform_role: "user", account_status: "active", display_name: `Fixture ${name}`, avatar_url: null, onboarding_path: "visitor", school_id: null,
+        role: "student", platform_role: account.admin ? "platform_admin" : "user", account_status: "active", display_name: `Fixture ${name}`, avatar_url: null, onboarding_path: "visitor", school_id: null,
       }]);
       if (path.startsWith("/rest/v1/rpc/") && name && req.method === "POST") {
         const member = account.team ? { teamId: "fixture-team", memberRole: "member", isReady: false } : null;
         if (path.endsWith("/get_my_policy_acknowledgement_status")) return reply(res, 200, {
           user_id: userId(name), release_id: POLICY_ACKNOWLEDGEMENT_RELEASE, complete: true,
         });
-        if (path.endsWith("/get_world_preseason_opening")) return reply(res, 200, { opensAt: "2026-11-30T00:00:00Z", serverNow: "2026-12-01T00:00:00Z", isOpen: true });
+        if (path.endsWith("/get_world_preseason_opening")) return reply(res, 200, lobbyOpening);
+        if (path.endsWith("/set_world_preseason_opening")) {
+          if (!account.admin) return reply(res, 403, { code: "42501" });
+          const change = await readJson(req);
+          if (!Number.isFinite(Date.parse(change.p_opens_at))) return reply(res, 400, { code: "22023" });
+          lobbyOpening = { ...lobbyOpening, opensAt: change.p_opens_at, isOpen: Date.parse(change.p_opens_at) <= Date.parse(lobbyOpening.serverNow) };
+          return reply(res, 200, lobbyOpening);
+        }
+        if (path.endsWith("/get_season1_world_entry_control")) return reply(res, 200, entryControl);
+        if (path.endsWith("/set_season1_world_entry_control")) {
+          const change = await readJson(req);
+          if (!account.admin) return reply(res, 403, { code: "42501" });
+          if (change.p_expected_revision !== entryControl.revision) return reply(res, 409, { code: "40001" });
+          if (!["open", "paused"].includes(change.p_state)) return reply(res, 400, { code: "22023" });
+          entryControl = { state: change.p_state, revision: entryControl.revision + 1, changedAt: new Date().toISOString() };
+          return reply(res, 200, entryControl);
+        }
         if (path.endsWith("/get_world_preseason_my_pending_team_ids")) return reply(res, 200, []);
         if (path.endsWith("/get_world_preseason_lobby")) return reply(res, 200, {
           membership: member, season: { config: { roles: [] } }, teamMessages: [], applications: [],
@@ -256,6 +275,39 @@ async function check() {
       await page.context().close();
     }
     console.log("PASS 390px menu and all unmatched member flows; no iframe or false recruitment");
+
+    const ordinaryAdminPage = await desktop.context().newPage();
+    await ordinaryAdminPage.goto(origin + "/admin/world/");
+    await ordinaryAdminPage.getByText("Platform administrator access is required.", { exact: true }).waitFor();
+    assert.equal(await ordinaryAdminPage.getByRole("button", { name: "Pause player entry" }).count(), 0);
+    await ordinaryAdminPage.close();
+    const organizer = await openPage(1100);
+    await organizer.goto(origin + "/admin/world/");
+    await signIn(organizer, "organizer");
+    await organizer.getByRole("button", { name: /Open account menu for Fixture organizer/ }).waitFor();
+    await organizer.goto(origin + "/admin/world/");
+    await organizer.getByRole("button", { name: "Pause player entry" }).click();
+    await organizer.getByRole("button", { name: "Confirm pause" }).click();
+    await organizer.getByText("Player entry paused.", { exact: true }).waitFor();
+    await desktop.bringToFront();
+    await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
+    await desktop.getByText(/World office access is paused/).waitFor();
+    assert.equal(await desktop.locator('iframe[title^="C01"]').count(), 0);
+    const seatReadsBeforeReload = reads.length;
+    await desktop.reload();
+    await desktop.getByText(/World office access is paused/).waitFor();
+    assert.equal(reads.length, seatReadsBeforeReload, "paused entry must not request a player seat");
+    await organizer.getByRole("button", { name: "Open player entry" }).click();
+    await organizer.getByRole("button", { name: "Confirm opening" }).click();
+    await organizer.getByText("Player entry opened.", { exact: true }).waitFor();
+    await desktop.bringToFront();
+    await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
+    await office(desktop).waitFor();
+    await organizer.getByLabel("Opening time (UTC)").fill("2027-01-02T03:04");
+    await organizer.getByRole("button", { name: "Save lobby schedule" }).click();
+    await organizer.getByText("Team lobby opening time saved.", { exact: true }).waitFor();
+    await organizer.getByText("The lobby is scheduled to open.", { exact: true }).waitFor();
+    console.log("PASS administrator access, pause closes an existing office, paused refresh avoids seat lookup, and reopening restores entry");
   } finally {
     await browser.close();
     server.close();

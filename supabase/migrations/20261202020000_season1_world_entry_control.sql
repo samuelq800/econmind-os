@@ -1,0 +1,66 @@
+-- World player entry is separate from the team lobby and simulation clock.
+create table public.season1_world_entry_control (
+  season_code text primary key check (season_code = 'season-1'),
+  state text not null check (state in ('preparing', 'open', 'paused')),
+  revision integer not null default 0 check (revision >= 0),
+  changed_at timestamptz not null default clock_timestamp(),
+  changed_by uuid
+);
+
+insert into public.season1_world_entry_control (season_code, state)
+values ('season-1', 'preparing');
+
+alter table public.season1_world_entry_control enable row level security;
+revoke all on public.season1_world_entry_control from public, anon, authenticated;
+
+create function public.get_season1_world_entry_control()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_result jsonb;
+begin
+  if auth.uid() is null or not exists (
+    select 1 from public.profiles where user_id = auth.uid() and account_status = 'active'
+  ) then
+    raise exception 'An active account is required' using errcode = '42501';
+  end if;
+  select jsonb_build_object('state', state, 'revision', revision, 'changedAt', changed_at)
+    into strict v_result
+    from public.season1_world_entry_control where season_code = 'season-1';
+  return v_result;
+end;
+$$;
+
+create function public.set_season1_world_entry_control(p_state text, p_expected_revision integer)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_control public.season1_world_entry_control%rowtype;
+begin
+  if auth.uid() is null or public.is_platform_admin(auth.uid()) is distinct from true or not exists (
+    select 1 from public.profiles where user_id = auth.uid() and account_status = 'active'
+  ) then
+    raise exception 'An active platform administrator is required' using errcode = '42501';
+  end if;
+  if p_state is null or p_state not in ('open', 'paused') or
+    p_expected_revision is null or p_expected_revision < 0
+  then
+    raise exception 'Invalid World entry change' using errcode = '22023';
+  end if;
+  select * into strict v_control from public.season1_world_entry_control
+    where season_code = 'season-1' for update;
+  if v_control.revision <> p_expected_revision then
+    raise exception 'World entry changed. Refresh before retrying.' using errcode = '40001';
+  end if;
+  if v_control.state <> p_state then
+    update public.season1_world_entry_control
+       set state = p_state, revision = revision + 1,
+           changed_at = clock_timestamp(), changed_by = auth.uid()
+     where season_code = 'season-1'
+     returning * into strict v_control;
+  end if;
+  return jsonb_build_object('state', v_control.state, 'revision', v_control.revision,
+    'changedAt', v_control.changed_at);
+end;
+$$;
+
+revoke all on function public.get_season1_world_entry_control() from public, anon, authenticated;
+revoke all on function public.set_season1_world_entry_control(text, integer) from public, anon, authenticated;
+grant execute on function public.get_season1_world_entry_control() to authenticated;
+grant execute on function public.set_season1_world_entry_control(text, integer) to authenticated;
