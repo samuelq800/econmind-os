@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { HomeDailyBriefPreview } from "@/components/home/home-daily-brief-preview";
 import { HomeLeagueSchoolDirectory } from "@/components/home/home-league-school-directory";
+import { MemorialHeroSwitch } from "@/components/home/memorial-hero-switch";
 import { Season1HomePromo } from "@/components/home/season1-home-promo";
 import { HomeCinematicSky } from "@/components/home/home-cinematic-sky";
 import { LEAGUE_CHALLENGE_CATALOG } from "@/lib/economics/league-arena";
@@ -49,6 +50,7 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 export function EditorialHome() {
   return (
     <main className="editorial-home">
+      <MemorialHeroSwitch>
       <Season1HomePromo />
       <section className="home-hero home-hero-cinematic">
         <HomeCinematicSky />
@@ -73,6 +75,7 @@ export function EditorialHome() {
         </div>
       </section>
 
+      </MemorialHeroSwitch>
       <section className="home-section border-b border-[var(--line)]" aria-labelledby="world-entry">
         <div className="home-section-heading">
           <div>
