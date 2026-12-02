@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Season1WorldArtwork } from "./season1-world-artwork";
-import { WorldPlayerSeats } from "./world-player-seats";
+import { Season1ControlledPlayerEntry } from "./season1-controlled-player-entry";
 import { Season1WorldOverview } from "./season1-world-overview";
 import { Season1WorkspaceNav } from "./season1-workspace-nav";
 import { startVisiblePolling } from "@/lib/visible-polling";
@@ -68,7 +68,7 @@ export function MyTeamWorldEntry({ loading, subject, team, seatsEnabled, country
     </Card>}
   </>;
   return <section id="world-office" aria-label="World access" className="mb-8 scroll-mt-20">
-    {subject && (showCountry || seatsEnabled) ? <WorldPlayerSeats
+    {subject && (showCountry || seatsEnabled) ? <Season1ControlledPlayerEntry
       key={subject}
       subject={subject}
       seatsEnabled={seatsEnabled}
