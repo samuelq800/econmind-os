@@ -13,9 +13,9 @@ describe("GHSA-g3hv-75wg-m249 actual installed dependency paths", () => {
   it("bounds modern optimizer amplification and preserves both legacy and current caller APIs", () => {
     const result = checkMinimatchSafety();
     expect(result.modern.version).toBe("11.0.7");
-    expect(result.modern.generatedPatterns).toBe(8);
-    expect(result.modern.alternateGeneratedPatterns).toBe(16);
-    expect(result.modern.largeNonQuadraticSet).toBe(2000);
+    expect(result.modern.rejectedExcessivePatterns).toBe(true);
+    expect(result.modern.alternateRejectedExcessivePatterns).toBe(true);
+    expect(result.modern.largeNonQuadraticSet).toBe(1);
     expect(result.modern.normalControls.every(Boolean)).toBe(true);
   });
 

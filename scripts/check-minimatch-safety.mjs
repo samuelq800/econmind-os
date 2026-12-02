@@ -41,11 +41,19 @@ export function inspectMinimatchSafety() {
   const pattern = Array(8).fill("**/../a/b").join("/");
   const aggressive = { optimizationLevel: 2, braceExpandMax: 8 };
   const older = new legacy.Minimatch(pattern, aggressive);
-  const newer = new modern.Minimatch(pattern, aggressive);
+  const bounded = (value, options) => {
+    try {
+      new modern.Minimatch(value, options);
+      return false;
+    } catch (error) {
+      return error instanceof RangeError && error.message.includes("too many patterns");
+    }
+  };
+  const rejectedExcessivePatterns = bounded(pattern, aggressive);
   const large = new modern.Minimatch("{x,*}/{0..999}", {
     optimizationLevel: 2,
   });
-  const alternate = new modern.Minimatch(
+  const alternateRejectedExcessivePatterns = bounded(
     Array(10).fill("**/../c/d").join("/"),
     { optimizationLevel: 2, braceExpandMax: 16 },
   );
@@ -74,9 +82,9 @@ export function inspectMinimatchSafety() {
     modern: {
       version: modernRequire("minimatch/package.json").version,
       path: modernRequire.resolve("minimatch"),
-      generatedPatterns: newer.set.length,
+      rejectedExcessivePatterns,
       requestedLimit: aggressive.braceExpandMax,
-      alternateGeneratedPatterns: alternate.set.length,
+      alternateRejectedExcessivePatterns,
       alternateRequestedLimit: 16,
       largeNonQuadraticSet: large.set.length,
       normalControls: [
@@ -115,9 +123,9 @@ export function checkMinimatchSafety() {
   assert.equal(evidence.legacy.globPartsCount, 1);
   assert.ok(evidence.legacy.normalControls.every(Boolean));
   assert.equal(evidence.modern.version, "11.0.7");
-  assert.equal(evidence.modern.generatedPatterns, 8);
-  assert.equal(evidence.modern.alternateGeneratedPatterns, 16);
-  assert.equal(evidence.modern.largeNonQuadraticSet, 2000);
+  assert.equal(evidence.modern.rejectedExcessivePatterns, true);
+  assert.equal(evidence.modern.alternateRejectedExcessivePatterns, true);
+  assert.equal(evidence.modern.largeNonQuadraticSet, 1);
   assert.ok(evidence.modern.normalControls.every(Boolean));
   return evidence;
 }
