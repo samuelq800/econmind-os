@@ -15,11 +15,13 @@ revoke all on public.season1_world_entry_control from public, anon, authenticate
 
 create table public.season1_world_testers (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  added_by uuid not null,
+  added_by uuid,
   added_at timestamptz not null default clock_timestamp()
 );
 alter table public.season1_world_testers enable row level security;
-revoke all on public.season1_world_testers from public, anon, authenticated;
+revoke all on public.season1_world_testers from public, anon, authenticated, service_role;
+-- Restricted rollout insertion leaves added_by null. The administrator RPC records the actor.
+grant select (user_id), insert (user_id) on public.season1_world_testers to service_role;
 
 create function public.get_season1_world_entry_control()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$

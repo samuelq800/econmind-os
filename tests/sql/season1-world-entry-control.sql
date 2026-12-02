@@ -2,6 +2,7 @@
 begin;
 create role anon;
 create role authenticated;
+create role service_role bypassrls;
 create schema auth;
 create table auth.users (id uuid primary key, email text not null, is_anonymous boolean not null default false);
 insert into auth.users values
@@ -113,6 +114,20 @@ do $$ begin
   if public.get_season1_world_entry_control()->>'isTester' is distinct from 'false' then
     raise exception 'Removing the tester did not revoke pilot access';
   end if;
+end $$;
+reset role;
+set role service_role;
+insert into public.season1_world_testers (user_id)
+values ('00000000-0000-4000-8000-000000000002') on conflict (user_id) do nothing;
+do $$ begin
+  if not exists (select user_id from public.season1_world_testers
+      where user_id = '00000000-0000-4000-8000-000000000002')
+  then raise exception 'Scoped installer did not record enrollment'; end if;
+  begin
+    delete from public.season1_world_testers;
+    raise exception 'Scoped installer could delete from the roster';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 reset role;
 select 'SEASON1_WORLD_ENTRY_CONTROL_PASS';

@@ -1,0 +1,32 @@
+name: Release · Season 1 World entry control
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Check the target or apply the scoped World entry migration"
+        type: choice
+        default: check
+        options: [check, apply]
+permissions:
+  contents: read
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - name: Check or publish the World entry control schema
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          RELEASE_MODE: ${{ inputs.mode }}
+        run: node scripts/publish-season1-world-entry-control.mjs "$RELEASE_MODE"
