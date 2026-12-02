@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MemorialTribute } from "./memorial-tribute";
 import { withBasePath } from "@/lib/base-path";
 
 export function MemorialHero() {
@@ -23,6 +24,7 @@ export function MemorialHero() {
           <p>Through his letters and a lifetime of example, he taught generations to look beyond the price of things and consider their worth.</p>
         </div>
         <a className="memorial-remember" href="https://www.berkshirehathaway.com/news/dec0126.pdf">Remembering Warren ↗</a>
+        <MemorialTribute />
         <div className="memorial-actions">
           <Link href="/season1/my-team/#world-office" className="memorial-button memorial-button-primary">Enter World <span aria-hidden="true">→</span></Link>
           <Link href="/season1/" className="memorial-button memorial-button-secondary">Join Season 1</Link>
