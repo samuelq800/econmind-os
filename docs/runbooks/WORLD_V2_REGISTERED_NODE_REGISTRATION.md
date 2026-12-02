@@ -20,4 +20,6 @@ Candidate manifest fingerprint `b8a724f8938bdc89e721c330dde646a6f49b5333fcaee163
 
 Use `READBACK_WORLD_V2_NODE_REGISTRATION_ONLY` to classify the current catalog. The apply phase accepts `RELEASE_WORLD_V2_NODE_REGISTRATION_ONCE` with a publication lock bound to the fingerprint above. Preserve the run artifact. If a write response is uncertain, dispatch readback before taking any further action.
 
+On managed PostgreSQL, the migration login receives transaction-scoped ownership access to the groups it creates. The release removes its temporary access before commit and verifies that no effective membership was retained.
+
 Opening activation needs the production permit for the exact adopted seed and source bundle, scoped actor and seat originals, and the execution registration. Dedicated runtime logins and their precise grants belong to that release. Bind their connections in Cloudflare secret storage, outside the manifest and the image.

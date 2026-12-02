@@ -66,6 +66,11 @@ export async function prepareRegisteredSchemaRelease(sourceRoot) {
     'roles', (select count(*) from pg_catalog.pg_roles where rolname in (${roles})),
     'restricted_roles', (select count(*) from pg_catalog.pg_roles where rolname in (${roles})
        and not (rolcanlogin or rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or rolreplication)),
+    'installer_role_access', (select count(*) from pg_catalog.pg_auth_members m
+       join pg_catalog.pg_roles target on target.oid=m.roleid
+       join pg_catalog.pg_roles installer on installer.oid=m.member
+       where target.rolname in (${roles}) and installer.rolname=current_user
+       and (m.inherit_option or m.set_option)),
     'external_execute', (select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
        cross join (values ('anon'),('authenticated'),('service_role')) roles(role_name)
        where n.nspname='world_v2' and p.proname in ('publish_runtime_admission_publication',
@@ -81,6 +86,7 @@ export async function prepareRegisteredSchemaRelease(sourceRoot) {
     relations: 0,
     roles: 0,
     restricted_roles: 0,
+    installer_role_access: 0,
     external_execute: 0,
     release_can_register: false,
   };
@@ -89,6 +95,7 @@ export async function prepareRegisteredSchemaRelease(sourceRoot) {
     relations: 17,
     roles: 14,
     restricted_roles: 14,
+    installer_role_access: 0,
     external_execute: 0,
     release_can_register: true,
   };
@@ -109,10 +116,24 @@ export async function prepareRegisteredSchemaRelease(sourceRoot) {
 set local search_path = pg_catalog, public;
 set local lock_timeout = '5s';
 set local statement_timeout = '55s';
+set local createrole_self_grant = 'set,inherit';
 select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('econmind.world-v2.registered-node-schema'));
 lock table world_v2.schema_release in share row exclusive mode;
 ${guard(before, "REGISTRATION_BASELINE_CONFLICT")}
 ${bodies.join("\n")}
+do $drop_installer_access$
+declare target_role name;
+begin
+  for target_role in
+    select target.rolname from pg_catalog.pg_auth_members m
+    join pg_catalog.pg_roles target on target.oid=m.roleid
+    join pg_catalog.pg_roles installer on installer.oid=m.member and installer.oid=m.grantor
+    where target.rolname in (${roles}) and installer.rolname=current_user
+      and (m.inherit_option or m.set_option)
+  loop
+    execute pg_catalog.format('revoke %I from %I', target_role, current_user);
+  end loop;
+end $drop_installer_access$;
 ${guard(after, "REGISTRATION_CATALOG_CONFLICT")}
 commit;
 ${snapshot};`;
@@ -141,7 +162,22 @@ async function request(query, token, readOnly) {
       body: JSON.stringify({ query, read_only: readOnly }),
     },
   );
-  if (!response.ok) throw new Error("REGISTRATION_MANAGEMENT_REQUEST_FAILED");
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    const message = typeof detail?.message === "string" ? detail.message : "";
+    const reason = /must be able to SET ROLE|must be member of role/iu.test(
+      message,
+    )
+      ? "ROLE_OWNERSHIP"
+      : /permission denied|must be owner/iu.test(message)
+        ? "DATABASE_PERMISSION"
+        : /timeout|canceling statement/iu.test(message)
+          ? "DATABASE_TIMEOUT"
+          : "SQL_REJECTED";
+    throw new Error(
+      `REGISTRATION_MANAGEMENT_REQUEST_FAILED:${response.status}:${reason}`,
+    );
+  }
   const rows = await response.json();
   if (!Array.isArray(rows) || rows.length !== 1 || !rows[0]?.evidence)
     throw new Error("REGISTRATION_RECEIPT_INVALID");
@@ -186,8 +222,14 @@ async function main(sourceRoot, evidencePath) {
     if (!matches(applied, plan.after) || !matches(after, plan.after))
       throw new Error("REGISTRATION_READBACK_MISMATCH");
     await save({ status: "INSTALLED_CATALOG_MATCH", before, applied, after });
-  } catch {
-    await save({ status: "UNKNOWN_STOP_NO_RETRY", before });
+  } catch (error) {
+    const failure =
+      /^REGISTRATION_MANAGEMENT_REQUEST_FAILED:[0-9]{3}:[A-Z_]+$/u.test(
+        error?.message,
+      )
+        ? error.message
+        : "REGISTRATION_RECEIPT_UNAVAILABLE";
+    await save({ status: "UNKNOWN_STOP_NO_RETRY", before, failure });
     throw new Error("REGISTRATION_UNKNOWN_STOP_NO_RETRY");
   }
 }
