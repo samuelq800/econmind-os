@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -106,13 +106,12 @@ function AssignedWorkspace({
   return (
     <div className="mt-4">
       <Button variant="secondary" onClick={close}>
-        Close office
+        Season overview
       </Button>
       {status === "loading" && <p role="status">Opening your office…</p>}
       {status === "failed" && (
         <p role="alert">
-          This office could not be opened. Close it and check your assignment
-          again.
+          This office could not be opened. Return to the season overview to check your assignment.
         </p>
       )}
       <iframe
@@ -131,10 +130,14 @@ export function WorldPlayerSeats({
   subject,
   seatsEnabled,
   countryEnabled,
+  autoOpen = false,
+  overview,
 }: {
   subject: string;
   seatsEnabled: boolean;
   countryEnabled: boolean;
+  autoOpen?: boolean;
+  overview?: ReactNode;
 }) {
   const [directory, setDirectory] = useState<SeatContext | "error" | null>(
     null,
@@ -145,7 +148,7 @@ export function WorldPlayerSeats({
     signal: AbortSignal;
   } | null>(null);
   const [openingCountry, setOpeningCountry] = useState(false);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState<string | null>();
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
@@ -153,6 +156,7 @@ export function WorldPlayerSeats({
     const client = requireSupabaseBrowserClient();
     const listeners = new Set<() => void>();
     let controller: AbortController | undefined;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
     let current: ReturnType<PlayerAuth["currentSession"]> = null;
     let previousToken: string | undefined;
     let active = true;
@@ -229,6 +233,24 @@ export function WorldPlayerSeats({
               expiresAtEpochSeconds: session.expires_at,
             }
           : null;
+      clearTimeout(expiryTimer);
+      if (current) {
+        const expiresIn = current.expiresAtEpochSeconds * 1000 - Date.now();
+        const expire = () => {
+          if (!current) return;
+          const remaining = current.expiresAtEpochSeconds * 1000 - Date.now();
+          if (remaining > 0) {
+            expiryTimer = setTimeout(expire, Math.min(remaining, 2_147_483_647));
+            return;
+          }
+          current = null;
+          controller?.abort();
+          listeners.forEach((listener) => listener());
+          setCountry(null);
+          setDirectory("error");
+        };
+        expiryTimer = setTimeout(expire, Math.min(expiresIn, 2_147_483_647));
+      }
       listeners.forEach((listener) => listener());
       setCountry(null);
       setOpeningCountry(false);
@@ -240,6 +262,7 @@ export function WorldPlayerSeats({
       current = null;
       previousToken = undefined;
       controller?.abort();
+      clearTimeout(expiryTimer);
       data.subscription.unsubscribe();
       listeners.forEach((listener) => listener());
       listeners.clear();
@@ -274,12 +297,32 @@ export function WorldPlayerSeats({
     }
   }
 
-  const seat =
-    directory && directory !== "error"
-      ? directory.seats.find((s) => s.href === selected)
-      : undefined;
+  const session = directory && directory !== "error"
+    ? directory.auth.currentSession()
+    : null;
+  const seat = directory && directory !== "error" && session
+    ? selected === undefined && autoOpen
+      ? directory.seats[0]
+      : directory.seats.find((item) => item.href === selected)
+    : undefined;
+
+  if (seat && session && directory && directory !== "error") {
+    return (
+      <Card className="mb-8 p-4 sm:p-6">
+        <h2 className="text-xl font-bold">{seat.label}</h2>
+        <AssignedWorkspace
+          key={session.sessionRef + ":" + seat.href}
+          seat={seat}
+          context={directory}
+          close={() => { setSelected(null); retry((value) => value + 1); }}
+        />
+      </Card>
+    );
+  }
+
   return (
     <>
+      {overview}
       {countryEnabled && (
         <Card className="mb-4 p-6">
           <h2 className="text-xl font-bold">Your Season 1 country</h2>
@@ -297,7 +340,7 @@ export function WorldPlayerSeats({
               </Button>
             </>
           ) : country.code === null ? (
-            <p>Your team has no confirmed country assignment.</p>
+            <p>Your team is waiting for a confirmed country assignment.</p>
           ) : (
             <Button
               disabled={openingCountry}
@@ -320,17 +363,10 @@ export function WorldPlayerSeats({
                 Retry
               </Button>
             </>
-          ) : seat ? (
-            <AssignedWorkspace
-              seat={seat}
-              context={directory}
-              close={() => {
-                setSelected("");
-                retry((n) => n + 1);
-              }}
-            />
           ) : directory.seats.length === 0 ? (
-            <p>You do not have an assigned World seat.</p>
+            <p>{country?.code
+              ? "Your country is confirmed. Your World office is still awaiting assignment."
+              : "You do not have an assigned World seat."}</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {directory.seats.map((seat) => (
