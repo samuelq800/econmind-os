@@ -4,7 +4,7 @@ const checks = vi.hoisted(() => ({
   braces: vi.fn(),
   minimatch: vi.fn(() => ({
     legacy: { version: "3.1.5", sha256: "checked-source" },
-    modern: { version: "11.0.1" },
+    modern: { version: "11.0.8" },
   })),
   picomatch: vi.fn(),
 }));

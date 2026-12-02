@@ -1,0 +1,147 @@
+/* The memorial palette is scoped to the mode, leaving semantic warning colours intact. */
+body[data-memorial="on"],
+body[data-memorial="on"] .visual-pilot,
+html.dark body[data-memorial="on"] .visual-pilot {
+  --canvas: #080808;
+  --surface: #101010;
+  --surface-subtle: #191919;
+  --surface-strong: #262626;
+  --ink: #eae8e3;
+  --ink-muted: #b5b5b5;
+  --ink-faint: #858585;
+  --line: rgba(255,255,255,.2);
+  --line-strong: rgba(255,255,255,.32);
+  --accent: #dfdcd5;
+  --accent-strong: #fff;
+  --accent-soft: #292929;
+  --pilot-gold: #c3c1bb;
+  --on-accent: #101010;
+  --shadow: none;
+  background: var(--canvas);
+  color: var(--ink);
+}
+body[data-memorial="on"] .pilot-backdrop { display: none; }
+body[data-memorial="on"] .brand-badge-mini { filter: grayscale(1); }
+body[data-memorial="on"] .pilot-content > header { background: #101010; }
+body[data-memorial="on"] .home-process-band { background: #101010; }
+body[data-memorial="on"] :is(.pilot-glow, .pilot-stars, .pilot-market-trace, .pilot-city-beacons) { animation: none !important; }
+
+.memorial-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - 4rem);
+  overflow: hidden;
+  background: #080808;
+  color: #eae8e3;
+  padding: 5.5rem 5.7vw 7.5rem;
+}
+.memorial-portrait {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 37%;
+  overflow: hidden;
+  opacity: 0;
+  animation: memorial-appear 1.3s ease-out .05s forwards;
+}
+.memorial-portrait > img:first-child {
+  width: 100%; height: 100%; object-fit: cover;
+  object-position: 50% 50%;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 35%);
+}
+.memorial-portrait .memorial-signature {
+  position: absolute;
+  right: 5.5%; bottom: 13%;
+  width: clamp(180px, 14vw, 235px); height: auto;
+  filter: invert(1); opacity: 0;
+  animation: memorial-signature 1s ease-out .4s forwards;
+}
+.memorial-copy { width: min(48%, 690px); animation: memorial-copy-in 1s ease-out both; }
+.memorial-eyebrow { display: flex; align-items: center; gap: 1.6rem; max-width: 610px; font: 500 13px/1.2 Georgia, serif; letter-spacing: .35em; white-space: nowrap; }
+.memorial-eyebrow span:last-child { height: 1px; flex: 1; background: rgba(255,255,255,.36); }
+.memorial-copy h1 { margin: 2rem 0 .8rem; color: #eae8e3; font: 400 clamp(60px, 5.4vw, 100px)/1.03 "Bodoni 72", "Baskerville", Georgia, serif; letter-spacing: -.035em; white-space: nowrap; }
+.memorial-years { margin: 0; font: 400 clamp(19px, 1.5vw, 25px)/1.3 Georgia, serif; letter-spacing: .3em; }
+.memorial-copy blockquote { margin: 2.7rem 0 .5rem; font: italic 400 clamp(25px, 2.15vw, 38px)/1.22 "Baskerville", Georgia, serif; }
+.memorial-source { color: #b5b5b5; font: 14px/1.5 Arial, sans-serif; text-decoration: underline; text-underline-offset: .25em; }
+.memorial-source:hover,.memorial-remember:hover { color: #fff; }
+.memorial-rule { width: 56px; height: 1px; margin: 2.1rem 0 1.5rem; background: #9e9c98; }
+.memorial-tribute { max-width: 525px; font: 19px/1.55 "Baskerville", Georgia, serif; }
+.memorial-tribute p { margin: 0 0 .55rem; }
+.memorial-remember { display: inline-block; margin-top: .7rem; color: #b5b5b5; font: 13px/1.5 Arial, sans-serif; text-decoration: underline; text-underline-offset: .25em; }
+.memorial-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 2rem; }
+.memorial-button { display: inline-flex; align-items: center; justify-content: center; gap: 1.2rem; min-height: 48px; padding: 0 1.3rem; border: 1px solid #aaa; border-radius: 10px; font: 600 14px/1 Arial, sans-serif; transition: background .2s, color .2s; }
+.memorial-button-primary { color: #101010; background: #eae8e3; border-color: #eae8e3; }
+.memorial-button-secondary { color: #eae8e3; background: transparent; }
+.memorial-button-primary:hover { background: #fff; }
+.memorial-button-secondary:hover { background: #2b2b2b; }
+.memorial-footer { position: absolute; left: 5.7vw; right: 5.7vw; bottom: 2.8rem; display: flex; align-items: center; gap: 2rem; color: #aaa; font: 11px/1.2 Georgia, serif; letter-spacing: .22em; white-space: nowrap; }
+.memorial-footer span:nth-child(2) { height: 1px; flex: 1; background: rgba(255,255,255,.3); }
+@keyframes memorial-appear { to { opacity: 1; } }
+@keyframes memorial-signature { to { opacity: .85; } }
+@keyframes memorial-copy-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 900px) {
+  .memorial-hero { display: block; padding: 0 0 6.5rem; }
+  .memorial-portrait { position: relative; inset: auto; height: clamp(290px, 65vw, 520px); }
+  .memorial-portrait > img:first-child { object-position: center 40%; mask-image: linear-gradient(180deg, #000 65%, transparent 100%); }
+  .memorial-portrait .memorial-signature { width: 150px; right: 6%; bottom: 14%; }
+  .memorial-copy { width: auto; max-width: 680px; margin: -2rem 6vw 0; position: relative; }
+  .memorial-copy h1 { font-size: clamp(46px, 8vw, 72px); white-space: normal; margin-top: 1.5rem; }
+  .memorial-copy blockquote { margin-top: 2rem; }
+  .memorial-footer { left: 6vw; right: 6vw; bottom: 2.5rem; gap: 1rem; font-size: 9px; letter-spacing: .13em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memorial-portrait, .memorial-copy { animation: none; opacity: 1; }
+  .memorial-portrait .memorial-signature { animation: none; opacity: .85; }
+}
+
+/* Season 1 has its own visual tokens and looping decorative layers. */
+body[data-memorial="on"] .season1-lobby {
+  --canvas: #080808; --surface: #101010; --surface-subtle: #191919;
+  --surface-strong: #262626; --ink: #eae8e3; --ink-muted: #b5b5b5;
+  --ink-faint: #858585; --line: rgba(255,255,255,.2);
+  --line-strong: rgba(255,255,255,.32); --accent: #dfdcd5;
+  --accent-strong: #fff; --accent-soft: #292929;
+  background: #080808;
+}
+body[data-memorial="on"] .season1-lobby::before,
+body[data-memorial="on"] .season1-lobby .season1-world-hero::before,
+body[data-memorial="on"] .season1-lobby .season1-world-hero::after,
+body[data-memorial="on"] .season1-world-particles,
+body[data-memorial="on"] .season1-world-beam,
+body[data-memorial="on"] .season1-world-horizon,
+body[data-memorial="on"] .season1-world-halo { display: none; }
+body[data-memorial="on"] .season1-lobby :is(.season1-world-image, .season1-world-visual) { filter: grayscale(1); }
+body[data-memorial="on"] .season1-lobby :is(.season1-room-card::before, .season1-world-countdown, .season1-live-pip) { animation: none; }
+
+/* A quiet, self-contained tribute layered over the existing memorial hero. */
+.tribute-entry{display:flex;align-items:center;gap:22px;margin-top:24px;flex-wrap:wrap;font-family:var(--font-sans),sans-serif}
+.tribute-entry a{color:#b5b5b5;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.tribute-entry-button{border:0;cursor:pointer}
+.tribute-count{margin:10px 0 0;color:#858585;font:12px/1.5 var(--font-sans),sans-serif;letter-spacing:.025em}
+.tribute-overlay{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;overflow-y:auto;background:#070707;color:#eae8e3;animation:tribute-fade .55s ease both}
+.tribute-close{position:fixed;top:24px;right:30px;z-index:2;width:46px;height:46px;border:0;background:transparent;color:#b5b5b5;font:300 34px/1 sans-serif;cursor:pointer}
+.tribute-close:focus-visible,.tribute-light:focus-visible,.tribute-entry-button:focus-visible{outline:2px solid #eae8e3;outline-offset:4px}
+.tribute-overline{margin:clamp(30px,5vh,56px) 50px 0;font:11px/1.4 var(--font-sans),sans-serif;letter-spacing:.32em;text-align:center;color:#999}
+.tribute-center{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;padding:0 24px 50px;text-align:center;min-height:690px}
+.tribute-candle-scene{position:relative;width:min(330px,74vw);height:clamp(310px,45vh,430px);isolation:isolate}
+.tribute-candle{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:grayscale(1) brightness(.62);transition:filter 1.3s ease}
+.tribute-glow{position:absolute;z-index:-1;left:50%;top:28%;width:160%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(238,207,148,.20),rgba(188,139,78,.07) 32%,transparent 67%);opacity:0;transition:opacity 1.3s ease .2s}
+.tribute-flame{position:absolute;left:50%;bottom:70.4%;width:21px;height:51px;transform:translateX(-50%);transform-origin:50% 100%;opacity:0;filter:blur(.2px);transition:opacity .45s ease .2s}
+.tribute-flame svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 8px rgba(238,199,132,.4));animation:flame-shape 3.1s ease-in-out infinite alternate;transform-origin:50% 100%}
+.tribute-flame-shape{animation:flame-inner 2.3s ease-in-out infinite alternate}
+.tribute-overlay.is-lit .tribute-candle{filter:grayscale(.2) brightness(1)}
+.tribute-overlay.is-lit .tribute-glow,.tribute-overlay.is-lit .tribute-flame{opacity:1}
+.tribute-center h2{font:400 clamp(28px,3vw,40px)/1.15 Georgia,serif;letter-spacing:.005em;margin:0;color:#eae8e3}
+.tribute-subtitle{font:16px/1.5 Georgia,serif;color:#a7a7a7;margin:12px 0 0}
+.tribute-result{min-height:104px;margin-top:22px;color:#ddd;font:italic 18px/1.4 Georgia,serif}
+.tribute-result p{margin:0 0 5px}.tribute-result small{display:block;color:#999;font:12px/1.4 var(--font-sans),sans-serif;margin-top:16px}
+.is-igniting .tribute-result{animation:tribute-reveal 1s ease 1.5s both}
+.tribute-light{min-height:48px;min-width:190px;border:1px solid #d2d0ca;border-radius:10px;background:#eae8e3;color:#101010;font:600 14px var(--font-sans),sans-serif;cursor:pointer;padding:0 25px}
+.tribute-light:disabled{opacity:.55;cursor:default}.tribute-error{max-width:300px;margin:14px auto 0;font:13px/1.5 var(--font-sans),sans-serif;color:#b5b5b5}
+@keyframes tribute-fade{from{opacity:0}to{opacity:1}}
+@keyframes tribute-reveal{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes flame-shape{0%{transform:scale(.96,1)}37%{transform:scale(1.04,.96)}100%{transform:scale(.97,1.06)}}
+@keyframes flame-inner{from{opacity:.85}to{opacity:1}}
+@media(max-width:600px){.tribute-center{min-height:600px;padding-bottom:36px}.tribute-candle-scene{height:clamp(290px,43vh,360px)}.tribute-overline{font-size:10px}.tribute-close{top:14px;right:14px}}
+@media(prefers-reduced-motion:reduce){.tribute-overlay,.tribute-result,.tribute-flame svg,.tribute-flame-shape{animation:none!important}.tribute-candle,.tribute-glow,.tribute-flame{transition:none!important}}

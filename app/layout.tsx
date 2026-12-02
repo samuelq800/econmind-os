@@ -3,6 +3,8 @@ import { ApplicationShell } from "@/components/layout/application-shell";
 import { withBasePath } from "@/lib/base-path";
 import "./globals.css";
 import "./visual-pilot-city.css";
+import "./memorial.css";
+import { MEMORIAL_MODE } from "@/lib/memorial-mode";
 
 const siteUrl = new URL(
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://econmind.group",
@@ -54,5 +56,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" suppressHydrationWarning><body><ApplicationShell>{children}</ApplicationShell></body></html>;
+  return <html lang="en" suppressHydrationWarning><body data-memorial={MEMORIAL_MODE.enabled ? "on" : undefined}><ApplicationShell>{children}</ApplicationShell></body></html>;
 }

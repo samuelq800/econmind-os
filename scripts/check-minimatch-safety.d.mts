@@ -13,9 +13,9 @@ export interface MinimatchSafetyEvidence {
   readonly modern: {
     readonly version: string;
     readonly path: string;
-    readonly generatedPatterns: number;
+    readonly rejectedExcessivePatterns: boolean;
     readonly requestedLimit: number;
-    readonly alternateGeneratedPatterns: number;
+    readonly alternateRejectedExcessivePatterns: boolean;
     readonly alternateRequestedLimit: number;
     readonly largeNonQuadraticSet: number;
     readonly normalControls: readonly boolean[];
