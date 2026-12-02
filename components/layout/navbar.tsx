@@ -12,6 +12,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { availableNavigationSections, isNavigationSectionActive } from "@/lib/platform/feature-flags";
 import { canHostLiveSession } from "@/lib/platform/live-session-access";
 import { withBasePath } from "@/lib/base-path";
+import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
 import { useTheme } from "./theme-provider";
 
 const navigationSections = availableNavigationSections();
@@ -21,6 +22,7 @@ const DESIGNATED_ACCOUNT_MODERATOR_ID = "ffc87a95-f535-4781-9c2d-c2fac962ea9e";
 export function Navbar() {
   const path = usePathname() ?? "/";
   const { theme, toggleTheme, ready } = useTheme();
+  const memorial = useMemorialMode();
   const { user, profileDisplayName, role, platformRole, worldSupervisor, viewerAccess, viewerLoading, loading, openAuth, signOut, endViewerSession } = useAuth();
   const [open, setOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<string | null>(null);
@@ -233,6 +235,12 @@ export function Navbar() {
                 {worldSupervisor && <Link href="/admin/viewer-invitations" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><KeyRound size={14} /> Viewing invitations</Link>}
                 {worldSupervisor && <Link href="/admin/governance" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><ShieldCheck size={14} /> Governance requests</Link>}
                 {worldSupervisor && <Link href="/admin/mail" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Mail size={14} /> Mail Terminal</Link>}
+                {worldSupervisor && user?.id === credentialAdminUserId && <div className="px-3 py-2">
+                  <button type="button" disabled={memorial.busy} aria-pressed={memorial.enabled} onClick={() => void memorial.toggle()} className="flex w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-xs font-semibold text-[var(--accent)] disabled:opacity-50">
+                    <span>Memorial mode</span><span>{memorial.enabled ? "On" : "Off"}</span>
+                  </button>
+                  {memorial.error && <p role="alert" className="mt-1 text-xs text-[var(--red)]">{memorial.error}</p>}
+                </div>}
                 {worldSupervisor && user?.id === credentialAdminUserId && <Link href="/admin/credentials" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Award size={14} /> Credential Management</Link>}
                 {liveSessionHost && <Link href="/admin/live-world" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gamepad2 size={14} /> Live World rooms</Link>}
                 {liveSessionHost && <Link href="/admin/live-auction" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gavel size={14} /> Live Auction rooms</Link>}

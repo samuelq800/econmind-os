@@ -11,6 +11,7 @@ import { PolicyAcknowledgementProvider } from "@/components/legal/policy-acknowl
 import { Footer } from "@/components/layout/footer";
 import { Navbar } from "@/components/layout/navbar";
 import { PwaRegistration } from "@/components/pwa/pwa-registration";
+import { MemorialModeProvider } from "@/components/layout/memorial-mode-provider";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { VisualPilot } from "@/components/layout/visual-pilot";
 
@@ -29,5 +30,5 @@ export function ApplicationShell({ children }: { children: React.ReactNode }) {
   // keeps normal account, onboarding and backend authorization boundaries.
   if (process.env.NODE_ENV === "development" && pathname.replace(/\/+$/, "") === "/season1/countries/preview") return <>{children}</>;
 
-  return <ThemeProvider><PwaRegistration /><AuthProvider><PolicyAcknowledgementProvider><VisualPilot><AccountDeletionProvider><RegisteredAppGate><Navbar />{children}<Footer /></RegisteredAppGate><AuthDialog /><AccountOnboarding /><LegalConsentGate /></AccountDeletionProvider></VisualPilot></PolicyAcknowledgementProvider></AuthProvider></ThemeProvider>;
+  return <ThemeProvider><PwaRegistration /><AuthProvider><MemorialModeProvider><PolicyAcknowledgementProvider><VisualPilot><AccountDeletionProvider><RegisteredAppGate><Navbar />{children}<Footer /></RegisteredAppGate><AuthDialog /><AccountOnboarding /><LegalConsentGate /></AccountDeletionProvider></VisualPilot></PolicyAcknowledgementProvider></MemorialModeProvider></AuthProvider></ThemeProvider>;
 }
