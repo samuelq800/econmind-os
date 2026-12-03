@@ -13,6 +13,7 @@ import { availableNavigationSections, isNavigationSectionActive } from "@/lib/pl
 import { canHostLiveSession } from "@/lib/platform/live-session-access";
 import { withBasePath } from "@/lib/base-path";
 import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
+import { BetaEditionSwitch, useBetaEdition } from "./beta-edition-switch";
 import { BetaEntry } from "./beta-entry";
 import { useTheme } from "./theme-provider";
 
@@ -41,6 +42,9 @@ export function Navbar() {
   const designatedAccountModerator = user?.id === DESIGNATED_ACCOUNT_MODERATOR_ID && worldSupervisor;
   const liveSessionHost = canHostLiveSession(role, platformRole);
   const accountName = profileDisplayName || "My account";
+  const betaCandidateId = !loading && !viewerLoading && !viewerAccess && !roleLoading && !profileError &&
+    platformRole === "platform_admin" ? user?.id : undefined;
+  const betaEdition = useBetaEdition(betaCandidateId, accountOpen || open);
 
   useEffect(() => {
     const id = user?.id;
@@ -126,6 +130,7 @@ export function Navbar() {
             />
           </span>
           <span className="text-sm font-extrabold">EconMind OS</span>
+          {betaEdition.enabled && <span className="brand-beta hidden shrink-0 rounded border border-[var(--line)] px-1.5 py-.5 text-[9px] font-bold uppercase tracking-widest sm:inline">Beta</span>}
         </Link>
         <nav className="relative hidden min-w-0 flex-1 flex-nowrap items-center justify-center gap-0.5 xl:flex 2xl:flex" aria-label="Primary navigation">
           {compactDesktopLinks.map((section) => {
@@ -209,6 +214,7 @@ export function Navbar() {
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">{viewerAccess ? "Invitation viewer" : "Signed in"}</p>
                   <p className="mt-1 truncate text-xs font-semibold">{viewerAccess ? viewerAccess.label ?? "Read-only access" : accountName}</p>
                 </div>
+                <BetaEditionSwitch {...betaEdition} />
                 {process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" && user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
                 {user && <Link href="/dashboard" onClick={() => setAccountOpen(false)} className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold hover:bg-[var(--surface-subtle)]">
                   <Cloud size={14} /> Workspace dashboard
@@ -296,6 +302,7 @@ export function Navbar() {
             </div>
             <div className="mt-7 border-t border-[var(--line)] pt-4">
               <p className="px-2 pb-2 text-[11px] font-extrabold uppercase tracking-[.18em] text-[var(--ink-faint)]">Account</p>
+              <BetaEditionSwitch {...betaEdition} />
               {role === "teacher" && (
                 <Link href="/admin/daily-brief" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--accent)]">
                   <ClipboardCheck size={15} /> Review Daily Brief
