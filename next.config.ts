@@ -10,7 +10,20 @@ const basePath = (
   ?? (isGitHubPages ? "/econmind-os" : "")
 ).replace(/\/+$/, "");
 
+// GitHub Pages exports the public site only. A local preview can proxy the
+// protected routes to the separately running Beta server.
+const betaPort = !isGitHubPages && process.env.NODE_ENV === "development"
+  ? process.env.ECONMIND_BETA_LOCAL_PORT
+  : undefined;
+const betaProxy = betaPort && /^\d{4,5}$/.test(betaPort) ? `http://127.0.0.1:${betaPort}` : null;
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_ECONMIND_BETA_ENTRY: betaProxy ? "true" : "false" },
+  ...(betaProxy ? {
+    async rewrites() {
+      return [{ source: "/beta/:path*", destination: `${betaProxy}/beta/:path*` }];
+    },
+  } : {}),
   reactStrictMode: true,
   turbopack: {
     root: process.cwd(),

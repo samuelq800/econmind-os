@@ -13,6 +13,7 @@ import { availableNavigationSections, isNavigationSectionActive } from "@/lib/pl
 import { canHostLiveSession } from "@/lib/platform/live-session-access";
 import { withBasePath } from "@/lib/base-path";
 import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
+import { BetaEntry } from "./beta-entry";
 import { useTheme } from "./theme-provider";
 
 const navigationSections = availableNavigationSections();
@@ -23,7 +24,7 @@ export function Navbar() {
   const path = usePathname() ?? "/";
   const { theme, toggleTheme, ready } = useTheme();
   const memorial = useMemorialMode();
-  const { user, profileDisplayName, role, platformRole, worldSupervisor, viewerAccess, viewerLoading, loading, openAuth, signOut, endViewerSession } = useAuth();
+  const { user, profileDisplayName, role, platformRole, worldSupervisor, viewerAccess, viewerLoading, loading, roleLoading, profileError, openAuth, signOut, endViewerSession } = useAuth();
   const [open, setOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -125,7 +126,6 @@ export function Navbar() {
             />
           </span>
           <span className="text-sm font-extrabold">EconMind OS</span>
-          <span className="brand-beta hidden shrink-0 rounded border border-[var(--line)] px-1.5 py-.5 text-[9px] font-bold uppercase tracking-widest sm:inline">Beta</span>
         </Link>
         <nav className="relative hidden min-w-0 flex-1 flex-nowrap items-center justify-center gap-0.5 xl:flex 2xl:flex" aria-label="Primary navigation">
           {compactDesktopLinks.map((section) => {
@@ -209,6 +209,7 @@ export function Navbar() {
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">{viewerAccess ? "Invitation viewer" : "Signed in"}</p>
                   <p className="mt-1 truncate text-xs font-semibold">{viewerAccess ? viewerAccess.label ?? "Read-only access" : accountName}</p>
                 </div>
+                {process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" && user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
                 {user && <Link href="/dashboard" onClick={() => setAccountOpen(false)} className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold hover:bg-[var(--surface-subtle)]">
                   <Cloud size={14} /> Workspace dashboard
                 </Link>}
@@ -305,6 +306,7 @@ export function Navbar() {
                   <GraduationCap size={15} /> Professor Studio
                 </Link>
               )}
+              {process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" && user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
               {user ? (
                 <button type="button" onClick={() => { setOpen(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--red)]">
                   <LogOut size={15} /> Sign out
