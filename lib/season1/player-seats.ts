@@ -10,6 +10,7 @@ const officeLabels = {
 } as const;
 
 export type PlayerSeat = {
+  worldId: string;
   label: string;
   href: string;
   countryDisplayId: string;
@@ -116,6 +117,7 @@ export async function readPlayerSeats(
     if (!country) throw new Error("Unknown World country.");
     const office = identity.officeId as keyof typeof officeLabels;
     return {
+      worldId,
       countryDisplayId: country,
       countryId: identity.countryId,
       officeId: office,

@@ -1,0 +1,335 @@
+.desk {
+  --ink: #163c39;
+  --paper: #f3f4ea;
+  --line: #c6cfc2;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #85988c;
+  border-radius: 12px;
+  overflow: hidden;
+  font-family: "IBM Plex Sans", "Microsoft YaHei", sans-serif;
+}
+.head {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: clamp(1.1rem, 3vw, 2.4rem);
+  background-color: #183d38;
+  background-repeat: no-repeat;
+  background-position: 85% 48%;
+  background-size: auto 210%;
+  color: #fffcdf;
+}
+.head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, #153c38 24%, #183d38d9 60%, #183d388c);
+  z-index: -1;
+}
+.head small,
+.budget,
+.metrics strong,
+.node small {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+.head small {
+  font-size: 0.7rem;
+  letter-spacing: 0.13em;
+  color: #c3d5b7;
+}
+.head h2 {
+  margin: 0.38rem 0;
+  line-height: 1.2;
+  font-size: clamp(1.7rem, 4vw, 3rem);
+  font-weight: 750;
+  letter-spacing: 0.025em;
+}
+.heading p {
+  font-size: 0.88rem;
+  color: #e2ecda;
+  margin: 0;
+}
+.budget {
+  flex-shrink: 0;
+  border-left: 2px solid #eac563;
+  padding-left: 1rem;
+}
+.budget span,
+.budget strong {
+  display: block;
+}
+.budget span {
+  font-size: 0.76rem;
+}
+.budget strong {
+  font-size: 2.3rem;
+  line-height: 1.3;
+  color: #f4cd65;
+}
+.budget em {
+  font-style: normal;
+  font-size: 0.9rem;
+  color: #c9d5c6;
+}
+.boundary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.85rem clamp(0.75rem, 3vw, 2.4rem);
+  background: #fff6d9;
+  color: #3b3219;
+  border-bottom: 1px solid #daca94;
+}
+.boundary strong {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+.boundary p {
+  margin: 0.25rem 0 0;
+  font-size: 0.83rem;
+}
+.boundary > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #365e50;
+  border-radius: 0.4rem;
+  background: #f9fcf4;
+  color: #183d38;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.boundary > :is(a, button):hover {
+  background: #e0ecdf;
+}
+.boundary > :is(a, button):focus-visible {
+  outline: 2px solid #183d38;
+  outline-offset: 2px;
+}
+.metrics,
+.lanes,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.metrics {
+  border-bottom: 1px solid var(--line);
+  background: #e4eade;
+}
+.metrics > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem clamp(0.5rem, 2vw, 1.6rem);
+  border-right: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+.metrics strong {
+  font-size: 1.2rem;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 28%);
+}
+.chart {
+  padding: clamp(0.7rem, 2vw, 1.6rem);
+  background-image: radial-gradient(#bcc8b8 0.8px, transparent 0.8px);
+  background-size: 11px 11px;
+}
+.title,
+.title h3,
+.lanes span,
+.node span,
+.track,
+.undo,
+.detail li button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.title {
+  justify-content: space-between;
+}
+.title h3 {
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+.title > span,
+.track {
+  font-size: 0.75rem;
+  color: #48645a;
+}
+.lanes {
+  margin-top: 1.2rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.lanes span {
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.grid {
+  position: relative;
+  grid-auto-rows: 7.6rem;
+  justify-items: center;
+  align-items: center;
+}
+.links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.links path {
+  stroke-width: 2;
+}
+.node {
+  position: relative;
+  width: 85%;
+  max-width: 175px;
+  min-height: 4.7rem;
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  background: #fafbf4;
+  color: var(--ink);
+  border: 1px solid #94a798;
+  border-radius: 4px;
+  transition: background 0.16s;
+}
+.node:hover,
+.detail li button:hover {
+  background: #e2ecdd;
+}
+.node[data-done="true"] {
+  background: #d1e6d7;
+  border-color: #367665;
+}
+.node[aria-pressed="true"] {
+  outline: 2px solid #14695c;
+  outline-offset: 2px;
+}
+.node span,
+.node small {
+  color: #425f52;
+  font-size: 0.7rem;
+}
+.node b,
+.node small {
+  display: block;
+}
+.node b {
+  font-size: clamp(0.8rem, 1.4vw, 1.03rem);
+  margin: 0.2rem 0;
+}
+.dot {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  background: #458474;
+}
+.detail {
+  padding: clamp(1rem, 2vw, 1.6rem);
+  border-left: 1px solid var(--line);
+  background: #fffef4;
+}
+.detail h3 {
+  font-size: 1.55rem;
+  font-weight: 750;
+  margin: 0.65rem 0;
+}
+.detail p,
+.detail li {
+  color: #41564c;
+  font-size: 0.87rem;
+  line-height: 1.65;
+}
+.effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 1rem 0;
+}
+.effects span {
+  padding: 0.26rem 0.48rem;
+  color: #1c5a46;
+  border: 1px solid #b9cfb8;
+  font-size: 0.77rem;
+}
+.detail h4 {
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin: 0.9rem 0 0.2rem;
+}
+.detail li button {
+  min-height: 36px;
+  text-decoration: underline;
+}
+.invest,
+.undo {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 4px;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+.invest {
+  margin: 0.9rem 0 0.2rem;
+  background: #176454;
+  color: white;
+}
+.invest:disabled {
+  background: #e3e7dc;
+  color: #526353;
+}
+.undo {
+  justify-content: center;
+}
+.undo:disabled {
+  opacity: 0.5;
+}
+.detail .note {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.75rem;
+}
+.desk button:focus-visible {
+  outline: 3px solid #ae7216;
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .detail {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .grid {
+    grid-auto-rows: 5.8rem;
+  }
+  .node {
+    width: 90%;
+    min-height: 4rem;
+    padding: 0.25rem 0.35rem;
+  }
+  .head {
+    align-items: flex-start;
+  }
+  .budget {
+    padding-left: 0.5rem;
+  }
+  .budget strong {
+    font-size: 1.6rem;
+  }
+}
