@@ -209,7 +209,7 @@ export function Navbar() {
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">{viewerAccess ? "Invitation viewer" : "Signed in"}</p>
                   <p className="mt-1 truncate text-xs font-semibold">{viewerAccess ? viewerAccess.label ?? "Read-only access" : accountName}</p>
                 </div>
-                {user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
+                {process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" && user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
                 {user && <Link href="/dashboard" onClick={() => setAccountOpen(false)} className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold hover:bg-[var(--surface-subtle)]">
                   <Cloud size={14} /> Workspace dashboard
                 </Link>}
@@ -306,7 +306,7 @@ export function Navbar() {
                   <GraduationCap size={15} /> Professor Studio
                 </Link>
               )}
-              {user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
+              {process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" && user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
               {user ? (
                 <button type="button" onClick={() => { setOpen(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--red)]">
                   <LogOut size={15} /> Sign out
