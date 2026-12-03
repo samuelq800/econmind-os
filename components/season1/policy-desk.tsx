@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import {
   ArrowDown,
   Check,
@@ -8,6 +8,7 @@ import {
   HeartPulse,
   LockKeyhole,
   Network,
+  ShieldCheck,
   Truck,
   Undo2,
 } from "lucide-react";
@@ -40,7 +41,13 @@ function readSavedPlan(saved: string | null) {
   }
 }
 
-export function PolicyDesk({ storageKey }: { storageKey: string }) {
+export function PolicyDesk({
+  storageKey,
+  officialOfficeLink,
+}: {
+  storageKey: string;
+  officialOfficeLink: ReactNode;
+}) {
   const saved = useSyncExternalStore(
     subscribeStorage,
     () => {
@@ -82,8 +89,8 @@ export function PolicyDesk({ storageKey }: { storageKey: string }) {
     : missing.length
       ? "先完成前置政策"
       : policy.cost > remaining
-        ? "规划点不足"
-        : "投入 " + policy.cost + " 点";
+        ? "推演点不足"
+        : "试投 " + policy.cost + " 个推演点";
   const TrackIcon = icons[policy.track];
   return (
     <section lang="zh-CN" className={s.desk} aria-label="政策推演台">
@@ -96,22 +103,29 @@ export function PolicyDesk({ storageKey }: { storageKey: string }) {
         <div className={s.heading}>
           <small>ECONMIND WORLD　/　SEASON 1</small>
           <h2>政策推演台</h2>
-          <p>
-            分配 {planningBudget} 个规划点，在供能、公共服务和运输之间取舍。
-          </p>
+          <p>用 {planningBudget} 个推演点比较供能、公共服务和运输方案。</p>
         </div>
         <div className={s.budget}>
-          <span>可用规划点</span>
+          <span>剩余推演点</span>
           <strong>
             {remaining}
             <em> / {planningBudget}</em>
           </strong>
         </div>
       </header>
+      <div className={s.boundary}>
+        <div>
+          <strong>
+            <ShieldCheck size={18} aria-hidden="true" /> 仅本地推演
+          </strong>
+          <p>这里不扣赛季资金、不改变世界状态，也不会生成正式回执。</p>
+        </div>
+        {officialOfficeLink}
+      </div>
       <div className={s.metrics}>
         {indicators.map((name, i) => (
           <div key={name}>
-            <span>{name}增益</span>
+            <span>{name}预估增益</span>
             <strong>+{totals[i]}</strong>
           </div>
         ))}
@@ -258,9 +272,7 @@ export function PolicyDesk({ storageKey }: { storageKey: string }) {
           >
             <Undo2 size={15} /> 撤销上一步
           </button>
-          <p className={s.note}>
-            推演保存在当前标签页。正式指令通过席位工作台提交。
-          </p>
+          <p className={s.note}>方案仅保存在当前标签页，不会转成正式指令。</p>
           <span role="status" className="sr-only">
             {notice}
           </span>

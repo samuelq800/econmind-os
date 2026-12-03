@@ -32,6 +32,8 @@ function AssignedWorkspace({
   close: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const officeHeading = useRef<HTMLHeadingElement>(null);
+  const focusOfficeOnOpen = useRef(false);
   const [view, setView] = useState<"office" | "plan">("office");
   const [status, setStatus] = useState<"loading" | "ready" | "failed">(
     "loading",
@@ -105,6 +107,17 @@ function AssignedWorkspace({
     };
   }, [seat, context]);
 
+  function openOfficialOffice() {
+    focusOfficeOnOpen.current = true;
+    setView("office");
+  }
+
+  useEffect(() => {
+    if (view !== "office" || !focusOfficeOnOpen.current) return;
+    focusOfficeOnOpen.current = false;
+    officeHeading.current?.focus();
+  }, [view]);
+
   return (
     <div>
       <header className="rounded-lg bg-[#183d38] p-5 text-[#fffde9] sm:p-7">
@@ -115,16 +128,39 @@ function AssignedWorkspace({
         <h2 className="mt-2 text-2xl font-bold sm:text-4xl">{seat.label}</h2>
       </header>
       <div className="my-3 flex flex-wrap items-center gap-2" role="group" aria-label="World workspace">
-        <Button variant={view === "office" ? "primary" : "secondary"} aria-pressed={view === "office"} onClick={() => setView("office")}>岗位工作台</Button>
-        <Button variant={view === "plan" ? "primary" : "secondary"} aria-pressed={view === "plan"} onClick={() => setView("plan")}>政策推演</Button>
+        <Button type="button" variant={view === "office" ? "primary" : "secondary"} aria-pressed={view === "office"} onClick={() => setView("office")}>正式指令</Button>
+        <Button type="button" variant={view === "plan" ? "primary" : "secondary"} aria-pressed={view === "plan"} onClick={() => setView("plan")}>政策推演（本地）</Button>
         <a className="ml-auto px-2 py-2 text-sm underline" href={`https://world.econmind.group/?atlas=explorer&country=${seat.countryDisplayId}`} target="_blank" rel="noreferrer">本国地图 ↗</a>
       </div>
-      {view === "plan" && <PolicyDesk storageKey={JSON.stringify(["world-policy-v1", context.auth.currentSession()?.subject, seat.worldId, seat.countryId, seat.officeId])} />}
-      {view === "office" && status === "loading" && <p role="status">Opening your office…</p>}
-      {view === "office" && status === "failed" && (
-        <p role="alert">
-          This office could not be opened. Return to the season overview to check your assignment.
-        </p>
+      {view === "plan" && (
+        <PolicyDesk
+          storageKey={JSON.stringify([
+            "world-policy-v1",
+            context.auth.currentSession()?.subject,
+            seat.worldId,
+            seat.countryId,
+            seat.officeId,
+          ])}
+          officialOfficeLink={
+            <button type="button" onClick={openOfficialOffice}>
+              返回岗位办理正式指令 →
+            </button>
+          }
+        />
+      )}
+      {view === "office" && (
+        <section className="rounded-lg border border-[var(--line)] p-4">
+          <h3 ref={officeHeading} tabIndex={-1} className="font-semibold">
+            正式指令与赛季回执
+          </h3>
+          <p className="mt-1 text-sm">
+            进入此页不会提交。请在下方岗位工作台核对操作内容及成本后手动提交；是否扣款或生效，以服务器的最终回执为准。
+          </p>
+          {status === "loading" && <p role="status">正在打开你的授权席位…</p>}
+          {status === "failed" && (
+            <p role="alert">无法打开此席位。请返回赛季总览确认分配和登录状态。</p>
+          )}
+        </section>
       )}
       <iframe
         ref={frame}
