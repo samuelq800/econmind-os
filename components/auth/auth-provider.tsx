@@ -109,6 +109,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (event === "INITIAL_SESSION") initialSessionReady.current = true;
       const nextUser = session?.user ?? null;
       const previousUserId = currentAuthUserId.current;
+      if (process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" &&
+        (event === "SIGNED_OUT" || (previousUserId && previousUserId !== nextUser?.id))) {
+        void fetch("/beta/session", { method: "DELETE", cache: "no-store", keepalive: true }).catch(() => {});
+      }
       if (nextUser && nextUser.id !== currentAuthUserId.current)
         setRoleLoading(true);
       currentAuthUserId.current = nextUser?.id ?? null;

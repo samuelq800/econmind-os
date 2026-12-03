@@ -1,4 +1,4 @@
-const CACHE_NAME = "econmind-os-shell-v3";
+const CACHE_NAME = "econmind-os-shell-v4";
 const APP_SHELL = [
   "./",
   "./manifest.webmanifest",
@@ -24,6 +24,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Private Beta responses always go to the server, even when offline.
+  const betaPath = new URL("beta", self.registration.scope).pathname;
+  if (url.pathname === betaPath || url.pathname.startsWith(betaPath + "/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
