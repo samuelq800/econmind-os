@@ -21,11 +21,10 @@ import {
   restorePlan,
   tracks,
 } from "@/lib/season1/policy-plan";
-import { withBasePath } from "@/lib/base-path";
 import s from "./policy-desk.module.css";
 
 const icons = [Factory, HeartPulse, Truck];
-const tiers = ["基础", "扩展", "协同"];
+const tiers = ["Foundation", "Expansion", "Integration"];
 const byId = new Map(policies.map((policy) => [policy.id, policy]));
 
 function subscribeStorage(update: () => void) {
@@ -44,9 +43,11 @@ function readSavedPlan(saved: string | null) {
 export function PolicyDesk({
   storageKey,
   officialOfficeLink,
+  pageHeading = false,
 }: {
   storageKey: string;
   officialOfficeLink: ReactNode;
+  pageHeading?: boolean;
 }) {
   const saved = useSyncExternalStore(
     subscribeStorage,
@@ -72,7 +73,7 @@ export function PolicyDesk({
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
-      message += "。当前浏览器仅保留本页进度";
+      message += " Your progress will stay on this page only.";
     }
     announce(message);
   }
@@ -85,28 +86,27 @@ export function PolicyDesk({
   const missing = policy.requires.filter((id) => !plan.includes(id));
   const installed = plan.includes(selected);
   const reason = installed
-    ? "已投入"
+    ? "Funded"
     : missing.length
-      ? "先完成前置政策"
+      ? "Fund prerequisites first"
       : policy.cost > remaining
-        ? "推演点不足"
-        : "试投 " + policy.cost + " 个推演点";
+        ? "Not enough points"
+        : `Spend ${policy.cost} ${policy.cost === 1 ? "point" : "points"}`;
+  const Heading = pageHeading ? "h1" : "h2";
   const TrackIcon = icons[policy.track];
   return (
-    <section lang="zh-CN" className={s.desk} aria-label="政策推演台">
-      <header
-        className={s.head}
-        style={{
-          backgroundImage: `url("${withBasePath("/league/maps/world-land.svg")}")`,
-        }}
-      >
+    <section lang="en" className={s.desk} aria-label="Policy Desk">
+      <header className={s.head}>
         <div className={s.heading}>
-          <small>ECONMIND WORLD　/　SEASON 1</small>
-          <h2>政策推演台</h2>
-          <p>用 {planningBudget} 个推演点比较供能、公共服务和运输方案。</p>
+          <small>ECONMIND WORLD / SEASON 1</small>
+          <Heading>Policy Desk</Heading>
+          <p>
+            Spend {planningBudget} points to compare energy, public service and
+            transport policies.
+          </p>
         </div>
         <div className={s.budget}>
-          <span>剩余推演点</span>
+          <span>Points left</span>
           <strong>
             {remaining}
             <em> / {planningBudget}</em>
@@ -116,16 +116,19 @@ export function PolicyDesk({
       <div className={s.boundary}>
         <div>
           <strong>
-            <ShieldCheck size={18} aria-hidden="true" /> 仅本地推演
+            <ShieldCheck size={18} aria-hidden="true" /> Practice mode
           </strong>
-          <p>这里不扣赛季资金、不改变世界状态，也不会生成正式回执。</p>
+          <p>
+            Practice uses no season funds, changes no World state and produces
+            no official receipts.
+          </p>
         </div>
         {officialOfficeLink}
       </div>
-      <div className={s.metrics}>
+      <div className={s.metrics} role="group" aria-label="Projected gains">
         {indicators.map((name, i) => (
           <div key={name}>
-            <span>{name}预估增益</span>
+            <span>{name}</span>
             <strong>+{totals[i]}</strong>
           </div>
         ))}
@@ -134,10 +137,10 @@ export function PolicyDesk({
         <div className={s.chart}>
           <div className={s.title}>
             <h3>
-              <Network size={19} /> 政策树
+              <Network size={19} aria-hidden="true" /> Policy tree
             </h3>
             <span>
-              {plan.length} / {policies.length} 已投入
+              {plan.length} / {policies.length} funded
             </span>
           </div>
           <div className={s.lanes}>
@@ -145,7 +148,7 @@ export function PolicyDesk({
               const Icon = icons[i];
               return (
                 <span key={track}>
-                  <Icon size={16} />
+                  <Icon size={16} aria-hidden="true" />
                   {track}
                 </span>
               );
@@ -171,7 +174,11 @@ export function PolicyDesk({
                       d={`M${x} ${y} C${x} ${y + 1.2} ${endX} ${endY - 1.2} ${endX} ${endY}`}
                       fill="none"
                       vectorEffect="non-scaling-stroke"
-                      stroke={plan.includes(id) ? "#298173" : "#a0ada3"}
+                      stroke={
+                        plan.includes(id)
+                          ? "var(--accent)"
+                          : "var(--line-strong)"
+                      }
                       strokeDasharray={plan.includes(id) ? undefined : "4 3"}
                     />
                   );
@@ -192,32 +199,32 @@ export function PolicyDesk({
                     select(p.id);
                     announce("");
                   }}
-                  aria-label={
-                    p.title +
-                    "，" +
-                    (done ? "已投入" : locked ? "待解锁" : "可投入")
-                  }
+                  aria-label={`${p.title}, ${done ? "funded" : locked ? "locked" : "available"}`}
                 >
                   <span>
                     {done ? (
-                      <Check size={13} />
+                      <Check size={13} aria-hidden="true" />
                     ) : locked ? (
-                      <LockKeyhole size={12} />
+                      <LockKeyhole size={12} aria-hidden="true" />
                     ) : (
                       <span className={s.dot} />
                     )}{" "}
                     {tiers[p.tier]}
                   </span>
                   <b>{p.title}</b>
-                  <small>{done ? "已投入" : p.cost + " 点"}</small>
+                  <small>
+                    {done
+                      ? "Funded"
+                      : `${p.cost} ${p.cost === 1 ? "pt" : "pts"}`}
+                  </small>
                 </button>
               );
             })}
           </div>
         </div>
-        <aside className={s.detail} aria-label="选中政策">
+        <aside className={s.detail} aria-label="Selected policy">
           <div className={s.track}>
-            <TrackIcon size={19} />
+            <TrackIcon size={19} aria-hidden="true" />
             {tracks[policy.track]} / {tiers[policy.tier]}
           </div>
           <h3>{policy.title}</h3>
@@ -232,16 +239,16 @@ export function PolicyDesk({
                 ),
             )}
           </div>
-          <h4>前置政策</h4>
+          <h4>Prerequisites</h4>
           {policy.requires.length ? (
             <ul>
               {policy.requires.map((id) => (
                 <li key={id}>
-                  <button onClick={() => select(id)}>
+                  <button type="button" onClick={() => select(id)}>
                     {plan.includes(id) ? (
-                      <Check size={14} />
+                      <Check size={14} aria-hidden="true" />
                     ) : (
-                      <ArrowDown size={14} />
+                      <ArrowDown size={14} aria-hidden="true" />
                     )}{" "}
                     {byId.get(id)!.title}
                   </button>
@@ -249,13 +256,15 @@ export function PolicyDesk({
               ))}
             </ul>
           ) : (
-            <p>可以直接投入</p>
+            <p>No prerequisites.</p>
           )}
           <button
             type="button"
             className={s.invest}
             disabled={!ready || !canInvest(plan, policy)}
-            onClick={() => update([...plan, selected], policy.title + "已投入")}
+            onClick={() =>
+              update([...plan, selected], `${policy.title} funded.`)
+            }
           >
             {reason}
           </button>
@@ -266,13 +275,16 @@ export function PolicyDesk({
             onClick={() =>
               update(
                 plan.slice(0, -1),
-                "已撤销" + byId.get(plan.at(-1)!)!.title,
+                `Undid funding for ${byId.get(plan.at(-1)!)!.title}.`,
               )
             }
           >
-            <Undo2 size={15} /> 撤销上一步
+            <Undo2 size={15} aria-hidden="true" /> Undo last step
           </button>
-          <p className={s.note}>方案仅保存在当前标签页，不会转成正式指令。</p>
+          <p className={s.note}>
+            Your plan is saved in this tab only. Submit official orders from
+            your office.
+          </p>
           <span role="status" className="sr-only">
             {notice}
           </span>

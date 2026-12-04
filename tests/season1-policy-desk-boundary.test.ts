@@ -7,11 +7,18 @@ import { PolicyDesk } from "@/components/season1/policy-desk";
 describe("Season 1 policy desk's practice and official controls", () => {
   it("shows the local-only warning and authorized-seat route before all simulated actions", () => {
     const html = renderToStaticMarkup(createElement(PolicyDeskPage));
-    expect(html).toContain("不扣赛季资金、不改变世界状态，也不会生成正式回执");
+    expect(html).toContain(
+      "Practice uses no season funds, changes no World state and produces no official receipts.",
+    );
+    expect(html).toMatch(/<section lang="en"[^>]*aria-label="Policy Desk"/);
+    expect(html).toContain("<h1>Policy Desk</h1>");
+    expect(html).not.toMatch(/\p{Script=Han}/u);
     expect(html).toMatch(/href="\/season1\/my-team\/?#world-office"/);
-    expect(html.indexOf("仅本地推演")).toBeLessThan(html.indexOf("政策树"));
+    expect(html.indexOf("Practice mode")).toBeLessThan(
+      html.indexOf("Policy tree"),
+    );
     expect(html).toMatch(
-      /<button[^>]+disabled[^>]*>试投 \d+ 个推演点<\/button>/,
+      /<button[^>]+disabled[^>]*>Spend \d+ points?<\/button>/,
     );
     expect(html).not.toContain("<form");
   });
@@ -23,13 +30,15 @@ describe("Season 1 policy desk's practice and official controls", () => {
         officialOfficeLink: createElement(
           "button",
           { type: "button" },
-          "返回岗位办理正式指令 →",
+          "Open Official Office →",
         ),
       }),
     );
     expect(html).toContain(
-      '<button type="button">返回岗位办理正式指令 →</button>',
+      '<button type="button">Open Official Office →</button>',
     );
-    expect(html).toContain("方案仅保存在当前标签页，不会转成正式指令");
+    expect(html).toContain(
+      "Your plan is saved in this tab only. Submit official orders from your office.",
+    );
   });
 });
