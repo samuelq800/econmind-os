@@ -120,17 +120,17 @@ function AssignedWorkspace({
 
   return (
     <div>
-      <header className="rounded-lg bg-[#183d38] p-5 text-[#fffde9] sm:p-7">
+      <header className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="font-mono text-xs tracking-widest">WORLD SIM　/　SEASON 1</span>
-          <button type="button" onClick={close} className="min-h-10 text-sm underline underline-offset-4">返回赛季总览</button>
+          <span className="font-mono text-xs tracking-widest text-[var(--accent)]">WORLD SIM / SEASON 1</span>
+          <button type="button" onClick={close} className="min-h-10 text-sm underline underline-offset-4">Back to Season Overview</button>
         </div>
         <h2 className="mt-2 text-2xl font-bold sm:text-4xl">{seat.label}</h2>
       </header>
       <div className="my-3 flex flex-wrap items-center gap-2" role="group" aria-label="World workspace">
-        <Button type="button" variant={view === "office" ? "primary" : "secondary"} aria-pressed={view === "office"} onClick={() => setView("office")}>正式指令</Button>
-        <Button type="button" variant={view === "plan" ? "primary" : "secondary"} aria-pressed={view === "plan"} onClick={() => setView("plan")}>政策推演（本地）</Button>
-        <a className="ml-auto px-2 py-2 text-sm underline" href={`https://world.econmind.group/?atlas=explorer&country=${seat.countryDisplayId}`} target="_blank" rel="noreferrer">本国地图 ↗</a>
+        <Button type="button" variant={view === "office" ? "primary" : "secondary"} aria-pressed={view === "office"} onClick={() => setView("office")}>Official Office</Button>
+        <Button type="button" variant={view === "plan" ? "primary" : "secondary"} aria-pressed={view === "plan"} onClick={() => setView("plan")}>Policy Desk</Button>
+        <a className="ml-auto px-2 py-2 text-sm underline" href={`https://world.econmind.group/?atlas=explorer&country=${seat.countryDisplayId}`} target="_blank" rel="noreferrer">Country Map ↗</a>
       </div>
       {view === "plan" && (
         <PolicyDesk
@@ -143,7 +143,7 @@ function AssignedWorkspace({
           ])}
           officialOfficeLink={
             <button type="button" onClick={openOfficialOffice}>
-              返回岗位办理正式指令 →
+              Open Official Office →
             </button>
           }
         />
@@ -151,14 +151,14 @@ function AssignedWorkspace({
       {view === "office" && (
         <section className="rounded-lg border border-[var(--line)] p-4">
           <h3 ref={officeHeading} tabIndex={-1} className="font-semibold">
-            正式指令与赛季回执
+            Official Orders & Receipts
           </h3>
           <p className="mt-1 text-sm">
-            进入此页不会提交。请在下方岗位工作台核对操作内容及成本后手动提交；是否扣款或生效，以服务器的最终回执为准。
+            Review each order and its cost in the workspace below before submitting. The final server receipt confirms any charges and whether the order took effect.
           </p>
-          {status === "loading" && <p role="status">正在打开你的授权席位…</p>}
+          {status === "loading" && <p role="status">Opening your assigned office…</p>}
           {status === "failed" && (
-            <p role="alert">无法打开此席位。请返回赛季总览确认分配和登录状态。</p>
+            <p role="alert">Could not open this office. Return to the season overview to check your assignment and sign-in status.</p>
           )}
         </section>
       )}
@@ -166,7 +166,7 @@ function AssignedWorkspace({
         ref={frame}
         hidden={status !== "ready" || view !== "office"}
         inert={status !== "ready" || view !== "office"}
-        title={seat.label}
+        title={`Official office: ${seat.label}`}
         src={seat.href}
         className="mt-3 h-[80vh] w-full rounded-lg border border-[var(--line)]"
       />
