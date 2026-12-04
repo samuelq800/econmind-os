@@ -31,6 +31,14 @@ export function matchesPlayerSeatLocation(actual: URL, expected: URL): boolean {
   );
 }
 
+// A generic My Team deep link has no office selector. Never guess between seats.
+export function selectPlayerSeat(
+  seats: readonly PlayerSeat[], selection: string | null | undefined, autoOpen: boolean,
+): PlayerSeat | undefined {
+  if (selection === undefined && autoOpen && seats.length === 1) return seats[0];
+  return seats.find((seat) => seat.href === selection);
+}
+
 export interface SeatDirectory {
   seats: PlayerSeat[];
   receipt: unknown;

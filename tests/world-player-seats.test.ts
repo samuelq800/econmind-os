@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   matchesPlayerSeatLocation,
   readPlayerSeats,
+  selectPlayerSeat,
 } from "@/lib/season1/player-seats";
 
 const subject = "00000000-0000-4000-8000-000000000001";
@@ -83,6 +84,17 @@ describe("authenticated World seat navigation", () => {
       ],
     ]);
     expect(JSON.stringify(directory)).not.toContain("local-test-value");
+  });
+  it("auto-enters only an unambiguous assigned office and honors explicit choices", async () => {
+    service(() => response([seat(), seat("TRADE")]));
+    const { seats } = await read();
+    expect(selectPlayerSeat([], undefined, true)).toBeUndefined();
+    expect(selectPlayerSeat(seats.slice(0, 1), undefined, true)).toBe(seats[0]);
+    expect(selectPlayerSeat(seats.slice(0, 1), undefined, false)).toBeUndefined();
+    expect(selectPlayerSeat(seats.slice(0, 1), null, true)).toBeUndefined();
+    expect(selectPlayerSeat(seats, undefined, true)).toBeUndefined();
+    expect(selectPlayerSeat(seats, seats[1].href, true)).toBe(seats[1]);
+    expect(selectPlayerSeat(seats, "not an assigned office", true)).toBeUndefined();
   });
   it("accepts the explicit no-seat response", async () => {
     service(
