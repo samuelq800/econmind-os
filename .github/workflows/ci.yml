@@ -395,6 +395,9 @@ jobs:
           PGUSER: postgres
         run: node scripts/test-season1-pending-approval.mjs
 
+      - name: Verify the isolated World launch API publisher
+        run: node --test scripts/test-season1-world-launch-publisher.mjs
+
       - name: Verify October preferences and November registration publishers, access and rollback
         env:
           PGPASSWORD: disposable-test-only
