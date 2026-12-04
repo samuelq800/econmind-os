@@ -1,12 +1,15 @@
 import { SITE_ORIGIN } from "../seo/routes";
 import { WORLD_URL } from "./countries";
 
-// Country registration opens public geography. Office assignments come from the
-// separate current-seat directory.
+// Country registration opens public geography, not a World office.
+export type CountryAssignment =
+  | { kind: "BOUND"; countryCode: string }
+  | { kind: "UNBOUND"; reason: "NO_ACTIVE_MEMBERSHIP" | "NO_CONFIRMED_ALLOCATION" };
+
 export async function readConfirmedCountry(
   accessToken: string,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<CountryAssignment> {
   const response = await fetch("/v1/season1/my-country", {
     method: "GET",
     mode: "same-origin",
@@ -30,7 +33,7 @@ export async function readConfirmedCountry(
       (row.reason === "NO_ACTIVE_MEMBERSHIP" ||
         row.reason === "NO_CONFIRMED_ALLOCATION")
     )
-      return null;
+      return { kind: "UNBOUND", reason: row.reason };
     if (
       row.kind === "BOUND" &&
       keys === "countryCode,href,kind,ok,worldAuthorityGranted" &&
@@ -38,7 +41,7 @@ export async function readConfirmedCountry(
       /^(0[1-9]|[1-6][0-9]|70)$/.test(row.countryCode) &&
       row.href === `/?atlas=explorer&country=${row.countryCode}`
     )
-      return row.countryCode;
+      return { kind: "BOUND", countryCode: row.countryCode };
   }
   throw new Error("Invalid country assignment.");
 }

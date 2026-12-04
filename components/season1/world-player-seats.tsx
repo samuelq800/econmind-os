@@ -8,6 +8,7 @@ import { PolicyDesk } from "@/components/season1/policy-desk";
 import {
   matchesPlayerSeatLocation,
   readPlayerSeats,
+  selectPlayerSeat,
   type PlayerAuth,
   type PlayerSeat,
   type SeatDirectory,
@@ -15,6 +16,7 @@ import {
 import {
   openConfirmedCountryMap,
   readConfirmedCountry,
+  type CountryAssignment,
 } from "@/lib/season1/confirmed-country";
 import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -191,7 +193,7 @@ export function WorldPlayerSeats({
     null,
   );
   const [country, setCountry] = useState<{
-    code: string | null | undefined;
+    assignment: CountryAssignment | undefined;
     auth: PlayerAuth;
     signal: AbortSignal;
   } | null>(null);
@@ -243,12 +245,12 @@ export function WorldPlayerSeats({
       }
       if (countryEnabled)
         void readConfirmedCountry(session.access_token, signal).then(
-          (code) => {
-            if (active && !signal.aborted && auth.currentSession()) setCountry({ code, auth, signal });
+          (assignment) => {
+            if (active && !signal.aborted && auth.currentSession()) setCountry({ assignment, auth, signal });
           },
           () => {
             if (active && !signal.aborted)
-              setCountry({ code: undefined, auth, signal });
+              setCountry({ assignment: undefined, auth, signal });
           },
         );
       if (!seatsEnabled) return;
@@ -320,7 +322,7 @@ export function WorldPlayerSeats({
   async function openCountry() {
     if (
       !country ||
-      country.code === null ||
+      country.assignment?.kind === "UNBOUND" ||
       country.signal.aborted ||
       openingCountry
     )
@@ -331,15 +333,19 @@ export function WorldPlayerSeats({
       const token = await auth.getAccessToken();
       if (signal.aborted) return;
       if (!token) throw new Error("Sign in to check your country.");
-      const code = await readConfirmedCountry(token, signal);
+      const assignment = await readConfirmedCountry(token, signal);
       if (signal.aborted) return;
-      if (code && code === country.code) {
-        openConfirmedCountryMap(code);
+      if (
+        assignment.kind === "BOUND" &&
+        country.assignment?.kind === "BOUND" &&
+        assignment.countryCode === country.assignment.countryCode
+      ) {
+        openConfirmedCountryMap(assignment.countryCode);
       } else {
-        setCountry({ auth, signal, code });
+        setCountry({ auth, signal, assignment });
       }
     } catch {
-      if (!signal.aborted) setCountry({ code: undefined, auth, signal });
+      if (!signal.aborted) setCountry({ assignment: undefined, auth, signal });
     } finally {
       if (!signal.aborted) setOpeningCountry(false);
     }
@@ -349,9 +355,7 @@ export function WorldPlayerSeats({
     ? directory.auth.currentSession()
     : null;
   const seat = directory && directory !== "error" && session
-    ? selected === undefined && autoOpen
-      ? directory.seats[0]
-      : directory.seats.find((item) => item.href === selected)
+    ? selectPlayerSeat(directory.seats, selected, autoOpen)
     : undefined;
 
   if (seat && session && directory && directory !== "error") {
@@ -375,7 +379,7 @@ export function WorldPlayerSeats({
           <h2 className="text-xl font-bold">Your Season 1 country</h2>
           {country === null ? (
             <p role="status">Checking your country assignment…</p>
-          ) : country.code === undefined ? (
+          ) : country.assignment === undefined ? (
             <>
               <p role="alert">Your country assignment could not be loaded.</p>
               <Button
@@ -386,14 +390,21 @@ export function WorldPlayerSeats({
                 Retry country lookup
               </Button>
             </>
-          ) : country.code === null ? (
-            <p>Your team is waiting for a confirmed country assignment.</p>
+          ) : country.assignment.kind === "UNBOUND" ? (
+            <>
+              <p>{country.assignment.reason === "NO_ACTIVE_MEMBERSHIP"
+                ? "No active team membership was found for this account. Check that you are signed in with the account you used to join your team."
+                : "Your team is waiting for a confirmed country assignment."}</p>
+              <Button variant="secondary" onClick={() => retry((n) => n + 1)}>
+                Check country assignment again
+              </Button>
+            </>
           ) : (
             <Button
               disabled={openingCountry}
               onClick={() => void openCountry()}
             >
-              Open C{country.code} country map
+              Open C{country.assignment.countryCode} public map (read-only)
             </Button>
           )}
         </Card>
@@ -411,19 +422,27 @@ export function WorldPlayerSeats({
               </Button>
             </>
           ) : directory.seats.length === 0 ? (
-            <p>{country?.code
-              ? "Your country is confirmed. Your World office is still awaiting assignment."
-              : "You do not have an assigned World seat."}</p>
+            <>
+              <p>{country?.assignment?.kind === "BOUND"
+                ? "Your country is confirmed. Your World office is still awaiting assignment."
+                : "You do not have an assigned World seat."}</p>
+              <Button variant="secondary" onClick={() => retry((n) => n + 1)}>
+                Check office assignment again
+              </Button>
+            </>
           ) : (
-            <ul className="mt-3 space-y-2">
-              {directory.seats.map((seat) => (
-                <li key={seat.href}>
-                  <Button onClick={() => setSelected(seat.href)}>
-                    Enter {seat.label}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            <>
+              {directory.seats.length > 1 && <p>Choose which assigned office to enter.</p>}
+              <ul className="mt-3 space-y-2">
+                {directory.seats.map((seat) => (
+                  <li key={seat.href}>
+                    <Button onClick={() => setSelected(seat.href)}>
+                      Enter {seat.label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Card>
       )}

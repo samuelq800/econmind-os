@@ -19,7 +19,7 @@ describe("My Team public country navigation", () => {
   it("reads the caller's current country without a team or subject selector", async () => {
     const request = vi.fn().mockResolvedValue(Response.json(bound));
     vi.stubGlobal("fetch", request);
-    await expect(readConfirmedCountry("ordinary", signal)).resolves.toBe("02");
+    await expect(readConfirmedCountry("ordinary", signal)).resolves.toEqual({ kind: "BOUND", countryCode: "02" });
     expect(request).toHaveBeenCalledWith("/v1/season1/my-country", {
       method: "GET",
       mode: "same-origin",
@@ -42,9 +42,10 @@ describe("My Team public country navigation", () => {
       vi.stubGlobal("window", { location: { origin } });
       const link = { href: "", referrerPolicy: "", click: vi.fn() };
       vi.stubGlobal("document", { createElement: () => link });
-      const code = await readConfirmedCountry("ordinary-test-session", signal);
-      expect(code).toBe("02");
-      openConfirmedCountryMap(code!);
+      const result = await readConfirmedCountry("ordinary-test-session", signal);
+      expect(result).toEqual({ kind: "BOUND", countryCode: "02" });
+      if (result.kind !== "BOUND") throw new Error("Expected a confirmed country");
+      openConfirmedCountryMap(result.countryCode);
       expect(link.href).toBe(
         `${mapOrigin}/index.html?atlas=explorer&country=02`,
       );
@@ -54,7 +55,7 @@ describe("My Team public country navigation", () => {
   );
 
   it.each(["NO_ACTIVE_MEMBERSHIP", "NO_CONFIRMED_ALLOCATION"])(
-    "renders %s as unassigned",
+    "preserves the specific unassigned reason %s",
     async (reason) => {
       vi.stubGlobal(
         "fetch",
@@ -69,7 +70,7 @@ describe("My Team public country navigation", () => {
       );
       await expect(
         readConfirmedCountry("ordinary", signal),
-      ).resolves.toBeNull();
+      ).resolves.toEqual({ kind: "UNBOUND", reason });
     },
   );
 

@@ -19,6 +19,8 @@ const profiles = {
   solo: { team: false, country: null, offices: [] },
   waiting: { team: true, country: null, offices: [] },
   country: { team: true, country: "01", offices: [] },
+  membershipchanged: { team: true, country: null, offices: [], countryReason: "NO_ACTIVE_MEMBERSHIP" },
+  seatunavailable: { team: true, country: "01", offices: [], seatUnavailable: true },
   failure: { team: true, country: null, offices: [], fails: true },
 };
 const names = Object.keys(profiles);
@@ -166,11 +168,12 @@ export async function startSeason1Fixture({ root = "out", onSeatRead = () => {} 
       if (path === "/v1/season1/my-country" && account && req.method === "GET") return reply(res, 200,
         account.country
           ? { ok: true, kind: "BOUND", countryCode: account.country, href: `/?atlas=explorer&country=${account.country}`, worldAuthorityGranted: false }
-          : { ok: true, kind: "UNBOUND", reason: "NO_CONFIRMED_ALLOCATION", worldAuthorityGranted: false });
+          : { ok: true, kind: "UNBOUND", reason: account.countryReason ?? "NO_CONFIRMED_ALLOCATION", worldAuthorityGranted: false });
       if (path === "/v1/current-seat" && account && req.method === "POST") {
         onSeatRead(name);
         const { requestId } = await readJson(req);
         const envelope = { requestId, schemaVersion: "world-current-seat-v1" };
+        if (account.seatUnavailable) return reply(res, 503, { ...envelope, ok: false, error: { code: "READ_BINDING_UNAVAILABLE" } });
         if (!account.offices.length) return reply(res, 403, { ...envelope, ok: false, error: { code: "CURRENT_SEAT_REQUIRED" } });
         return reply(res, 200, {
           ...envelope, ok: true, session: { authSubjectId: userId(name) }, world: { worldId: "FIXTURE" },
@@ -227,7 +230,12 @@ async function check() {
     await dialog.locator('input[type="password"]').first().fill(password);
     await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
   };
-  const office = (p) => p.frameLocator('iframe[title="C01 · Finance & Economy"]').getByText("Fixture seat verified: FINANCE. No execution service.", { exact: true });
+  const chooseFinance = async (p) => {
+    await p.getByText("Choose which assigned office to enter.", { exact: true }).waitFor();
+    assert.equal(await p.locator("#world-office iframe").count(), 0, "the generic link must not choose an office");
+    await p.getByRole("button", { name: /Enter C01.*Finance/ }).click();
+    await p.frameLocator('iframe[title^="Official office:"]').getByText("Fixture seat verified: FINANCE. No execution service.", { exact: true }).waitFor();
+  };
   try {
     const desktop = await openPage(1440);
     await desktop.goto(origin + "/");
@@ -238,31 +246,31 @@ async function check() {
     await desktop.locator('a.home-primary-action[href="/season1/my-team/#world-office"]').click();
     await desktop.waitForURL(origin + myTeamUrl);
     await signIn(desktop, "player");
-    await office(desktop).waitFor();
+    await chooseFinance(desktop);
     assert.equal(desktop.url(), origin + myTeamUrl);
     const before = reads.length;
     await desktop.reload();
-    await office(desktop).waitFor();
+    await chooseFinance(desktop);
     assert.ok(reads.length > before, "refresh must ask the seat service again");
     await desktop.goto(origin + "/");
     await desktop.locator('a.home-primary-action[href="/season1/my-team/#world-office"]').click();
-    await office(desktop).waitFor();
+    await chooseFinance(desktop);
     assert.equal(await desktop.getByRole("dialog", { name: "Welcome back" }).count(), 0);
-    await desktop.getByRole("button", { name: "Season overview", exact: true }).click();
+    await desktop.getByRole("button", { name: "Back to Season Overview", exact: true }).click();
     await desktop.getByRole("heading", { name: "Season overview" }).waitFor();
     await desktop.getByText("World start time unavailable", { exact: true }).waitFor();
     await desktop.getByText(/Team lobby open/).waitFor();
     await desktop.getByText("Office responsibilities").click();
     assert.equal(await desktop.getByRole("button", { name: /Enter.*Captain/ }).count(), 0);
     await desktop.getByRole("button", { name: "Enter C01 · Trade", exact: true }).click();
-    await desktop.frameLocator('iframe[title="C01 · Trade"]').getByText(/Fixture seat verified: TRADE/).waitFor();
+    await desktop.frameLocator('iframe[title="Official office: C01 · Trade"]').getByText(/Fixture seat verified: TRADE/).waitFor();
     const accountButton = desktop.getByRole("button", { name: /Open account menu for Fixture player/ });
     await accountButton.click();
     await desktop.getByRole("button", { name: "Sign out", exact: true }).click();
     await desktop.getByRole("heading", { name: /Sign in with an individual account/ }).waitFor();
-    assert.equal(await desktop.locator('iframe[title^="C01"]').count(), 0);
+    assert.equal(await desktop.locator('iframe[title^="Official office:"]').count(), 0);
     await signIn(desktop, "player");
-    await office(desktop).waitFor();
+    await chooseFinance(desktop);
     console.log("PASS homepage and promo, signed-out entry and return, existing session, refresh, overview, assigned office switch and same-account re-login");
 
     const phone = await openPage(390);
@@ -272,13 +280,15 @@ async function check() {
     await phone.waitForURL(origin + myTeamUrl);
     await signIn(phone, "solo");
     await phone.locator("#world-office").getByRole("link", { name: "Find a team" }).waitFor();
-    assert.equal(await phone.locator('iframe[title^="C01"]').count(), 0);
+    assert.equal(await phone.locator('iframe[title^="Official office:"]').count(), 0);
     const scrollWidth = await phone.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(scrollWidth <= 390, `Mobile content overflows: ${scrollWidth}px`);
 
     for (const [name, expected] of [
       ["waiting", "Your team is waiting for a confirmed country assignment."],
       ["country", "Your country is confirmed. Your World office is still awaiting assignment."],
+      ["membershipchanged", "No active team membership was found for this account. Check that you are signed in with the account you used to join your team."],
+      ["seatunavailable", "Your World seat could not be loaded."],
       ["failure", "Retry team lookup"],
     ]) {
       const page = await openPage(390);
@@ -308,7 +318,7 @@ async function check() {
     await desktop.bringToFront();
     await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
     await desktop.getByText(/World office access is paused/).waitFor();
-    assert.equal(await desktop.locator('iframe[title^="C01"]').count(), 0);
+    assert.equal(await desktop.locator('iframe[title^="Official office:"]').count(), 0);
     const seatReadsBeforeReload = reads.length;
     await desktop.reload();
     await desktop.getByText(/World office access is paused/).waitFor();
@@ -318,7 +328,7 @@ async function check() {
     await organizer.getByText("Player entry opened.", { exact: true }).waitFor();
     await desktop.bringToFront();
     await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
-    await office(desktop).waitFor();
+    await chooseFinance(desktop);
     await organizer.getByLabel("Opening time (UTC)").fill("2027-01-02T03:04");
     await organizer.getByRole("button", { name: "Save lobby schedule" }).click();
     await organizer.getByText("Team lobby opening time saved.", { exact: true }).waitFor();
@@ -331,12 +341,12 @@ async function check() {
     await desktop.bringToFront();
     await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
     await desktop.getByText(/limited to approved testers/).waitFor();
-    assert.equal(await desktop.locator('iframe[title^="C01"]').count(), 0);
+    assert.equal(await desktop.locator('iframe[title^="Official office:"]').count(), 0);
     await organizer.getByRole("button", { name: "Add tester" }).click();
     await organizer.getByText("Tester added.", { exact: true }).waitFor();
     await desktop.bringToFront();
     await desktop.evaluate(() => window.dispatchEvent(new Event("online")));
-    await office(desktop).waitFor();
+    await chooseFinance(desktop);
     console.log("PASS exact email lookup, tester removal denies and closes office, re-adding restores pilot access");
   } finally {
     await browser.close();
