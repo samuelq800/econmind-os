@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { getSeason1Opening, setSeason1Opening, type Season1Opening } from "@/lib/supabase/season1";
 import { getWorldEntryControl, setWorldEntryControl, type WorldEntryControl } from "@/lib/supabase/season1-world-control";
+import { Season1WorldLaunchPanel } from "./season1-world-launch-panel";
 import { Season1WorldTesterPanel } from "./season1-world-tester-panel";
 
 const utc = new Intl.DateTimeFormat("en-GB", {
@@ -161,6 +162,7 @@ function WorldControls() {
       </div>
 
       <Season1WorldTesterPanel />
+      <Season1WorldLaunchPanel key={refreshKey} refreshKey={refreshKey} />
 
       <section className="mt-5 border-t border-[var(--line)] pt-5">
         <h2 className="font-bold">Simulation clock and settlement</h2>
