@@ -21,10 +21,12 @@ function fixture() {
   const repository = { id: 1308370230 };
   const workflow =
     ".github/workflows/install-world-v2-season1-scoped-readback.yml";
-  // All reviewer IDs, Environment IDs and the install commit are fixtures.
+  // The Environment and reviewer mirror public GitHub evidence. The
+  // dispatcher, run, commit and baseline are synthetic.
   const binding = {
-    environmentId: 60001,
-    reviewerIds: [30001, 30002],
+    environmentId: 29683682828,
+    reviewerIds: [258837680],
+    authorizedDispatcherId: 30003,
     installCommit: sha,
     baselineSha256: "b".repeat(64),
     projectRef: releaseBinding.projectRef,
@@ -39,6 +41,7 @@ function fixture() {
     event: "workflow_dispatch",
     attempt: 1,
     id: 98765,
+    actorId: binding.authorizedDispatcherId,
     sha,
     checkoutSha: sha,
     workflowSha: sha,
@@ -72,14 +75,14 @@ function fixture() {
           custom_branch_policies: true,
         },
         protection_rules: [
-          { id: 60002, type: "branch_policy" },
+          { id: 75361182, type: "branch_policy" },
           {
-            id: 60003,
+            id: 75361138,
             type: "required_reviewers",
             prevent_self_review: true,
             reviewers: binding.reviewerIds.map((id) => ({
               type: "User",
-              reviewer: { id },
+              reviewer: { id, login: "samuelq800" },
             })),
           },
         ],
@@ -89,7 +92,7 @@ function fixture() {
       policiesPath,
       {
         total_count: 1,
-        branch_policies: [{ id: 60004, type: "branch", name: "main" }],
+        branch_policies: [{ id: 69637180, type: "branch", name: "main" }],
       },
     ],
     [mainPath, { name: "main", commit: { sha } }],
@@ -134,7 +137,8 @@ function fixture() {
         head_sha: sha,
         head_branch: "main",
         status: "in_progress",
-        actor: { id: 30003 },
+        actor: { id: binding.authorizedDispatcherId },
+        triggering_actor: { id: binding.authorizedDispatcherId },
       },
     ],
     [
@@ -142,7 +146,7 @@ function fixture() {
       [
         {
           state: "approved",
-          user: { id: 30001 },
+          user: { id: binding.reviewerIds[0] },
           environments: [
             { id: binding.environmentId, name: "supabase-production" },
           ],
@@ -252,9 +256,23 @@ test("missing Environment or unavailable protection facts cannot produce an Envi
 test("scope, reviewed commit, unpublished source and run drift fail closed", async (t) => {
   const cases = [
     [
-      "missing delegation",
+      "missing reviewer binding",
       (f) => {
         f.binding.reviewerIds = [];
+      },
+      /OWNER_RELEASE_BINDING_UNVERIFIED/,
+    ],
+    [
+      "additional reviewer in owner binding",
+      (f) => {
+        f.binding.reviewerIds.push(30004);
+      },
+      /OWNER_RELEASE_BINDING_UNVERIFIED/,
+    ],
+    [
+      "different environment in owner binding",
+      (f) => {
+        f.binding.environmentId++;
       },
       /OWNER_RELEASE_BINDING_UNVERIFIED/,
     ],
@@ -323,6 +341,64 @@ test("scope, reviewed commit, unpublished source and run drift fail closed", asy
     });
 });
 
+test("only the independently authorized dispatcher can pass preflight", async (t) => {
+  const cases = [
+    [
+      "dispatcher not registered",
+      (f) => {
+        f.binding.authorizedDispatcherId = null;
+      },
+    ],
+    [
+      "sole reviewer registered as dispatcher",
+      (f) => {
+        f.binding.authorizedDispatcherId = f.binding.reviewerIds[0];
+        f.run.actorId = f.binding.reviewerIds[0];
+      },
+    ],
+    [
+      "sole reviewer initiates the workflow",
+      (f) => {
+        f.run.actorId = f.binding.reviewerIds[0];
+      },
+    ],
+    [
+      "runner actor ID unavailable",
+      (f) => {
+        delete f.run.actorId;
+      },
+    ],
+    [
+      "GitHub run actor differs",
+      (f) => {
+        f.evidence.get(installPath).actor.id++;
+      },
+    ],
+    [
+      "GitHub triggering actor differs",
+      (f) => {
+        f.evidence.get(installPath).triggering_actor.id++;
+      },
+    ],
+    [
+      "GitHub triggering actor unavailable",
+      (f) => {
+        delete f.evidence.get(installPath).triggering_actor;
+      },
+    ],
+  ];
+  for (const [label, mutate] of cases)
+    await t.test(label, async () => {
+      const input = fixture();
+      mutate(input);
+      await assert.rejects(
+        verifyScopedInstallBoundary(input),
+        /INDEPENDENT_INSTALL_DISPATCHER_UNVERIFIED/,
+      );
+      assert(!input.seen.includes(installPath + "/approvals"));
+    });
+});
+
 test("post-protection render requires native approval for the same Environment and preflight", async (t) => {
   const cases = [
     [
@@ -333,7 +409,7 @@ test("post-protection render requires native approval for the same Environment a
     [
       "approval by initiator",
       (f) => {
-        f.evidence.get(installPath).actor.id = f.binding.reviewerIds[0];
+        f.evidence.get(installPath + "/approvals")[0].user.id = f.run.actorId;
       },
       /APPROVAL_UNVERIFIED/,
     ],
@@ -362,6 +438,16 @@ test("post-protection render requires native approval for the same Environment a
       "catalog binding changed",
       (f) => {
         f.binding.baselineSha256 = "c".repeat(64);
+      },
+      /CHANGED_SINCE_PREFLIGHT/,
+    ],
+    [
+      "dispatcher binding changed",
+      (f) => {
+        f.binding.authorizedDispatcherId++;
+        f.run.actorId++;
+        f.evidence.get(installPath).actor.id++;
+        f.evidence.get(installPath).triggering_actor.id++;
       },
       /CHANGED_SINCE_PREFLIGHT/,
     ],

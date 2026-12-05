@@ -1,6 +1,7 @@
 {
-  "environmentId": null,
-  "reviewerIds": [],
+  "environmentId": 29683682828,
+  "reviewerIds": [258837680],
+  "authorizedDispatcherId": null,
   "installCommit": null,
   "baselineSha256": null,
   "projectRef": "vimksjrhaxdpnkvgsavz",

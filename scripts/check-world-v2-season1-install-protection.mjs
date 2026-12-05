@@ -13,6 +13,9 @@ const repo = "samuelq800/econmind-os";
 const repositoryId = 1308370230;
 const ownerId = 258837680;
 const environmentName = "supabase-production";
+const environmentId = 29683682828;
+const reviewerId = ownerId;
+const reviewerLogin = "samuelq800";
 const installWorkflow =
   ".github/workflows/install-world-v2-season1-scoped-readback.yml";
 const reviewWorkflow =
@@ -53,12 +56,10 @@ async function assertReviewedSource() {
 function validateBinding(binding, run) {
   const reviewers = binding?.reviewerIds;
   if (
-    !isId(binding?.environmentId) ||
+    binding?.environmentId !== environmentId ||
     !Array.isArray(reviewers) ||
-    reviewers.length < 1 ||
-    reviewers.length > 6 ||
-    !reviewers.every(isId) ||
-    new Set(reviewers).size !== reviewers.length ||
+    reviewers.length !== 1 ||
+    reviewers[0] !== reviewerId ||
     typeof binding.installCommit !== "string" ||
     !gitSha.test(binding.installCommit) ||
     typeof binding.baselineSha256 !== "string" ||
@@ -69,6 +70,13 @@ function validateBinding(binding, run) {
     binding.rollbackSha256 !== releaseBinding.rollbackSha256
   )
     stop("OWNER_RELEASE_BINDING_UNVERIFIED");
+
+  if (
+    !isId(binding.authorizedDispatcherId) ||
+    binding.authorizedDispatcherId === reviewerId ||
+    run.actorId !== binding.authorizedDispatcherId
+  )
+    stop("INDEPENDENT_INSTALL_DISPATCHER_UNVERIFIED");
 
   if (
     run.repository !== repo ||
@@ -102,21 +110,17 @@ function validateProtection(env, policies, binding) {
   const branchRules = rules.filter(({ type }) => type === "branch_policy");
   const reviewerRule = required[0];
   const actualReviewers = reviewerRule?.reviewers;
+  const actualReviewer = actualReviewers?.[0];
   if (
     rules.length !== 2 ||
     required.length !== 1 ||
     branchRules.length !== 1 ||
     reviewerRule.prevent_self_review !== true ||
     !Array.isArray(actualReviewers) ||
-    !actualReviewers.every(
-      (entry) => entry?.type === "User" && isId(entry.reviewer?.id),
-    ) ||
-    actualReviewers.length !== binding.reviewerIds.length ||
-    new Set(actualReviewers.map((entry) => entry.reviewer.id)).size !==
-      actualReviewers.length ||
-    !actualReviewers.every((entry) =>
-      binding.reviewerIds.includes(entry.reviewer.id),
-    )
+    actualReviewers.length !== 1 ||
+    actualReviewer?.type !== "User" ||
+    actualReviewer.reviewer?.id !== reviewerId ||
+    actualReviewer.reviewer?.login !== reviewerLogin
   )
     stop("ENVIRONMENT_REVIEWERS_UNVERIFIED");
 
@@ -135,7 +139,8 @@ function validateProtection(env, policies, binding) {
     JSON.stringify({
       environmentId: env.id,
       reviewerRuleId: reviewerRule.id,
-      reviewerIds: [...binding.reviewerIds].sort((a, b) => a - b),
+      reviewerId,
+      reviewerLogin,
       branchRuleId: branchRules[0].id,
       branchPolicyId: policy.id,
       canAdminsBypass: env.can_admins_bypass,
@@ -164,6 +169,7 @@ export async function verifyScopedInstallBoundary({
     JSON.stringify({
       environmentProtection,
       runId: run.id,
+      dispatcherId: binding.authorizedDispatcherId,
       installCommit: binding.installCommit,
       baselineSha256: binding.baselineSha256,
       projectRef: binding.projectRef,
@@ -207,10 +213,15 @@ export async function verifyScopedInstallBoundary({
     install.head_branch !== "main" ||
     install.event !== "workflow_dispatch" ||
     install.run_attempt !== 1 ||
-    install.status !== "in_progress" ||
-    !isId(install.actor?.id)
+    install.status !== "in_progress"
   )
     stop("GITHUB_REVIEW_OR_INSTALL_RUN_UNVERIFIED");
+
+  if (
+    install.actor?.id !== binding.authorizedDispatcherId ||
+    install.triggering_actor?.id !== binding.authorizedDispatcherId
+  )
+    stop("INDEPENDENT_INSTALL_DISPATCHER_UNVERIFIED");
 
   const jobs = await get(
     prefix + "/actions/runs/" + reviewRunId + "/attempts/1/jobs?per_page=100",
@@ -249,16 +260,10 @@ export async function verifyScopedInstallBoundary({
     );
     if (
       !relevant.some(
-        (entry) =>
-          entry.state === "approved" &&
-          binding.reviewerIds.includes(entry.user?.id) &&
-          entry.user.id !== install.actor.id,
+        (entry) => entry.state === "approved" && entry.user?.id === reviewerId,
       ) ||
       relevant.some(
-        (entry) =>
-          entry.state !== "approved" ||
-          !binding.reviewerIds.includes(entry.user?.id) ||
-          entry.user.id === install.actor.id,
+        (entry) => entry.state !== "approved" || entry.user?.id !== reviewerId,
       )
     )
       stop("ENVIRONMENT_APPROVAL_UNVERIFIED");
@@ -347,6 +352,7 @@ async function main() {
       event: env.GITHUB_EVENT_NAME,
       attempt: Number(env.GITHUB_RUN_ATTEMPT),
       id: Number(env.GITHUB_RUN_ID),
+      actorId: Number(env.GITHUB_ACTOR_ID),
       sha: env.GITHUB_SHA,
       workflowRef: env.GITHUB_WORKFLOW_REF,
       workflowSha: env.GITHUB_WORKFLOW_SHA,
