@@ -15,7 +15,7 @@ const unique = (values) => [...new Set(values)];
 
 // The eight fixed source files use either no outer transaction or one literal
 // BEGIN/COMMIT pair. Carry the DDL into the release's single guarded transaction.
-function transactionBody(sql, id) {
+export function transactionBody(sql, id) {
   const controls = [
     ...sql.matchAll(/^[\t ]*(?:begin|commit|rollback)\s*;[\t ]*$/gimu),
   ];

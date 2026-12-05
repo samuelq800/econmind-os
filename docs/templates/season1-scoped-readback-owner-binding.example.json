@@ -1,0 +1,11 @@
+{
+  "environmentId": 29683682828,
+  "reviewerIds": [258837680],
+  "authorizedDispatcherId": null,
+  "installCommit": null,
+  "baselineSha256": null,
+  "projectRef": "vimksjrhaxdpnkvgsavz",
+  "auditLogin": "world_v2_season1_audit_login",
+  "forwardSha256": "09be6f0ff3d3858e11d2245bd4b42cb004c4aa0f44efecc976616157c88dd24c",
+  "rollbackSha256": "2b2cf99fcab8d319057aee814c0b3432fe4650435e11cc3fead572efc89a8bdb"
+}
