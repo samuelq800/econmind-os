@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   season1-scoped-readback-review:
-    if: github.repository == 'samuelq800/econmind-os' && inputs.confirmation == 'REVIEW_WORLD_V2_SEASON1_SCOPED_READBACK'
+    if: github.repository == 'samuelq800/econmind-os' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/season1-scoped-readback-release-review' && inputs.confirmation == 'REVIEW_WORLD_V2_SEASON1_SCOPED_READBACK'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
