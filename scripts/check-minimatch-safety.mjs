@@ -122,7 +122,7 @@ export function checkMinimatchSafety() {
   assert.equal(evidence.legacy.globSetCount, 1);
   assert.equal(evidence.legacy.globPartsCount, 1);
   assert.ok(evidence.legacy.normalControls.every(Boolean));
-  assert.equal(evidence.modern.version, "11.0.8");
+  assert.equal(evidence.modern.version, "11.0.10");
   assert.equal(evidence.modern.rejectedExcessivePatterns, true);
   assert.equal(evidence.modern.alternateRejectedExcessivePatterns, true);
   assert.equal(evidence.modern.largeNonQuadraticSet, 1);
