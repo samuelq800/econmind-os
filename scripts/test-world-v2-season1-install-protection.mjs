@@ -1,0 +1,467 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import {
+  githubReadOnly,
+  prepareApprovedScopedInstall,
+  verifyScopedInstallBoundary,
+} from "./check-world-v2-season1-install-protection.mjs";
+import { releaseBinding } from "./review-world-v2-season1-scoped-readback.mjs";
+
+const prefix = "/repos/samuelq800/econmind-os";
+const envPath = prefix + "/environments/supabase-production";
+const policiesPath = envPath + "/deployment-branch-policies?per_page=100";
+const installPath = prefix + "/actions/runs/98765";
+const reviewPath = prefix + "/actions/runs/47524389541";
+const jobsPath = reviewPath + "/attempts/1/jobs?per_page=100";
+const mainPath = prefix + "/branches/main";
+
+function fixture() {
+  const sha = "a".repeat(40);
+  const repository = { id: 1308370230 };
+  const workflow =
+    ".github/workflows/install-world-v2-season1-scoped-readback.yml";
+  // All reviewer IDs, Environment IDs and the install commit are fixtures.
+  const binding = {
+    environmentId: 60001,
+    reviewerIds: [30001, 30002],
+    installCommit: sha,
+    baselineSha256: "b".repeat(64),
+    projectRef: releaseBinding.projectRef,
+    auditLogin: releaseBinding.auditLogin,
+    forwardSha256: releaseBinding.forwardSha256,
+    rollbackSha256: releaseBinding.rollbackSha256,
+  };
+  const run = {
+    repository: "samuelq800/econmind-os",
+    repositoryId: repository.id,
+    ref: "refs/heads/main",
+    event: "workflow_dispatch",
+    attempt: 1,
+    id: 98765,
+    sha,
+    checkoutSha: sha,
+    workflowSha: sha,
+    workflowRef: "samuelq800/econmind-os/" + workflow + "@refs/heads/main",
+  };
+  const ownedRun = {
+    repository,
+    head_repository: repository,
+    event: "workflow_dispatch",
+    run_attempt: 1,
+  };
+  const evidence = new Map([
+    [
+      prefix,
+      {
+        ...repository,
+        full_name: run.repository,
+        private: false,
+        default_branch: "main",
+        owner: { id: 258837680, type: "User" },
+      },
+    ],
+    [
+      envPath,
+      {
+        id: binding.environmentId,
+        name: "supabase-production",
+        can_admins_bypass: false,
+        deployment_branch_policy: {
+          protected_branches: false,
+          custom_branch_policies: true,
+        },
+        protection_rules: [
+          { id: 60002, type: "branch_policy" },
+          {
+            id: 60003,
+            type: "required_reviewers",
+            prevent_self_review: true,
+            reviewers: binding.reviewerIds.map((id) => ({
+              type: "User",
+              reviewer: { id },
+            })),
+          },
+        ],
+      },
+    ],
+    [
+      policiesPath,
+      {
+        total_count: 1,
+        branch_policies: [{ id: 60004, type: "branch", name: "main" }],
+      },
+    ],
+    [mainPath, { name: "main", commit: { sha } }],
+    [
+      reviewPath,
+      {
+        ...ownedRun,
+        id: 47524389541,
+        path: ".github/workflows/release-world-v2-registered-node-schema.yml",
+        head_sha: "619e0ec3a8132b05fd2e0ab4b87dcba3149965b0",
+        head_branch: "codex/season1-scoped-readback-release-review",
+        status: "completed",
+        conclusion: "success",
+      },
+    ],
+    [
+      jobsPath,
+      {
+        total_count: 2,
+        jobs: [
+          {
+            name: "season1-scoped-readback-review",
+            run_id: 47524389541,
+            status: "completed",
+            conclusion: "success",
+          },
+          {
+            name: "release",
+            run_id: 47524389541,
+            status: "completed",
+            conclusion: "skipped",
+          },
+        ],
+      },
+    ],
+    [
+      installPath,
+      {
+        ...ownedRun,
+        id: run.id,
+        path: workflow,
+        head_sha: sha,
+        head_branch: "main",
+        status: "in_progress",
+        actor: { id: 30003 },
+      },
+    ],
+    [
+      installPath + "/approvals",
+      [
+        {
+          state: "approved",
+          user: { id: 30001 },
+          environments: [
+            { id: binding.environmentId, name: "supabase-production" },
+          ],
+        },
+      ],
+    ],
+  ]);
+  const seen = [];
+  const get = async (route) => {
+    seen.push(route);
+    if (!evidence.has(route)) throw new Error("FIXTURE_READ_INACCESSIBLE");
+    return structuredClone(evidence.get(route));
+  };
+  return { binding, run, evidence, seen, get };
+}
+
+test("preflight independently binds the exact protection and runs before Environment approval", async () => {
+  const input = fixture();
+  const decision = await verifyScopedInstallBoundary(input);
+  assert.equal(decision.environment, "supabase-production");
+  assert.match(decision.protection, /^[a-f0-9]{64}$/u);
+  assert.equal(input.seen[0], envPath);
+  assert(!input.seen.some((route) => route.endsWith("/approvals")));
+  assert.deepEqual(
+    await verifyScopedInstallBoundary({
+      ...input,
+      priorProtection: decision.protection,
+    }),
+    decision,
+  );
+  assert(input.seen.includes(installPath + "/approvals"));
+});
+
+test("missing Environment or unavailable protection facts cannot produce an Environment output", async (t) => {
+  const cases = [
+    [
+      "missing Environment",
+      (f) => f.evidence.delete(envPath),
+      /FIXTURE_READ_INACCESSIBLE/,
+    ],
+    [
+      "different Environment identity",
+      (f) => {
+        f.evidence.get(envPath).id++;
+      },
+      /PROTECTION_UNVERIFIED/,
+    ],
+    [
+      "unreported admin bypass",
+      (f) => {
+        delete f.evidence.get(envPath).can_admins_bypass;
+      },
+      /PROTECTION_UNVERIFIED/,
+    ],
+    [
+      "admin bypass enabled",
+      (f) => {
+        f.evidence.get(envPath).can_admins_bypass = true;
+      },
+      /PROTECTION_UNVERIFIED/,
+    ],
+    [
+      "self review enabled",
+      (f) => {
+        f.evidence.get(envPath).protection_rules[1].prevent_self_review = false;
+      },
+      /REVIEWERS_UNVERIFIED/,
+    ],
+    [
+      "reviewer not delegated",
+      (f) => {
+        f.evidence.get(envPath).protection_rules[1].reviewers[0].reviewer.id++;
+      },
+      /REVIEWERS_UNVERIFIED/,
+    ],
+    [
+      "wrong allowed branch",
+      (f) => {
+        f.evidence.get(policiesPath).branch_policies[0].name = "main*";
+      },
+      /MAIN_ONLY_POLICY_UNVERIFIED/,
+    ],
+    [
+      "undocumented rule type",
+      (f) => {
+        delete f.evidence.get(policiesPath).branch_policies[0].type;
+      },
+      /MAIN_ONLY_POLICY_UNVERIFIED/,
+    ],
+    [
+      "also allows a tag",
+      (f) => {
+        f.evidence.get(policiesPath).total_count = 2;
+      },
+      /MAIN_ONLY_POLICY_UNVERIFIED/,
+    ],
+  ];
+  for (const [label, mutate, expected] of cases)
+    await t.test(label, async () => {
+      const input = fixture();
+      mutate(input);
+      await assert.rejects(verifyScopedInstallBoundary(input), expected);
+      assert(!input.seen.includes(installPath));
+    });
+});
+
+test("scope, reviewed commit, unpublished source and run drift fail closed", async (t) => {
+  const cases = [
+    [
+      "missing delegation",
+      (f) => {
+        f.binding.reviewerIds = [];
+      },
+      /OWNER_RELEASE_BINDING_UNVERIFIED/,
+    ],
+    [
+      "altered forward pin",
+      (f) => {
+        f.binding.forwardSha256 = "0".repeat(64);
+      },
+      /OWNER_RELEASE_BINDING_UNVERIFIED/,
+    ],
+    [
+      "altered rollback pin",
+      (f) => {
+        f.binding.rollbackSha256 = "0".repeat(64);
+      },
+      /OWNER_RELEASE_BINDING_UNVERIFIED/,
+    ],
+    [
+      "unapproved target",
+      (f) => {
+        f.binding.projectRef = "wrong";
+      },
+      /OWNER_RELEASE_BINDING_UNVERIFIED/,
+    ],
+    [
+      "unapproved checkout",
+      (f) => {
+        f.run.checkoutSha = "0".repeat(40);
+      },
+      /INSTALL_RUN_BINDING_MISMATCH/,
+    ],
+    [
+      "branch changed",
+      (f) => {
+        f.evidence.get(mainPath).commit.sha = "0".repeat(40);
+      },
+      /GITHUB_REVIEW_OR_INSTALL_RUN_UNVERIFIED/,
+    ],
+    [
+      "mismatched review commit",
+      (f) => {
+        f.evidence.get(reviewPath).head_sha = f.run.sha;
+      },
+      /GITHUB_REVIEW_OR_INSTALL_RUN_UNVERIFIED/,
+    ],
+    [
+      "publisher did not skip",
+      (f) => {
+        f.evidence.get(jobsPath).jobs[1].conclusion = "success";
+      },
+      /NONPRODUCTION_REVIEW_JOBS_UNVERIFIED/,
+    ],
+    [
+      "retry attempt",
+      (f) => {
+        f.run.attempt = 2;
+      },
+      /INSTALL_RUN_BINDING_MISMATCH/,
+    ],
+  ];
+  for (const [label, mutate, expected] of cases)
+    await t.test(label, async () => {
+      const input = fixture();
+      mutate(input);
+      await assert.rejects(verifyScopedInstallBoundary(input), expected);
+    });
+});
+
+test("post-protection render requires native approval for the same Environment and preflight", async (t) => {
+  const cases = [
+    [
+      "no approval",
+      (f) => f.evidence.set(installPath + "/approvals", []),
+      /APPROVAL_UNVERIFIED/,
+    ],
+    [
+      "approval by initiator",
+      (f) => {
+        f.evidence.get(installPath).actor.id = f.binding.reviewerIds[0];
+      },
+      /APPROVAL_UNVERIFIED/,
+    ],
+    [
+      "other Environment",
+      (f) => {
+        f.evidence.get(installPath + "/approvals")[0].environments[0].id++;
+      },
+      /APPROVAL_UNVERIFIED/,
+    ],
+    [
+      "wrong reviewer",
+      (f) => {
+        f.evidence.get(installPath + "/approvals")[0].user.id = 90001;
+      },
+      /APPROVAL_UNVERIFIED/,
+    ],
+    [
+      "rejected",
+      (f) => {
+        f.evidence.get(installPath + "/approvals")[0].state = "rejected";
+      },
+      /APPROVAL_UNVERIFIED/,
+    ],
+    [
+      "catalog binding changed",
+      (f) => {
+        f.binding.baselineSha256 = "c".repeat(64);
+      },
+      /CHANGED_SINCE_PREFLIGHT/,
+    ],
+    [
+      "branch rule recreated",
+      (f) => {
+        f.evidence.get(policiesPath).branch_policies[0].id++;
+      },
+      /CHANGED_SINCE_PREFLIGHT/,
+    ],
+  ];
+  for (const [label, mutate, expected] of cases)
+    await t.test(label, async () => {
+      const input = fixture();
+      const { protection } = await verifyScopedInstallBoundary(input);
+      mutate(input);
+      await assert.rejects(
+        prepareApprovedScopedInstall({ ...input, priorProtection: protection }),
+        expected,
+      );
+    });
+});
+
+test("read-only transport rejects redirects, access errors and incomplete pages", async () => {
+  const reads = [];
+  const get = githubReadOnly("fixture-token", async (url, options) => {
+    reads.push([url, options]);
+    return new Response("{}", { status: 200 });
+  });
+  assert.deepEqual(await get(envPath), {});
+  assert.equal(reads[0][0], "https://api.github.com" + envPath);
+  assert.equal(reads[0][1].method, "GET");
+  assert.equal(reads[0][1].redirect, "error");
+  await assert.rejects(get("/repos/other/repo/environments/x"), /INACCESSIBLE/);
+  assert.equal(reads.length, 1);
+  for (const status of [302, 403, 404]) {
+    const denied = githubReadOnly(
+      "fixture-token",
+      async () => new Response("{}", { status }),
+    );
+    await assert.rejects(denied(envPath), /INACCESSIBLE/);
+  }
+  const incomplete = githubReadOnly(
+    "fixture-token",
+    async () =>
+      new Response("{}", {
+        headers: { link: '<https://example.com/page>; rel="next"' },
+      }),
+  );
+  await assert.rejects(incomplete(envPath), /INACCESSIBLE/);
+});
+
+test("a verified approval renders only the guarded forward readback DDL", async () => {
+  const input = fixture();
+  await assert.rejects(
+    prepareApprovedScopedInstall(input),
+    /PREFLIGHT_REQUIRED/,
+  );
+  const { protection } = await verifyScopedInstallBoundary(input);
+  const sql = await prepareApprovedScopedInstall({
+    ...input,
+    priorProtection: protection,
+  });
+  assert.match(
+    sql,
+    /create function world_v2_season1_audit\.read_seed_snapshot/u,
+  );
+  assert.match(sql, /SCOPED_READBACK_CATALOG_UNKNOWN_OR_DRIFT/u);
+  assert.match(sql, /begin;[\s\S]*commit;\n$/u);
+  assert.doesNotMatch(sql, /^\s*(insert|update|delete|truncate|drop)\s/mu);
+});
+
+test("workflow template has no registered dispatch and requires a verified dynamic Environment name", async () => {
+  const candidate = await readFile(
+    new URL(
+      "../docs/templates/install-world-v2-season1-scoped-readback.yml",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const [preflight, gated] = candidate.split("\n  prepare-install:");
+  assert.doesNotMatch(preflight, /^    environment:/mu);
+  assert.match(gated, /needs: verify-environment/u);
+  assert.match(
+    gated,
+    /success\(\) && needs\.verify-environment\.result == 'success'/u,
+  );
+  assert.match(gated, /outputs\.environment == 'supabase-production'/u);
+  assert.match(
+    gated,
+    /name: \$\{\{ needs\.verify-environment\.outputs\.environment \}\}/u,
+  );
+  assert.doesNotMatch(candidate, /secrets\.|SUPABASE_ACCESS_TOKEN|\bpsql\b/u);
+  await assert.rejects(
+    readFile(
+      new URL(
+        "../.github/workflows/install-world-v2-season1-scoped-readback.yml",
+        import.meta.url,
+      ),
+    ),
+    { code: "ENOENT" },
+  );
+});
