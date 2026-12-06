@@ -104,7 +104,31 @@ PostgreSQL 对 schema `USAGE` 的撤销无法单独阻止已解析对象的旧�
 事务中撤销底层读权和策略，测试覆盖同一连接跨事务的旧预备语句。
 [schema 权限语义](https://www.postgresql.org/docs/17/ddl-priv.html#DDL-PRIV)
 
-生产继续 HOLD。尚未核实 Supabase 的既有管理链能按此范围预配置并清理、是否能赋予适当的
-对象级权限，以及如何独立保证短时窗口在超时、断线或进程终止后撤销。PostgreSQL 角色成员
-本身没有到期时间。生产仍需实际目录基线、两个身份绑定和正式审批的独立证据。
-本候选没有生产管理或数据库传输，管理权限只用于一次性测试夹具。
+## 发布进程失联时的维护窗口
+
+在现有分段设计中，管理会话和受限发布会话各自使用独立连接。原生 PostgreSQL 验证了
+管理事务中的未提交成员授予对另一条发布连接不可见，因此把授权和回收放在同一个管理
+事务内无法给独立发布者提供执行窗口。事务级服务端代理可以用固定例程代办 DDL，从设计
+上省去发布登录的临时成员关系，但需要增加一条持久、可执行的特权入口和独立的授权校验，
+不在本候选中实施。普通角色成员关系没有自动到期；`VALID UNTIL` 只限密码生效期。
+[事务可见性](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
+· [成员授权](https://www.postgresql.org/docs/17/sql-grant.html)
+· [密码有效期](https://www.postgresql.org/docs/17/sql-createrole.html)
+
+新增演练沿用现有的一次性 PostgreSQL 17.12 夹具。独立管理会话预先设定 12 秒硬截止，
+在截止前 3 秒启动回收。发布进程在实际 COMMIT 后、收到应答前被强制终止；管理者读回
+临时成员关系此时仍有效。管理会话先提交 `REVOKE`，再仅终止该数据库中专用发布者的
+既有客户端连接，并在硬截止前核实成员关系归零。旧发布会话被切断，原登录可重连但不能
+获取维护锁，同一审计会话保持可用。恢复只用 CLI 只读对账，辨认出 `INSTALLED_EXACT`；
+同一尝试日志拒绝再次执行。该窗口覆盖仅在隔离目标上运行。 [终止后端的权限与超时](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-ADMIN-SIGNAL)
+
+```sh
+WORLD_SEED_READBACK_FIXTURE_ROOT=/path/to/econmind-os-world-simulation \
+  node --test --test-name-pattern 'independent supervisor' scripts/test-world-v2-season1-isolated-installer.mjs
+```
+
+生产继续 HOLD。尚未验证 Supabase 中有受信且独立于发布作业的回收路径，可以持久记录
+目标、发布登录、临时成员和截止时间，在管理会话丢失或数据库恢复后继续到期检查，
+提交撤权并终止该发布登录的相关连接。数据库会话中的计时只用于演练，连接断开或数据库
+重启后不会自行恢复。实际预配置与清理权限、目录基线、两个身份绑定和正式审批仍待核实。
+本候选没有生产管理或数据库传输。

@@ -228,93 +228,90 @@ test("staged approval is isolated-only and binds the audited design and schema o
   }
 });
 
-test(
-  "isolated CLI installs and rolls back the real staged interface under separate SCRAM identities",
-  { timeout: 120_000 },
-  async (t) => {
-    const fixtureRoot = process.env.WORLD_SEED_READBACK_FIXTURE_ROOT;
-    assert(
-      fixtureRoot,
-      "Set WORLD_SEED_READBACK_FIXTURE_ROOT to the existing World checkout",
-    );
-    const directory = await temp(t);
-    const [bootstrap, writePassword, readPassword] = Array.from(
-      { length: 3 },
-      () => randomBytes(24).toString("hex"),
-    );
-    const docker = (args, input) =>
-      execFileSync("docker", args, {
-        input,
-        encoding: "utf8",
-        timeout: 60_000,
-        stdio: ["pipe", "pipe", "pipe"],
-        env: {
-          PATH: process.env.PATH,
-          POSTGRES_PASSWORD: bootstrap,
-          PGPASSWORD: bootstrap,
-        },
-      }).trim();
-    const containerId = docker([
-      "run",
-      "--rm",
-      "--detach",
-      "--pull",
-      "never",
-      "--network",
-      "none",
-      "--label",
-      "econmind.season1-isolated-installer=true",
-      "--env",
-      "POSTGRES_PASSWORD",
-      "--env",
-      "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=scram-sha-256",
-      image,
-    ]);
-    t.after(() => docker(["stop", containerId]));
-    for (let attempt = 0; ; attempt++) {
-      try {
-        docker(["exec", containerId, "pg_isready", "-q", "-h", "127.0.0.1"]);
-        break;
-      } catch (error) {
-        if (attempt === 29) throw error;
-        await delay(500);
-      }
+async function stagedFixture(t) {
+  const fixtureRoot = process.env.WORLD_SEED_READBACK_FIXTURE_ROOT;
+  assert(
+    fixtureRoot,
+    "Set WORLD_SEED_READBACK_FIXTURE_ROOT to the existing World checkout",
+  );
+  const directory = await temp(t);
+  const [bootstrap, writePassword, readPassword] = Array.from(
+    { length: 3 },
+    () => randomBytes(24).toString("hex"),
+  );
+  const docker = (args, input) =>
+    execFileSync("docker", args, {
+      input,
+      encoding: "utf8",
+      timeout: 60_000,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: {
+        PATH: process.env.PATH,
+        POSTGRES_PASSWORD: bootstrap,
+        PGPASSWORD: bootstrap,
+      },
+    }).trim();
+  const containerId = docker([
+    "run",
+    "--rm",
+    "--detach",
+    "--pull",
+    "never",
+    "--network",
+    "none",
+    "--label",
+    "econmind.season1-isolated-installer=true",
+    "--env",
+    "POSTGRES_PASSWORD",
+    "--env",
+    "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=scram-sha-256",
+    image,
+  ]);
+  t.after(() => docker(["stop", containerId]));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      docker(["exec", containerId, "pg_isready", "-q", "-h", "127.0.0.1"]);
+      break;
+    } catch (error) {
+      if (attempt === 29) throw error;
+      await delay(500);
     }
-    const setup = (sql) =>
-      docker(
-        [
-          "exec",
-          "-i",
-          "-e",
-          "PGPASSWORD",
-          containerId,
-          "psql",
-          "-X",
-          "-qAt",
-          "-v",
-          "ON_ERROR_STOP=1",
-          "-h",
-          "127.0.0.1",
-          "-U",
-          "postgres",
-        ],
-        sql,
-      );
-    const fixture = (file) =>
-      execFileSync(
-        "git",
-        ["-C", fixtureRoot, "show", fixtureRevision + ":" + file],
-        { encoding: "utf8", maxBuffer: 2_000_000 },
-      );
-    const { migrations } = JSON.parse(
-      fixture("database/migrations/manifest.json"),
+  }
+  const setup = (sql) =>
+    docker(
+      [
+        "exec",
+        "-i",
+        "-e",
+        "PGPASSWORD",
+        containerId,
+        "psql",
+        "-X",
+        "-qAt",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-h",
+        "127.0.0.1",
+        "-U",
+        "postgres",
+      ],
+      sql,
     );
-    assert.equal(migrations.length, 23);
-    for (const migration of migrations.filter(
-      (entry) => entry.release_order <= 19,
-    ))
-      setup(fixture(migration.path));
-    setup(`
+  const fixture = (file) =>
+    execFileSync(
+      "git",
+      ["-C", fixtureRoot, "show", fixtureRevision + ":" + file],
+      { encoding: "utf8", maxBuffer: 2_000_000 },
+    );
+  const { migrations } = JSON.parse(
+    fixture("database/migrations/manifest.json"),
+  );
+  assert.equal(migrations.length, 23);
+  for (const migration of migrations.filter(
+    (entry) => entry.release_order <= 19,
+  ))
+    setup(fixture(migration.path));
+  setup(`
     insert into world_v2.schema_release (migration_id,artifact_sha256,source_repo_commit,release_order)
     select * from jsonb_to_recordset('${JSON.stringify(
       migrations.map((m) => ({
@@ -327,13 +324,13 @@ test(
     create role world_v2_finance_budget_source_reader nologin;
     create role world_v2_social_source_reader nologin;
   `);
-    for (const proposal of [
-      "runtime-read-binding-storage",
-      "runtime-admission-publication",
-      "world-command-execution-registration",
-    ])
-      setup(fixture(`database/proposals/${proposal}.sql`));
-    setup(`
+  for (const proposal of [
+    "runtime-read-binding-storage",
+    "runtime-admission-publication",
+    "world-command-execution-registration",
+  ])
+    setup(fixture(`database/proposals/${proposal}.sql`));
+  setup(`
     create role ${reader} login noinherit password '${readPassword}';
     create role ${installer} login noinherit password '${writePassword}';
     create role ${maintenance} nologin noinherit;
@@ -350,81 +347,205 @@ test(
     insert into world_v2.opening_seed (world_id,seed_id,opening_world_version,replay_binding,canonical_payload,seed_fingerprint,bootstrapped_at_real)
     values ('${releaseBinding.world}','${releaseBinding.seed}',0,'fixture','fixture-only','${releaseBinding.seedFingerprint}',now());
   `);
-    const { catalog } = await prepareScopedReadbackReview(releaseBinding);
-    const start = JSON.parse(setup(catalog + ";"));
-    assert.equal(start.state, "UNINSTALLED");
-    const staged = await prepareStagedReadback(maintenance);
-    const current = () => JSON.parse(setup(staged.catalog + ";"));
-    const manage = async (operation) =>
-      setup(
-        await renderStagedReadback({
-          owner: maintenance,
-          operation,
-          baselineSha256: start.baselineSha256,
-        }),
-      );
-    const runTicket = async (options) => {
-      const attemptDir = await mkdtemp(path.join(directory, "attempt-"));
-      const manifestPath = path.join(attemptDir, "manifest.json");
-      const ticketPath = path.join(attemptDir, "ticket.json");
-      const { manifest, ticket } = approval({
-        containerId,
-        staged: true,
+  const { catalog } = await prepareScopedReadbackReview(releaseBinding);
+  const start = JSON.parse(setup(catalog + ";"));
+  assert.equal(start.state, "UNINSTALLED");
+  const staged = await prepareStagedReadback(maintenance);
+  const current = () => JSON.parse(setup(staged.catalog + ";"));
+  const manage = async (operation) =>
+    setup(
+      await renderStagedReadback({
+        owner: maintenance,
+        operation,
         baselineSha256: start.baselineSha256,
-        ...options,
-      });
-      await writeFile(manifestPath, JSON.stringify(manifest), { mode: 0o600 });
-      await writeFile(ticketPath, JSON.stringify(ticket), { mode: 0o600 });
-      return (stage, extra = {}) =>
-        spawnSync(
-          process.execPath,
-          [cli.pathname, "--isolated", stage, manifestPath, ticketPath],
-          {
-            encoding: "utf8",
-            timeout: 90_000,
-            env: {
-              PATH: process.env.PATH,
-              SCOPED_FIXTURE_INSTALLER_PASSWORD: writePassword,
-              SCOPED_FIXTURE_AUDIT_PASSWORD: readPassword,
-              ...extra,
-            },
-          },
-        );
-    };
-    const result = (run, expected) => {
-      if (run.status !== 0) {
-        const logs = spawnSync("docker", ["logs", containerId], {
+      }),
+    );
+  const ticketFiles = async (options) => {
+    const attemptDir = await mkdtemp(path.join(directory, "attempt-"));
+    const manifestPath = path.join(attemptDir, "manifest.json");
+    const ticketPath = path.join(attemptDir, "ticket.json");
+    const { manifest, ticket } = approval({
+      containerId,
+      staged: true,
+      baselineSha256: start.baselineSha256,
+      ...options,
+    });
+    await writeFile(manifestPath, JSON.stringify(manifest), { mode: 0o600 });
+    await writeFile(ticketPath, JSON.stringify(ticket), { mode: 0o600 });
+    return [manifestPath, ticketPath];
+  };
+  const invokeTicket =
+    (files) =>
+    (stage, extra = {}) =>
+      spawnSync(
+        process.execPath,
+        [cli.pathname, "--isolated", stage, ...files],
+        {
           encoding: "utf8",
-        });
-        const recentErrors = logs.stderr
-          .split("\n")
-          .filter((line) => /\b(PANIC|FATAL|ERROR|WARNING):/u.test(line))
-          .slice(-5)
-          .join("\n");
-        assert.fail(run.stderr + recentErrors);
-      }
-      const receipt = JSON.parse(run.stdout);
-      assert.equal(receipt.state, expected);
-      return receipt;
-    };
-    const assertNoMemberships = () =>
-      assert.equal(
-        setup(`
+          timeout: 90_000,
+          env: {
+            PATH: process.env.PATH,
+            SCOPED_FIXTURE_INSTALLER_PASSWORD: writePassword,
+            SCOPED_FIXTURE_AUDIT_PASSWORD: readPassword,
+            ...extra,
+          },
+        },
+      );
+  const runTicket = async (options) => invokeTicket(await ticketFiles(options));
+  const result = (run, expected) => {
+    if (run.status !== 0) {
+      const logs = spawnSync("docker", ["logs", containerId], {
+        encoding: "utf8",
+      });
+      const recentErrors = logs.stderr
+        .split("\n")
+        .filter((line) => /\b(PANIC|FATAL|ERROR|WARNING):/u.test(line))
+        .slice(-5)
+        .join("\n");
+      assert.fail(run.stderr + recentErrors);
+    }
+    const receipt = JSON.parse(run.stdout);
+    assert.equal(receipt.state, expected);
+    return receipt;
+  };
+  const assertNoMemberships = () =>
+    assert.equal(
+      setup(`
     select count(*) from pg_catalog.pg_auth_members m
     join pg_catalog.pg_roles r on r.oid in (m.member,m.roleid)
     where r.rolname in ('${reader}','${installer}','${maintenance}','world_v2_season1_audit_owner');
   `),
-        "0",
-      );
-    const assertOutsideWindow = () => {
-      assertNoMemberships();
-      assert.equal(
-        setup(`select not has_table_privilege('${installer}','world_v2.opening_seed','SELECT,INSERT,UPDATE,DELETE')
+      "0",
+    );
+  const assertOutsideWindow = () => {
+    assertNoMemberships();
+    assert.equal(
+      setup(`select not has_table_privilege('${installer}','world_v2.opening_seed','SELECT,INSERT,UPDATE,DELETE')
       and not has_database_privilege('${installer}','postgres','CREATE') and not rolcreaterole
       from pg_catalog.pg_roles where rolname='${installer}';`),
-        "t",
-      );
-    };
+      "t",
+    );
+  };
+  return {
+    containerId,
+    bootstrap,
+    writePassword,
+    readPassword,
+    setup,
+    start,
+    current,
+    manage,
+    runTicket,
+    ticketFiles,
+    invokeTicket,
+    result,
+    assertOutsideWindow,
+  };
+}
+
+function fixtureSession(t, target, role, password, application) {
+  const connection = spawn(
+    "docker",
+    [
+      "exec",
+      "-i",
+      "-e",
+      "PGPASSWORD",
+      "-e",
+      "PGAPPNAME",
+      target,
+      "psql",
+      "-X",
+      "-qAt",
+      "-w",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-h",
+      "127.0.0.1",
+      "-d",
+      "postgres",
+      "-U",
+      role,
+    ],
+    {
+      env: {
+        PATH: process.env.PATH,
+        PGPASSWORD: password,
+        PGAPPNAME: application,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  connection.stderr.resume();
+  const closed = once(connection, "close");
+  t.after(() => connection.kill());
+  const lines = createInterface({ input: connection.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const readUntil = async (marker) => {
+    const rows = [];
+    for (let item = await lines.next(); !item.done; item = await lines.next()) {
+      if (item.value === marker) return rows;
+      if (item.value) rows.push(item.value);
+    }
+    assert.fail(`fixture session closed before ${marker}`);
+  };
+  return {
+    write: (sql) => connection.stdin.write(sql + "\n"),
+    readUntil,
+    closed,
+    end: () => connection.stdin.end(),
+  };
+}
+
+// The fixture holds the real PostgreSQL client before, rather than after,
+// delivery of the commit acknowledgement. The runner's journal is unmodified.
+const runnerWithLostAck = String.raw`
+  import { execFileSync } from "node:child_process";
+  import { readFile } from "node:fs/promises";
+  import path from "node:path";
+  const [module, manifestPath, ticketPath, publisher] = process.argv.slice(1);
+  const { runIsolatedScopedRelease } = await import(module);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const ticket = JSON.parse(await readFile(ticketPath, "utf8"));
+  const query = (identity, sql) => {
+    const acknowledgement = "\ncommit;\nselect 'SCOPED_COMMIT_ACK ";
+    if (identity !== "installer" || !sql.includes(acknowledgement))
+      throw new Error("FIXTURE_EXPECTS_GUARDED_INSTALL");
+    const buffered = sql.replace(
+      acknowledgement, "\ncommit;\nselect pg_catalog.pg_sleep(60);\nselect 'SCOPED_COMMIT_ACK ",
+    );
+    return execFileSync("docker", [
+      "exec", "-i", "-e", "PGPASSWORD", "-e", "PGAPPNAME", ticket.containerId,
+      "psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
+      "-d", "postgres", "-U", publisher,
+    ], { input: buffered, encoding: "utf8", timeout: 70_000 }).trim();
+  };
+  try {
+    const result = await runIsolatedScopedRelease({
+      stage: "apply", manifest, ticket, journalDirectory: path.dirname(ticketPath), query,
+    });
+    process.stdout.write(JSON.stringify(result));
+  } catch {
+    process.exitCode = 1;
+  }
+`;
+
+test(
+  "isolated CLI installs and rolls back the real staged interface under separate SCRAM identities",
+  { timeout: 120_000 },
+  async (t) => {
+    const {
+      containerId,
+      readPassword,
+      setup,
+      start,
+      current,
+      manage,
+      runTicket,
+      result,
+      assertOutsideWindow,
+    } = await stagedFixture(t);
     const inWindow = (apply) => {
       setup(
         `grant ${maintenance} to ${installer} with inherit true, set false, admin false;`,
@@ -607,6 +728,221 @@ test(
         },
         cachedReadbackAfterRollback: "DENIED",
         persistentMembershipsAfterFailure: 0,
+        productionRequests: 0,
+      }),
+    );
+  },
+);
+
+test(
+  "independent supervisor reclaims the maintenance window after runner loss",
+  { timeout: 120_000 },
+  async (t) => {
+    const fixture = await stagedFixture(t);
+    const { containerId, bootstrap, writePassword, readPassword, setup } =
+      fixture;
+    await fixture.manage("prepare");
+    const files = await fixture.ticketFiles({ operation: "install" });
+    const invoke = fixture.invokeTicket(files);
+    const supervisor = fixtureSession(
+      t,
+      containerId,
+      "postgres",
+      bootstrap,
+      "fixture-window-supervisor",
+    );
+    const stale = fixtureSession(
+      t,
+      containerId,
+      installer,
+      writePassword,
+      "fixture-stale-publisher",
+    );
+    const audit = fixtureSession(
+      t,
+      containerId,
+      reader,
+      readPassword,
+      "fixture-independent-audit",
+    );
+    const membership = (role = "session_user") =>
+      `select pg_has_role(${role}, '${maintenance}', 'USAGE');`;
+    audit.write("select pg_backend_pid();\n\\echo AUDIT_CONNECTED");
+    const [auditPid] = await audit.readUntil("AUDIT_CONNECTED");
+    supervisor.write(`
+begin;
+grant ${maintenance} to ${installer} with inherit true, set false, admin false;
+\\echo WINDOW_UNCOMMITTED
+`);
+    await supervisor.readUntil("WINDOW_UNCOMMITTED");
+    stale.write(membership() + "\n\\echo PUBLISHER_BEFORE_COMMIT");
+    assert.deepEqual(await stale.readUntil("PUBLISHER_BEFORE_COMMIT"), ["f"]);
+
+    // This autonomous database session is armed before the runner starts.
+    // Revoke at the start of the safety margin. Terminate only the dedicated
+    // publisher's client backends on the fixed fixture database after REVOKE.
+    supervisor.write(`
+select clock_timestamp()+interval '12 seconds' as cutoff \\gset
+commit;
+select jsonb_build_object('deadlineMs',floor(extract(epoch from :'cutoff'::timestamptz)*1000)::bigint,
+  'supervisorPid',pg_backend_pid());
+\\echo WINDOW_ARMED
+select pg_sleep_until(:'cutoff'::timestamptz - interval '3 seconds');
+set lock_timeout = '1s';
+set statement_timeout = '2.5s';
+revoke ${maintenance} from ${installer};
+with ended as materialized (
+  select pid, pg_terminate_backend(pid, 1000) as removed
+  from pg_stat_activity where datname=current_database()
+    and usename='${installer}' and backend_type='client backend'
+)
+select jsonb_build_object('terminated',coalesce(jsonb_agg(pid),'[]'::jsonb),
+  'terminatedAll',coalesce(bool_and(removed),true),
+  'finishedMs',floor(extract(epoch from clock_timestamp())*1000)::bigint,
+  'membershipRemains',pg_has_role('${installer}','${maintenance}','USAGE')) from ended;
+\\echo WINDOW_RECLAIMED
+`);
+    const [leaseRow] = await supervisor.readUntil("WINDOW_ARMED");
+    const lease = JSON.parse(leaseRow);
+    stale.write(`
+begin isolation level repeatable read;
+select pg_backend_pid();
+${membership()}
+\\echo STALE_WINDOW_CONFIRMED
+select pg_sleep(60);
+`);
+    const [stalePid, inherited] = await stale.readUntil(
+      "STALE_WINDOW_CONFIRMED",
+    );
+    assert.equal(inherited, "t");
+    assert.notEqual(Number(stalePid), lease.supervisorPid);
+
+    const runner = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        runnerWithLostAck,
+        "--",
+        cli.href,
+        ...files,
+        installer,
+      ],
+      {
+        env: {
+          PATH: process.env.PATH,
+          PGPASSWORD: writePassword,
+          PGAPPNAME: "fixture-runner-lost-ack",
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const runnerClosed = once(runner, "close");
+    t.after(() => runner.kill());
+    let response = "";
+    runner.stdout.on("data", (chunk) => {
+      response += chunk;
+    });
+    runner.stderr.resume();
+    const isInAckGap = () =>
+      setup(`
+select exists (
+  select 1 from pg_stat_activity where datname=current_database()
+    and usename='${installer}' and application_name='fixture-runner-lost-ack'
+    and wait_event='PgSleep'
+);
+`) === "t";
+    let ackWasWithheld = false;
+    while (Date.now() < lease.deadlineMs - 3500) {
+      if (isInAckGap()) {
+        ackWasWithheld = true;
+        break;
+      }
+      await delay(50);
+    }
+    assert(
+      ackWasWithheld,
+      "the actual publish transaction must reach the post-COMMIT gap",
+    );
+    assert(runner.kill("SIGKILL"));
+    assert.deepEqual(await runnerClosed, [null, "SIGKILL"]);
+    assert.equal(response, "");
+    assert.equal(
+      setup(membership(`'${installer}'`)),
+      "t",
+      "runner loss alone does not revoke the membership",
+    );
+
+    const [recoveryRow] = await supervisor.readUntil("WINDOW_RECLAIMED");
+    const recovery = JSON.parse(recoveryRow);
+    assert(
+      recovery.finishedMs <= lease.deadlineMs,
+      "independent reclaim must finish before the fixed deadline",
+    );
+    assert.equal(recovery.membershipRemains, false);
+    assert.equal(recovery.terminatedAll, true);
+    assert(recovery.terminated.includes(Number(stalePid)));
+    assert.notEqual((await stale.closed)[0], 0);
+    fixture.assertOutsideWindow();
+    supervisor.end();
+    assert.equal((await supervisor.closed)[0], 0);
+
+    const reconnect = fixtureSession(
+      t,
+      containerId,
+      installer,
+      writePassword,
+      "fixture-publisher-reconnect",
+    );
+    reconnect.write(membership() + "\n\\echo RECONNECTED_WITHOUT_MAINTENANCE");
+    assert.deepEqual(
+      await reconnect.readUntil("RECONNECTED_WITHOUT_MAINTENANCE"),
+      ["f"],
+    );
+    reconnect.write(
+      "begin; lock table world_v2.opening_seed in share row exclusive mode; rollback;",
+    );
+    reconnect.end();
+    assert.notEqual((await reconnect.closed)[0], 0);
+    audit.write("select pg_backend_pid();\n\\echo AUDIT_STILL_CONNECTED");
+    assert.deepEqual(await audit.readUntil("AUDIT_STILL_CONNECTED"), [
+      auditPid,
+    ]);
+    audit.end();
+    assert.equal((await audit.closed)[0], 0);
+
+    const reconciled = fixture.result(invoke("reconcile"), "INSTALLED_EXACT");
+    assert.equal(reconciled.matchesDesiredCatalog, true);
+    assert.match(invoke("apply").stderr, /ATTEMPT_ALREADY_RESERVED_HOLD/u);
+    const snapshot = fixture.result(
+      invoke("readback"),
+      "SCOPED_DATABASE_OBSERVED",
+    ).snapshot;
+    assert.equal(snapshot.seedFingerprint, releaseBinding.seedFingerprint);
+    assert.equal(snapshot.writeAuthorized, false);
+    assert.equal(
+      invoke("readback", { SCOPED_FIXTURE_AUDIT_PASSWORD: writePassword })
+        .status,
+      1,
+    );
+    assert.deepEqual(fixture.current(), {
+      ...fixture.start,
+      state: "INSTALLED_EXACT",
+    });
+    t.diagnostic(
+      JSON.stringify({
+        postgres: setup("show server_version;"),
+        managementWindowMs: 12_000,
+        recoveryCompletedBeforeDeadlineMs:
+          lease.deadlineMs - recovery.finishedMs,
+        committedGrantRequired: true,
+        runnerKilledBeforeAcknowledgement: true,
+        stalePublisherTerminated: true,
+        membershipAfterRecovery: 0,
+        reconnectMaintenanceDenied: true,
+        auditConnectionPreserved: true,
+        readOnlyReconciliation: "INSTALLED_EXACT",
+        replay: "REFUSED",
         productionRequests: 0,
       }),
     );
