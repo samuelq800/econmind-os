@@ -13,6 +13,7 @@ const remote = `https://github.com/${worldRepo}.git`;
 const worldRepoId = 1360383200;
 const osRepoId = 1308370230;
 const ownerId = 258837680;
+const worldReviewer = Object.freeze({ id: 134145263, login: "Lagesan" });
 const environmentId = 29683682828;
 const hex = /^[a-f0-9]{64}$/u;
 const commit = /^[a-f0-9]{40}$/u;
@@ -25,7 +26,7 @@ const validExpiry = (value, now) =>
   new Date(value).toISOString() === value;
 const fixed = Object.freeze({
   pullRequest: 222,
-  reviewedHead: "7978e08de8fca51b2007b426b8520e3077cc16f2",
+  reviewedHead: "bf5592f770963d647675432d62cc20b21b94846b",
   projectRef: "vimksjrhaxdpnkvgsavz",
   database: "postgres",
   tlsHost: "db.vimksjrhaxdpnkvgsavz.supabase.co",
@@ -245,6 +246,10 @@ export async function verifySeason1SimulationInstallEvidence({
       id(registration.worldReviewerId),
     "FINAL_WORLD_INSTALL_REGISTRATION_MISSING",
   );
+  check(
+    registration.worldReviewerId === worldReviewer.id,
+    "FINAL_WORLD_REVIEWER_UNVERIFIED",
+  );
   const { pull, reviews, reviewerPermission, main, mergeOnMain } = world ?? {};
   const review =
     Array.isArray(reviews) &&
@@ -275,7 +280,9 @@ export async function verifySeason1SimulationInstallEvidence({
       review.state === "APPROVED" &&
       review.commit_id === fixed.reviewedHead &&
       review.user?.id === registration.worldReviewerId &&
+      review.user.login === worldReviewer.login &&
       reviewerPermission?.user?.id === registration.worldReviewerId &&
+      reviewerPermission.user.login === worldReviewer.login &&
       ["write", "maintain", "admin"].includes(reviewerPermission.permission) &&
       main?.name === "main" &&
       commit.test(main.commit?.sha ?? "") &&
