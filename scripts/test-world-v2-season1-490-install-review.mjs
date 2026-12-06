@@ -41,7 +41,7 @@ test("existing release renderer reviews the exact World bytes in dependency orde
   assert.equal(report.transport, "UNAVAILABLE");
   assert.equal(
     report.candidate.sourceCommit,
-    "7978e08de8fca51b2007b426b8520e3077cc16f2",
+    "2ffc365c161f0f30dd832b056ed1431ce10adf83",
   );
   assert.deepEqual(
     report.candidate.steps.map((step) => step.id),
@@ -116,7 +116,8 @@ async function fixture() {
   const osCommit = "d".repeat(40);
   const workflowPath = ".github/workflows/release-world-v2-schema.yml";
   const worldReviewId = 261133;
-  const worldReviewerId = 261177;
+  const worldReviewer = { id: 134145263, login: "Lagesan" };
+  const worldReviewerId = worldReviewer.id;
   const dispatcherId = 261199;
   const owner = { id: 258837680, login: "samuelq800" };
   const osRepo = { id: 1308370230 };
@@ -158,12 +159,12 @@ async function fixture() {
     reviews: [
       {
         id: worldReviewId,
-        user: { id: worldReviewerId },
+        user: worldReviewer,
         commit_id: head,
         state: "APPROVED",
       },
     ],
-    reviewerPermission: { permission: "write", user: { id: worldReviewerId } },
+    reviewerPermission: { permission: "write", user: worldReviewer },
     main: { name: "main", commit: { sha: head } },
     mergeOnMain: {
       status: "identical",
@@ -295,11 +296,21 @@ for (const [name, change, code] of [
     /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
   ],
   [
-    "World approval on wrong commit",
+    "World approval on the previous review pin",
     (f) => {
-      f.world.reviews[0].commit_id = "8".repeat(40);
+      f.world.reviews[0].commit_id = "bf5592f770963d647675432d62cc20b21b94846b";
     },
     /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
+  ],
+  [
+    "another World writer registered in place of the delegated reviewer",
+    (f) => {
+      const user = { id: 261177, login: "other-reviewer" };
+      f.registration.worldReviewerId = user.id;
+      f.world.reviews[0].user = user;
+      f.world.reviewerPermission.user = user;
+    },
+    /FINAL_WORLD_REVIEWER_UNVERIFIED/u,
   ],
   [
     "later World changes requested",

@@ -539,7 +539,7 @@ jobs:
             '/database/proposals/runtime-admission-publication.sql' \
             '/database/proposals/season1-opening-simulation-source.sql' \
             '/docs/reports/world-connection/season1-adr21-conversion/review-package/'
-          git -C "$world_source" fetch --depth=1 --filter=blob:none origin 7978e08de8fca51b2007b426b8520e3077cc16f2
+          git -C "$world_source" fetch --depth=1 --filter=blob:none origin 2ffc365c161f0f30dd832b056ed1431ce10adf83
           git -C "$world_source" checkout --detach --quiet FETCH_HEAD
           WORLD_V2_RELEASE_SOURCE_ROOT="$world_source" node --test scripts/test-world-v2-season1-490-install-review.mjs
 

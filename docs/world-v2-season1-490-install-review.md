@@ -13,7 +13,7 @@ WORLD_V2_RELEASE_SOURCE_ROOT=/absolute/path/to/pinned-world-checkout \
 | 2    | `runtime-admission-publication`     | 原件与剥离外层 `BEGIN`／`COMMIT` 后的正文分别计算摘要 |
 | 3    | `season1-opening-simulation-source` | 原件与剥离外层 `BEGIN`／`COMMIT` 后的正文分别计算摘要 |
 
-评审从 `7978e08de8fca51b2007b426b8520e3077cc16f2` 取源。正式登记字段 `season1SimulationInstallRegistration` 保持空值，直到 World 的独立审查和实际合并有据可核。GitHub 的预览合并 SHA 无法通过。后续登记必须固定最终合并提交和对精确 head 的有效独立评审，并核实合并提交在 World `main` 历史中。合并树中的固定文件须继续匹配评审摘要。
+评审从格式与 SQL 提案目录修复后的 `2ffc365c161f0f30dd832b056ed1431ce10adf83` 取源。与原评审提交 `7978e08d` 相比，转换清单、490 条 JSONL 和三份提案 SQL 的字节摘要一致。正式登记字段 `season1SimulationInstallRegistration` 保持空值，等待 Lagesan（GitHub ID `134145263`）对精确 head 的独立批准和实际合并。GitHub 的预览合并 SHA 无法通过。后续登记还须核实最终合并提交位于 World `main` 历史中，且合并树中的固定文件匹配评审摘要。
 
 受保护发布集成需要通过以下证据检查。
 
