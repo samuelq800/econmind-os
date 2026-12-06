@@ -427,6 +427,19 @@ function parseArguments(argv) {
 }
 
 async function main() {
+  // Metadata-only registration review. The existing apply and recovery
+  // branches retain their historical pin and cannot consume this report.
+  if (process.argv[2] === "--review-season1-simulation") {
+    if (process.argv.length !== 3)
+      fail("WORLD_V2_RELEASE_RENDER_ARGUMENTS_INVALID");
+    const { reviewSeason1SimulationInstall } =
+      await import("./world-v2-season1-490-install-review.mjs");
+    const report = await reviewSeason1SimulationInstall(
+      process.env.WORLD_V2_RELEASE_SOURCE_ROOT,
+    );
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    return;
+  }
   const argumentsMap = parseArguments(process.argv.slice(2));
   const handoff = await loadReviewedHandoff(
     process.env.WORLD_V2_RELEASE_SOURCE_ROOT,
