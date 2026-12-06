@@ -155,7 +155,33 @@ WORLD_SEED_READBACK_FIXTURE_ROOT=/path/to/econmind-os-world-simulation \
 [Supabase Cron 状态来源](https://supabase.com/docs/guides/cron)
 · [PostgreSQL 成员授权](https://www.postgresql.org/docs/17/sql-grant.html)
 
-生产继续 HOLD。继续推进需在不保留跨事务维护成员关系的情况下，让唯一获准的数据库写入
-入口执行不可绕过的截止校验，或证明等效的数据库门控能够禁止重启后的所有失效管理写入。
-受控预配置和清理权、独立回收能力、实际目录基线、身份绑定与正式审批仍需生产证据。
-本候选没有生产管理或数据库传输。
+## 受信迁移身份直接执行
+
+新的正向候选丢弃外部发布登录的临时维护授权。一次性夹具先预配置原 NOLOGIN 审计定义者和
+休眠的固定函数。安装与回滚由已经拥有所需对象权限的专用迁移登录直接执行。该登录没有
+超管、数据库 CREATE、CREATEROLE、BYPASSRLS 或额外角色成员关系。外部发布登录只保留
+既有非维护读取权限，从未取得迁移凭据、对象所有权或维护成员关系。
+
+独立签发登录写入受保护的审批记录，绑定集群标识、数据库、项目、World/Seed 和指纹、
+SQL 与控制合约哈希、动作、提交、目录基线和有效期限。迁移登录能读取并锁定审批表，
+不能修改审批。一次事务取得现有 World 锁和审批锁，核实实际数据库会话、精确审批及
+服务器 `clock_timestamp()`，执行固定 SQL，核对精确目录和零额外成员，再写入同事务回执。
+延期约束触发器在 COMMIT 边界重新核验签发者、期限和成员关系。只读独立审计继续走原函数。
+[PostgreSQL 延期约束触发器](https://www.postgresql.org/docs/17/sql-createtrigger.html)
+
+```sh
+WORLD_SEED_READBACK_FIXTURE_ROOT=/path/to/econmind-os-world-simulation \
+  node --test --test-name-pattern 'trusted direct migration' scripts/test-world-v2-season1-isolated-installer.mjs
+```
+
+新增的 PostgreSQL 17.12 演练实际提交安装和回滚，独立审计返回夹具的 `H0 / EXACT`。
+错误绑定、错误集群和过期审批由数据库拒绝。最后一条写语句完成后暂停到审批过期，
+COMMIT 仍失败，目录和回执一起回滚。另一笔回滚事务断线后，在截止过后启动同一
+数据库，期间没有启动监管；原发布账号重连仍无法执行所有者 DDL。最终清理后目录摘要
+与原值完全一致，未留下额外成员。
+
+**生产继续 HOLD。** 隔离签发记录和控制表仅验证数据库合同。仍需证明现有 Supabase
+有独立于外部 runner 的受信迁移执行端，已经获准持有对应对象所有权、范围限于指定列的
+授权能力、目录锁与集群身份读回权限，并且只允许提交审核后的固定事务。还需独立签发
+身份及受保护的审批和回执绑定、预配置与清理授权、实际目标和目录证据。此候选未注册
+工作流，也没有真实数据库或管理 API 传输。持久临时成员关系的旧方案继续作为反例保留。

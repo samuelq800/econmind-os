@@ -9,6 +9,8 @@ const originalCatalogSha256 =
   "053ae430bfc69f20aef8584138468999cbbdb7d18f2b505fb622339d7cac5378";
 export const stagedPlanSha256 =
   "9d84d62236b84bf47d252bbcb5ac6479e7c20d61c301e09a951154ad20315cef";
+export const directPlanSha256 =
+  "348705039b07f30be1aed70dc3bcc90a5cfd9c4f7c4eeea4507ccaaa2181f9d4";
 const ownerPlaceholder = "__SCOPED_MAINTENANCE_OWNER__";
 const schema = "world_v2_season1_audit";
 const definer = "world_v2_season1_audit_owner";
@@ -34,7 +36,7 @@ function section(sql, start, end) {
   return sql.slice(from, to).trim();
 }
 
-async function deriveStagedReadback() {
+async function deriveStagedReadback(direct) {
   const plan = await prepareScopedReadbackReview(releaseBinding);
   if (sha256(plan.catalog) !== originalCatalogSha256)
     throw new Error("SCOPED_STAGED_CATALOG_SOURCE_CHANGED");
@@ -50,7 +52,7 @@ async function deriveStagedReadback() {
   const ownerCheck = `exists (
     select 1 from pg_catalog.pg_roles m where m.oid=o.nspowner
       and m.rolname='${ownerPlaceholder}'
-      and not (m.rolcanlogin or m.rolinherit or m.rolsuper or m.rolbypassrls
+      ${direct ? "and m.rolcanlogin\n      and not (m.rolinherit" : "and not (m.rolcanlogin or m.rolinherit"} or m.rolsuper or m.rolbypassrls
         or m.rolcreaterole or m.rolcreatedb or m.rolreplication)
   )`;
   const stagedPolicyCount = `(select count(*) from pg_catalog.pg_policy p
@@ -108,11 +110,12 @@ drop role ${definer};`;
   return { catalog, prepare, install, rollback, cleanup };
 }
 
-export async function prepareStagedReadback(owner) {
+export async function prepareStagedReadback(owner, { direct = false } = {}) {
   if (typeof owner !== "string" || !roleName.test(owner))
     throw new Error("SCOPED_STAGED_OWNER_INVALID");
-  const plan = await deriveStagedReadback();
-  if (sha256(JSON.stringify(plan)) !== stagedPlanSha256)
+  const plan = await deriveStagedReadback(direct);
+  const expected = direct ? directPlanSha256 : stagedPlanSha256;
+  if (sha256(JSON.stringify(plan)) !== expected)
     throw new Error("SCOPED_STAGED_ARTIFACT_HASH_MISMATCH");
   return Object.fromEntries(
     Object.entries(plan).map(([key, sql]) => [
@@ -126,6 +129,7 @@ export async function renderStagedReadback({
   owner,
   operation,
   baselineSha256,
+  direct = false,
 }) {
   const states = {
     prepare: ["UNINSTALLED", "PREPARED_EXACT"],
@@ -139,7 +143,7 @@ export async function renderStagedReadback({
     !/^[a-f0-9]{64}$/u.test(baselineSha256)
   )
     throw new Error("SCOPED_STAGED_TRANSITION_UNVERIFIED");
-  const plan = await prepareStagedReadback(owner);
+  const plan = await prepareStagedReadback(owner, { direct });
   const assertState = (state) => `do $review_guard$
 begin
   if (select evidence from (${plan.catalog}) observed) is distinct from

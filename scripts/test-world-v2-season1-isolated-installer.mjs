@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -18,6 +18,7 @@ import {
 import {
   prepareScopedReadbackReview,
   releaseBinding,
+  requireScopedReadbackEvidence,
 } from "./review-world-v2-season1-scoped-readback.mjs";
 import { runIsolatedScopedRelease } from "./run-world-v2-season1-scoped-readback.mjs";
 import {
@@ -25,6 +26,12 @@ import {
   renderStagedReadback,
   stagedPlanSha256,
 } from "./season1-scoped-readback-staged.mjs";
+import {
+  directControlSql,
+  directIssuer,
+  directManager,
+  renderDirectMigration,
+} from "./season1-scoped-readback-direct.mjs";
 
 const image =
   "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9";
@@ -229,16 +236,21 @@ test("staged approval is isolated-only and binds the audited design and schema o
   }
 });
 
-async function stagedFixture(t, { restartable = false } = {}) {
+async function stagedFixture(t, { restartable = false, direct = false } = {}) {
   const fixtureRoot = process.env.WORLD_SEED_READBACK_FIXTURE_ROOT;
   assert(
     fixtureRoot,
     "Set WORLD_SEED_READBACK_FIXTURE_ROOT to the existing World checkout",
   );
   const directory = await temp(t);
-  const [bootstrap, writePassword, readPassword] = Array.from(
-    { length: 3 },
-    () => randomBytes(24).toString("hex"),
+  const [
+    bootstrap,
+    writePassword,
+    readPassword,
+    managerPassword,
+    issuerPassword,
+  ] = Array.from({ length: direct ? 5 : 3 }, () =>
+    randomBytes(24).toString("hex"),
   );
   const docker = (args, input) =>
     execFileSync("docker", args, {
@@ -340,19 +352,26 @@ async function stagedFixture(t, { restartable = false } = {}) {
     "world-command-execution-registration",
   ])
     setup(fixture(`database/proposals/${proposal}.sql`));
+  const owner = direct ? directManager : maintenance;
   setup(`
     create role ${reader} login noinherit password '${readPassword}';
     create role ${installer} login noinherit password '${writePassword}';
-    create role ${maintenance} nologin noinherit;
+    ${
+      direct
+        ? `create role ${owner} login noinherit password '${managerPassword}';
+        create role ${directIssuer} login noinherit password '${issuerPassword}';`
+        : `create role ${owner} nologin noinherit;`
+    }
     grant usage on schema world_v2 to ${installer};
     grant select on world_v2.schema_release to ${installer};
-    grant maintain on world_v2.schema_release to ${maintenance};
-    grant usage on schema world_v2 to ${maintenance} with grant option;
-    alter table world_v2.opening_seed owner to ${maintenance};
-    alter table world_v2.world_command_execution_registration owner to ${maintenance};
-    grant select (world_id, world_version, event_sequence) on world_v2.world_head to ${maintenance} with grant option;
-    grant select (world_id) on world_v2.world_writer_lease to ${maintenance} with grant option;
-    grant select (world_id, active) on world_v2.current_commit_authorization to ${maintenance} with grant option;
+    grant maintain on world_v2.schema_release to ${owner};
+    grant select on world_v2.schema_release to ${owner};
+    grant usage on schema world_v2 to ${owner} with grant option;
+    alter table world_v2.opening_seed owner to ${owner};
+    alter table world_v2.world_command_execution_registration owner to ${owner};
+    grant select (world_id, world_version, event_sequence) on world_v2.world_head to ${owner} with grant option;
+    grant select (world_id) on world_v2.world_writer_lease to ${owner} with grant option;
+    grant select (world_id, active) on world_v2.current_commit_authorization to ${owner} with grant option;
     insert into world_v2.world_head (world_id) values ('${releaseBinding.world}');
     insert into world_v2.opening_seed (world_id,seed_id,opening_world_version,replay_binding,canonical_payload,seed_fingerprint,bootstrapped_at_real)
     values ('${releaseBinding.world}','${releaseBinding.seed}',0,'fixture','fixture-only','${releaseBinding.seedFingerprint}',now());
@@ -360,14 +379,15 @@ async function stagedFixture(t, { restartable = false } = {}) {
   const { catalog } = await prepareScopedReadbackReview(releaseBinding);
   const start = JSON.parse(setup(catalog + ";"));
   assert.equal(start.state, "UNINSTALLED");
-  const staged = await prepareStagedReadback(maintenance);
+  const staged = await prepareStagedReadback(owner, { direct });
   const current = () => JSON.parse(setup(staged.catalog + ";"));
   const manage = async (operation) =>
     setup(
       await renderStagedReadback({
-        owner: maintenance,
+        owner,
         operation,
         baselineSha256: start.baselineSha256,
+        direct,
       }),
     );
   const ticketFiles = async (options) => {
@@ -423,7 +443,7 @@ async function stagedFixture(t, { restartable = false } = {}) {
       setup(`
     select count(*) from pg_catalog.pg_auth_members m
     join pg_catalog.pg_roles r on r.oid in (m.member,m.roleid)
-    where r.rolname in ('${reader}','${installer}','${maintenance}','world_v2_season1_audit_owner');
+    where r.rolname in ('${reader}','${installer}','${owner}','${directIssuer}','world_v2_season1_audit_owner');
   `),
       "0",
     );
@@ -441,6 +461,8 @@ async function stagedFixture(t, { restartable = false } = {}) {
     bootstrap,
     writePassword,
     readPassword,
+    managerPassword,
+    issuerPassword,
     setup,
     start,
     current,
@@ -1108,6 +1130,288 @@ test(
         inheritedMaintenanceSurvived: true,
         directOwnerDdl: "ACCEPTED_THEN_ROLLED_BACK",
         originalPreparedCatalogUnchanged: true,
+        productionRequests: 0,
+      }),
+    );
+  },
+);
+
+test(
+  "trusted direct migration leaves no publisher authority across expiry or disconnect",
+  { timeout: 120_000 },
+  async (t) => {
+    const fixture = await stagedFixture(t, { direct: true, restartable: true });
+    const {
+      containerId,
+      setup,
+      current,
+      start,
+      managerPassword,
+      issuerPassword,
+      writePassword,
+      readPassword,
+    } = fixture;
+    setup(`begin;
+    grant create on database postgres to ${directIssuer};
+    set local role ${directIssuer};
+    ${await directControlSql()}
+    reset role;
+    revoke create on database postgres from ${directIssuer};
+    grant execute on function pg_catalog.pg_control_system() to ${directManager};
+  commit;`);
+    await fixture.manage("prepare");
+    const prepared = { ...start, state: "PREPARED_EXACT" };
+    const installed = { ...start, state: "INSTALLED_EXACT" };
+    assert.deepEqual(current(), prepared);
+    fixture.assertOutsideWindow();
+
+    const sqlAs = (role, password, input) =>
+      spawnSync(
+        "docker",
+        [
+          "exec",
+          "-i",
+          "-e",
+          "PGPASSWORD",
+          containerId,
+          "psql",
+          "-X",
+          "-qAt",
+          "-w",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-h",
+          "127.0.0.1",
+          "-d",
+          "postgres",
+          "-U",
+          role,
+        ],
+        {
+          input,
+          encoding: "utf8",
+          timeout: 20_000,
+          env: { PATH: process.env.PATH, PGPASSWORD: password },
+        },
+      );
+    const manageSql = (sql) => sqlAs(directManager, managerPassword, sql);
+    const assertDenied = (result, expected) => {
+      assert.equal(result.status, 3, result.stderr);
+      assert.match(result.stderr, expected);
+      assert.doesNotMatch(result.stdout, /SCOPED_DIRECT_COMMIT_ACK/u);
+    };
+    const clusterId = setup(
+      "select system_identifier::text from pg_control_system();",
+    );
+    const request = (operation, deltaMs = 60_000, target = clusterId) =>
+      renderDirectMigration({
+        operation,
+        requestId: randomUUID(),
+        commit: checkout,
+        clusterId: target,
+        baselineSha256: start.baselineSha256,
+        expiresAt: new Date(Date.now() + deltaMs).toISOString(),
+      });
+    const issue = (command, binding = command.manifest) => {
+      const json = JSON.stringify(binding).replaceAll("'", "''");
+      const issuer = sqlAs(
+        directIssuer,
+        issuerPassword,
+        `insert into world_v2_season1_control.approvals
+      (manifest_sha256,binding) values ('${command.manifestSha256}','${json}'::jsonb);`,
+      );
+      assert.equal(issuer.status, 0, issuer.stderr);
+    };
+    const countReceipts = () =>
+      setup("select count(*) from world_v2_season1_control.receipts;");
+    const awaitExpiry = async (command) => {
+      await delay(
+        Math.max(0, Date.parse(command.manifest.expiresAt) - Date.now() + 100),
+      );
+      assert.equal(
+        setup(
+          `select clock_timestamp() >= '${command.manifest.expiresAt}'::timestamptz;`,
+        ),
+        "t",
+      );
+    };
+    const openBeforeCommit = async (command) => {
+      const cut = command.sql.lastIndexOf("\ncommit;\nselect ");
+      assert(cut > 0);
+      const connection = fixtureSession(
+        t,
+        containerId,
+        directManager,
+        managerPassword,
+        "fixture-direct-before-commit",
+      );
+      connection.write(command.sql.slice(0, cut) + "\n\\echo READY_TO_COMMIT");
+      await connection.readUntil("READY_TO_COMMIT");
+      return connection;
+    };
+    const apply = (command) => {
+      const result = manageSql(command.sql);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        result.stdout.trim(),
+        "SCOPED_DIRECT_COMMIT_ACK " + command.manifestSha256,
+      );
+    };
+
+    const mismatched = await request("install");
+    issue(mismatched, { ...mismatched.manifest, seed: "FIXTURE_WRONG_SEED" });
+    assertDenied(
+      manageSql(mismatched.sql),
+      /SCOPED_DIRECT_APPROVAL_NOT_BOUND/u,
+    );
+    const wrongTarget = await request("install", 60_000, "0");
+    issue(wrongTarget);
+    assertDenied(
+      manageSql(wrongTarget.sql),
+      /SCOPED_DIRECT_IDENTITY_OR_TARGET_UNVERIFIED/u,
+    );
+    const disabledGate = await request("install");
+    issue(disabledGate);
+    setup(
+      "alter table world_v2_season1_control.receipts disable trigger enforce_receipt_deadline;",
+    );
+    assertDenied(
+      manageSql(disabledGate.sql),
+      /SCOPED_DIRECT_COMMIT_GATE_UNVERIFIED/u,
+    );
+    setup(
+      "alter table world_v2_season1_control.receipts enable trigger enforce_receipt_deadline;",
+    );
+    const expired = await request("install", -1000);
+    issue(expired);
+    assertDenied(manageSql(expired.sql), /SCOPED_DIRECT_APPROVAL_EXPIRED/u);
+    assert.deepEqual(current(), prepared);
+    assert.equal(countReceipts(), "0");
+
+    const delayedCommit = await request("install", 4_000);
+    issue(delayedCommit);
+    const delayed = await openBeforeCommit(delayedCommit);
+    assert.equal(countReceipts(), "0");
+    await awaitExpiry(delayedCommit);
+    delayed.write("commit;");
+    delayed.end();
+    assert.equal((await delayed.closed)[0], 3);
+    const server = spawnSync("docker", ["logs", containerId], {
+      encoding: "utf8",
+    });
+    assert.match(
+      server.stdout + server.stderr,
+      /SCOPED_DIRECT_COMMIT_APPROVAL_EXPIRED_OR_UNBOUND/u,
+    );
+    assert.deepEqual(current(), prepared);
+    assert.equal(countReceipts(), "0");
+
+    const install = await request("install");
+    issue(install);
+    assertDenied(
+      sqlAs(installer, writePassword, install.sql),
+      /SCOPED_DIRECT_IDENTITY_OR_TARGET_UNVERIFIED/u,
+    );
+    assertDenied(
+      manageSql(
+        "update world_v2_season1_control.approvals set revoked=false where false;",
+      ),
+      /permission denied for table approvals/u,
+    );
+    apply(install);
+    assert.deepEqual(current(), installed);
+    assert.equal(countReceipts(), "1");
+    assert.equal(
+      setup("select executed_by from world_v2_season1_control.receipts;"),
+      directManager,
+    );
+    const { catalog: legacyCatalog } =
+      await prepareScopedReadbackReview(releaseBinding);
+    assert.deepEqual(JSON.parse(setup(legacyCatalog + ";")), installed);
+    const auditor = sqlAs(
+      reader,
+      readPassword,
+      `
+    begin isolation level repeatable read read only;
+    select world_v2_season1_audit.read_seed_snapshot('${releaseBinding.projectRef}',
+      '${releaseBinding.world}','${releaseBinding.seed}','${releaseBinding.seedFingerprint}');
+    rollback;`,
+    );
+    assert.equal(auditor.status, 0, auditor.stderr);
+    const snapshot = requireScopedReadbackEvidence([
+      { snapshot: JSON.parse(auditor.stdout) },
+    ]);
+    assert.deepEqual(snapshot, {
+      ...observed,
+      head: "H0",
+      seed: "EXACT",
+      seedFingerprint: releaseBinding.seedFingerprint,
+    });
+
+    const disconnected = await request("rollback", 6_000);
+    issue(disconnected);
+    const abandoned = await openBeforeCommit(disconnected);
+    abandoned.end();
+    assert.equal((await abandoned.closed)[0], 0);
+    assert(
+      Date.parse(fixture.stopForRestart()) <
+        Date.parse(disconnected.manifest.expiresAt),
+    );
+    await delay(
+      Math.max(
+        0,
+        Date.parse(disconnected.manifest.expiresAt) - Date.now() + 100,
+      ),
+    );
+    await fixture.startAfterRestart();
+    await awaitExpiry(disconnected);
+    assert.equal(
+      setup("select system_identifier::text from pg_control_system();"),
+      clusterId,
+    );
+    assert.equal(
+      setup(
+        `select pg_postmaster_start_time() >= '${disconnected.manifest.expiresAt}'::timestamptz;`,
+      ),
+      "t",
+    );
+    assert.deepEqual(current(), installed);
+    assert.equal(countReceipts(), "1");
+    assertDenied(
+      manageSql(disconnected.sql),
+      /SCOPED_DIRECT_APPROVAL_EXPIRED/u,
+    );
+    assertDenied(
+      sqlAs(
+        installer,
+        writePassword,
+        "begin; alter table world_v2.opening_seed force row level security; rollback;",
+      ),
+      /must be owner|permission denied/u,
+    );
+    fixture.assertOutsideWindow();
+
+    const rollback = await request("rollback");
+    issue(rollback);
+    apply(rollback);
+    assert.deepEqual(current(), prepared);
+    assert.equal(countReceipts(), "2");
+    await fixture.manage("cleanup");
+    assert.deepEqual(current(), start);
+    fixture.assertOutsideWindow();
+    t.diagnostic(
+      JSON.stringify({
+        postgres: setup("show server_version;"),
+        nativeInstallAndRollback: "COMMITTED",
+        wrongBindingAndTarget: "DATABASE_DENIED",
+        expiredAtWrite: "DATABASE_DENIED",
+        expiredBetweenFinalStatementAndCommit: "DATABASE_ROLLBACK",
+        disconnectedMigration: "DATABASE_ROLLBACK",
+        restartedAfterExpiryWithoutSupervisor: true,
+        independentReadback: { head: snapshot.head, seed: snapshot.seed },
+        externalPublisherDdl: "DENIED",
+        addedMemberships: 0,
+        originalCatalogSha256: start.baselineSha256,
         productionRequests: 0,
       }),
     );
