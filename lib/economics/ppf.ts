@@ -51,9 +51,10 @@ export function calculatePpf(parameters: PpfParameters): PpfOutcome {
   const outputX = frontierX * use;
   const outputY = selectedFrontierY * use;
   const feasibleY = frontierY(outputX, shiftedCapacityX, shiftedCapacityY, curvature);
+  const toleranceX = Math.max(shiftedCapacityX * 0.005, 0.05);
   const tolerance = Math.max(shiftedCapacityY * 0.005, 0.05);
   const capacityGap = feasibleY - outputY;
-  const status = outputX > shiftedCapacityX + tolerance || capacityGap < -tolerance
+  const status = outputX > shiftedCapacityX + toleranceX || capacityGap < -tolerance
     ? "Unattainable"
     : Math.abs(capacityGap) <= tolerance
       ? "Efficient"

@@ -18,11 +18,15 @@ export const BASELINE_PARAMETERS: SandboxParameters = {
   importQuotaIntensity: 0,
 };
 
+export const SANDBOX_FORMULA_VERSION = 2;
+
 export const BASELINE_INDICATORS: SandboxIndicators = {
   gdpIndex: 100,
   inflationRate: 2,
   unemploymentRate: 5,
   governmentRevenue: 100,
+  governmentExpenditure: 100,
+  fiscalBalance: 0,
   consumerWelfare: 100,
   firmProfit: 100,
   carbonEmissions: 100,
@@ -34,6 +38,8 @@ export const INDICATOR_LIMITS: Record<IndicatorKey, [number, number]> = {
   inflationRate: [-2, 20],
   unemploymentRate: [1, 25],
   governmentRevenue: [40, 180],
+  governmentExpenditure: [0, Infinity],
+  fiscalBalance: [-Infinity, Infinity],
   consumerWelfare: [40, 150],
   firmProfit: [30, 170],
   carbonEmissions: [20, 180],

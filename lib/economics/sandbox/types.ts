@@ -23,6 +23,8 @@ export type SandboxIndicators = {
   inflationRate: number;
   unemploymentRate: number;
   governmentRevenue: number;
+  governmentExpenditure: number;
+  fiscalBalance: number;
   consumerWelfare: number;
   firmProfit: number;
   carbonEmissions: number;

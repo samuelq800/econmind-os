@@ -32,7 +32,7 @@ export const MODEL_METRICS: ModelMetricDefinition[] = [
   { metricKey: "gdpIndex", displayName: "Sandbox GDP index", modelSource: "Economic Sandbox / Policy Lab", scaleType: "index", baselineValue: 100, unitLabel: "index points", interpretation: "A standardised headline indicator within the Sandbox only.", comparableWith: ["ad-as.output"] },
   { metricKey: "output", displayName: "IS–LM equilibrium output", modelSource: "IS–LM", scaleType: "model-units", baselineValue: calculateIsLm(DEFAULT_IS_LM).output, unitLabel: "model units", interpretation: "Output that jointly clears the stylised goods and money markets.", comparableWith: ["ad-as.output"] },
   { metricKey: "adAsOutput", displayName: "AD–AS output", modelSource: "AD–AS", scaleType: "index", baselineValue: DEFAULT_AD_AS.potentialOutput, unitLabel: "output index", interpretation: "Short-run output around a potential-output index.", comparableWith: ["sandbox.gdpIndex", "is-lm.output"] },
-  { metricKey: "inflation", displayName: "Phillips Curve inflation estimate", modelSource: "Phillips Curve", scaleType: "percentage", baselineValue: DEFAULT_PHILLIPS.expectedInflation, unitLabel: "%", interpretation: "A short-run teaching estimate conditional on expectations and unemployment.", comparableWith: ["sandbox.inflationRate", "ad-as.priceLevel"] },
+  { metricKey: "inflation", displayName: "Phillips Curve inflation estimate", modelSource: "Phillips Curve", scaleType: "percentage", baselineValue: DEFAULT_PHILLIPS.expectedInflation, unitLabel: "%", interpretation: "A short-run teaching estimate conditional on expectations and unemployment.", comparableWith: ["sandbox.inflationRate"] },
   { metricKey: "unemployment", displayName: "Sandbox standardised unemployment", modelSource: "Economic Sandbox", scaleType: "percentage", baselineValue: 5, unitLabel: "%", interpretation: "A Sandbox rate, not the same object as an IS–LM output level.", comparableWith: ["phillips-curve.unemployment"] },
 ];
 
@@ -66,7 +66,7 @@ export function mapWorkspaceToISLM(state: MacroWorkspaceState): IsLmParameters {
   return {
     ...DEFAULT_IS_LM,
     governmentSpending: clamp(DEFAULT_IS_LM.governmentSpending + (state.governmentSpending - 100) * spendingMap.coefficient, 0, 120),
-    taxation: clamp(state.taxLevel, 0, 70),
+    taxation: clamp(DEFAULT_IS_LM.taxation + (state.taxLevel - DEFAULT_MACRO_WORKSPACE.taxLevel), 0, 70),
     moneySupply: clamp(DEFAULT_IS_LM.moneySupply + (state.moneySupplyGrowth - 3) * moneyMap.coefficient - (state.policyRate - 4) * 2, 20, 180),
   };
 }

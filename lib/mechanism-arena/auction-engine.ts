@@ -145,7 +145,7 @@ export function settleAuction({ rule, values, bids, strategies }: { rule: Auctio
     winnerId,
     payment,
     sellerRevenue: payment,
-    allocativeEfficiency: winnerId === highestValueId ? 1 : 0,
+    allocativeEfficiency: values[winnerIndex] === highestValue ? 1 : 0,
     winnerSurplus: participants[winnerIndex].payoff,
     totalBidderSurplus: round(payoffs.reduce((sum, payoff) => sum + payoff, 0)),
     fairnessGini: round(gini(payoffs)),

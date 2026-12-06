@@ -52,7 +52,7 @@ const round = (value: number, digits = 2) => Math.round((value + Number.EPSILON)
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
 const phi = (z: number) => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
 // Abramowitz–Stegun approximation.  It is deterministic and accurate enough for a teaching inventory model.
-const normalCdf = (z: number) => {
+export const normalCdf = (z: number) => {
   const sign = z < 0 ? -1 : 1; const x = Math.abs(z) / Math.sqrt(2);
   const t = 1 / (1 + 0.3275911 * x);
   const erf = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-x * x);

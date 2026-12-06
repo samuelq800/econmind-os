@@ -14,7 +14,12 @@ import { getModelRun, saveModelRun, type ModelKey } from "@/lib/supabase/data";
 const pretty = (key: string) => key.replace(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase());
 const format = (value: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value);
 
-export function ScenarioComparison({
+const updatedFormulas = new Set<ModelKey>([
+  "policy", "price-controls", "externalities", "ppf", "phillips-curve", "solow-growth",
+  "lorenz-gini", "labour-market", "public-goods", "common-pool-resources", "monetary-policy",
+]);
+
+export function ScenarioComparison<Value extends number | string>({
   storageKey,
   modelKey,
   parameters,
@@ -24,48 +29,57 @@ export function ScenarioComparison({
 }: {
   storageKey: string;
   modelKey: ModelKey;
-  parameters: Record<string, number>;
+  parameters: Record<string, Value>;
   results: Record<string, number>;
   metrics: string[];
-  onLoadParameters?: (parameters: Record<string, number>) => void;
+  onLoadParameters?: (parameters: Record<string, Value>) => void;
 }) {
+  const formulaVersion = updatedFormulas.has(modelKey) ? 2 : 1;
   const { user, openAuth } = useAuth();
-  const [scenarios, setScenarios] = usePersistentState<{ A: ScenarioSnapshot | null; B: ScenarioSnapshot | null }>(storageKey, { A: null, B: null });
+  const [scenarios, setScenarios] = usePersistentState<{ A: ScenarioSnapshot<Value> | null; B: ScenarioSnapshot<Value> | null }>(storageKey, { A: null, B: null });
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
-  const loadRef = useRef(onLoadParameters);
+  const loadRef = useRef({ onLoadParameters, parameters });
+  const [recorded, setRecorded] = useState<Record<string, unknown> | null>(null);
   const defaultResults = useMemo(() => defaultModelResults(modelKey), [modelKey]);
 
   useEffect(() => {
-    loadRef.current = onLoadParameters;
-  }, [onLoadParameters]);
+    loadRef.current = { onLoadParameters, parameters };
+  }, [onLoadParameters, parameters]);
 
   useEffect(() => {
-    if (!user || !loadRef.current) return;
+    if (!user || !loadRef.current.onLoadParameters) return;
     const runId = new URLSearchParams(window.location.search).get("run");
     if (!runId) return;
     let active = true;
     void getModelRun(user.id, runId)
       .then((run) => {
         if (!active || !run || run.model_key !== modelKey) return;
-        const numericParameters = Object.fromEntries(
-          Object.entries(run.parameters).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])),
-        );
-        loadRef.current?.(numericParameters);
-        setSaved(`Loaded “${run.name}”`);
+        const { onLoadParameters: load, parameters: current } = loadRef.current;
+        const restored = Object.fromEntries(Object.entries(run.parameters).filter(([key, value]) => {
+          const known = current[key];
+          return (typeof known === "string" && typeof value === "string")
+            || (typeof known === "number" && typeof value === "number" && Number.isFinite(value));
+        })) as Record<string, Value>;
+        load?.(restored);
+        setRecorded((run.metadata.formula_version ?? 1) === formulaVersion ? null : run.results);
+        const missingChoices = Object.keys(current).some((key) => typeof current[key] === "string" && restored[key] === undefined);
+        setSaved(missingChoices
+          ? `Loaded “${run.name}”. This older run did not record all choices. Missing choices still use the current settings.`
+          : `Loaded “${run.name}”`);
       })
       .catch((caught) => {
         if (active) setError(caught instanceof Error ? caught.message : "Could not open the saved run.");
       });
     return () => { active = false; };
-  }, [user, modelKey]);
+  }, [user, modelKey, formulaVersion]);
 
   const saveLocal = (label: "A" | "B") =>
     setScenarios((current) => ({
       ...current,
-      [label]: { label, parameters, results, savedAt: new Date().toISOString() },
+      [label]: { label, parameters, results, savedAt: new Date().toISOString(), formulaVersion },
     }));
 
   async function saveCloud() {
@@ -81,7 +95,7 @@ export function ScenarioComparison({
     setError("");
     setSaved("");
     try {
-      await saveModelRun({ userId: user.id, modelKey, name: name.trim(), parameters, results, metadata: { scenario_type: "model" } });
+      await saveModelRun({ userId: user.id, modelKey, name: name.trim(), parameters, results, metadata: { scenario_type: "model", formula_version: formulaVersion } });
       setSaved(name.trim());
       setName("");
     } catch (caught) {
@@ -98,9 +112,11 @@ export function ScenarioComparison({
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.12em]"><GitCompareArrows size={16} /><h2>Scenario comparison</h2></div>
           <p className="mt-1 text-[11px] text-[var(--ink-muted)]">A/B snapshots stay in this browser. Signed-in users can also save named runs privately to Supabase.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => saveLocal("A")}><BookmarkPlus size={14} />Save A</Button>
           <Button variant="secondary" size="sm" onClick={() => saveLocal("B")}><BookmarkPlus size={14} />Save B</Button>
+          {onLoadParameters && scenarios.A && <Button variant="ghost" size="sm" onClick={() => onLoadParameters(scenarios.A!.parameters)}>Load A</Button>}
+          {onLoadParameters && scenarios.B && <Button variant="ghost" size="sm" onClick={() => onLoadParameters(scenarios.B!.parameters)}>Load B</Button>}
         </div>
       </div>
 
@@ -111,13 +127,14 @@ export function ScenarioComparison({
         {metrics.map((metric) => {
           const a = scenarios.A?.results[metric];
           const b = scenarios.B?.results[metric];
-          const change = a !== undefined && b !== undefined ? safePercentChange(a, b) : null;
+          const sameVersion = (scenarios.A?.formulaVersion ?? 1) === (scenarios.B?.formulaVersion ?? 1);
+          const change = a !== undefined && b !== undefined && sameVersion ? safePercentChange(a, b) : null;
           return (
             <div key={metric} className="grid grid-cols-[1.3fr_1fr_1fr_1fr] border-t border-[var(--line)] px-3 py-3 text-[11px]">
               <span className="truncate font-semibold">{pretty(metric)}</span>
               <span className="text-right text-[var(--ink-muted)]">{a === undefined ? "—" : format(a)}</span>
               <span className="text-right text-[var(--ink-muted)]">{b === undefined ? "—" : format(b)}</span>
-              <span className={`text-right font-semibold ${change === null ? "text-[var(--ink-faint)]" : change > 0 ? "text-[var(--accent)]" : change < 0 ? "text-[var(--red)]" : "text-[var(--ink-muted)]"}`}>
+              <span className="text-right font-semibold text-[var(--ink-muted)]">
                 {change === null ? "—" : `${change > 0 ? "+" : ""}${format(change)}%`}
               </span>
             </div>
@@ -125,7 +142,18 @@ export function ScenarioComparison({
         })}
       </div>
 
-      <div className="mt-5 space-y-5"><CorePredictedEffectsRadar modelKey={modelKey} results={results} baseline={defaultResults} /><OutcomeComparison current={results} metrics={metrics} defaultBaseline={defaultResults} scenarioA={scenarios.A?.results ?? null} /></div>
+      {(scenarios.A && (scenarios.A.formulaVersion ?? 1) !== formulaVersion || scenarios.B && (scenarios.B.formulaVersion ?? 1) !== formulaVersion) && (
+        <p className="mt-3 text-xs text-[var(--amber)]">A saved scenario uses an older formula. Load its inputs and save again to compare on the current version.</p>
+      )}
+      {recorded && (
+        <details className="mt-3 text-xs">
+          <summary className="cursor-pointer font-semibold">Original results from the saved formula</summary>
+          <dl className="mt-2 grid gap-1 sm:grid-cols-2">{metrics.filter((metric) => typeof recorded[metric] === "number").map((metric) => (
+            <div key={metric} className="flex justify-between gap-2"><dt>{pretty(metric)}</dt><dd>{format(Number(recorded[metric]))}</dd></div>
+          ))}</dl>
+        </details>
+      )}
+      <div className="mt-5 space-y-5"><CorePredictedEffectsRadar modelKey={modelKey} results={results} baseline={defaultResults} /><OutcomeComparison current={results} metrics={metrics} defaultBaseline={defaultResults} scenarioA={(scenarios.A?.formulaVersion ?? 1) === formulaVersion ? scenarios.A?.results : null} /></div>
 
       <div className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-4">
         <div className="flex items-center gap-2 text-xs font-bold"><CloudUpload size={15} className="text-[var(--accent)]" />Save a named cloud run</div>

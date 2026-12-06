@@ -75,9 +75,9 @@ describe("economic sandbox", () => {
     }
   });
 
-  it("clamps invalid policy input back to safe bounds", () => {
+  it("uses the baseline for invalid inputs and clamps numeric values to bounds", () => {
     const parameters = sanitizeParameters({ interestRate: Number.NaN, carbonTax: -100, tariffRate: 999 });
-    expect(parameters.interestRate).toBe(0);
+    expect(parameters.interestRate).toBe(BASELINE_PARAMETERS.interestRate);
     expect(parameters.carbonTax).toBe(0);
     expect(parameters.tariffRate).toBe(60);
     expect(clampValue(Number.NaN, 5, 10)).toBe(5);

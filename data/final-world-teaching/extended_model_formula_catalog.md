@@ -15,20 +15,20 @@ Authoritative/open teaching routes: [CORE The Economy](https://www.core-econ.org
 | Model ID | Formula; symbols and units | Assumptions / boundary | Numerical check; interactive chart | Source |
 |---|---|---|---|---|
 | `labour_market` | `L_d=a-bw`, `L_s=c+dw`; `w` GCU/hour, `L` workers | Competitive, homogeneous labour; not monopsony | `100-2w=20+w` gives `w=26.667,L=46.667`; chart `w` vs `L_d,L_s` | CORE |
-| `monopsony` | `w(L)=a+bL`; `ME=a+2bL`; hire where `MRP=ME` | One wage-setting employer, upward-sloping labour supply | `MRP=30,a=5,b=.1`: `L=100,w=15`; chart `MRP,ME,w` vs L | CORE |
+| `monopsony` | `w(L)=a+bL`; `ME=a+2bL`; hire where `MRP=ME` | One wage-setting employer, upward-sloping labour supply | `MRP=30,a=5,b=.1`: `L=125,w=17.5`; chart `MRP,ME,w` vs L | CORE |
 | `public_goods` | `pi_i=e_i-c_i+(m/n)Σc_j` | `1<m<n` creates free-rider incentive | `e=10,n=4,m=1.6,c=10 each`: `pi=16`; chart total contribution/payoff | CORE |
 | `common_pool_resources` | `S'=S+rS(1-S/K)-Σh_i` | Stock cannot go below zero; harvested units observable | `S=100,r=.3,K=200,H=40`: `S'=75`; chart stock transition vs harvest | CORE |
 | `information_asymmetry` | `E[v\|signal]=Σp(type\|signal)v_type` | Signal is imperfect; common priors known | `.7*100+.3*40=82`; chart posterior against signal precision | CORE |
 | `adverse_selection` | `P_pool=E[p_i L]+loading` | Types privately known before purchase | risks `.1,.4`, loss 100, equal shares: fair premium `25`; chart premium vs entrant mix | CORE |
-| `moral_hazard` | choose effort `e` to maximize `u(w- premium - effort_cost + coverage*loss)` | Effort unobservable after insurance/contract | loss probability drops `.4→.3`, effort cost 2: prevention value `10>2`; chart coverage vs effort | CORE |
+| `moral_hazard` | risk-neutral private benefit `(p_before-p_after)×retained_loss-effort_cost` | Effort unobservable after insurance/contract | loss probability drops `.4→.3`, effort cost 2: prevention value `10>2`; chart coverage vs effort | CORE |
 | `signalling` | separating condition `c_H(s)-c_H(0) < wage_H-wage_L < c_L(s)-c_L(0)` | Signal cost differs by type; employers observe signal | gap 20, high cost 5, low cost 25: `s` can separate; chart signal cost by type | CORE |
 
 ## Macroeconomics, money and finance
 
 | Model ID | Formula; symbols and units | Assumptions / boundary | Numerical check; interactive chart | Source |
 |---|---|---|---|---|
-| `keynesian_multiplier` | `ΔY=kΔG`, `k=1/(1-c(1-t)+m)` | Short-run demand slack; leakages are `t,m` | `c=.75,t=.2,m=.1`: `k=1.429`; `ΔG=10→ΔY=14.29`; chart c vs k | CORE |
-| `monetary_policy` | `i_t=r*+π_t+φπ(π_t-π*)+φy ygap_t` | Policy-rule approximation, not a commitment | `r*=1,π=4,π*=2,φπ=.5,φy=.5,ygap=-1`: `i=1.5`; chart inflation/output gap reaction surface | CORE |
+| `keynesian_multiplier` | `ΔY=kΔG`, `k=1/(1-c(1-t)+m)` | Short-run demand slack; leakages are `t,m` | `c=.75,t=.2,m=.1`: `k=2`; `ΔG=10→ΔY=20`; chart c vs k | CORE |
+| `monetary_policy` | `i_t=r*+π_t+φπ(π_t-π*)+φy ygap_t` | Policy-rule approximation, not a commitment | `r*=1,π=4,π*=2,φπ=.5,φy=.5,ygap=-1`: `i=5.5`; chart inflation/output gap reaction surface | CORE |
 | `fiscal_policy` | `ΔY=k_GΔG+k_TΔT`, usually `k_T=-c k_G` in simple model | Fixed prices/interest rate in short run | `c=.75,k_G=1.5,ΔG=10,ΔT=4`: `ΔY=10.5`; chart fiscal impulse vs output | CORE |
 | `public_debt` | `d_t=((1+r_t)/(1+g_t))d_(t-1)-pb_t` | `d` debt/GDP, `pb` primary surplus/GDP; same period rates | `d=.80,r=.06,g=.03,pb=.01→d'=0.8133`; chart r-g vs debt path | IMF |
 | `business_cycle` | `y_gap=(Y-Y_p)/Y_p`; Okun form `Δu=-βΔy_gap` | Potential output estimate uncertain | `Y=98,Yp=100→-2%`; β=.4 and gap rise 2pp → `Δu=-.8pp`; chart output gap/unemployment | CORE |

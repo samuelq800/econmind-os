@@ -1,3 +1,4 @@
+import { solveLinearMarket } from "@/lib/economics/supply-demand";
 import { clamp, round, type MarketParameters } from "@/lib/economics/types";
 
 export type PriceControlType = "ceiling" | "floor";
@@ -34,12 +35,12 @@ export const DEFAULT_PRICE_CONTROLS: PriceControlParameters = {
 
 export function calculatePriceControl(parameters: PriceControlParameters): PriceControlOutcome {
   const { demandIntercept: a, demandSlope: b, supplyIntercept: c, supplySlope: d, controlType } = parameters;
-  if (![a, b, c, d, parameters.controlPrice].every(Number.isFinite) || b <= 0 || d <= 0 || a <= c) {
+  const market = solveLinearMarket(parameters);
+  if (!market || !Number.isFinite(parameters.controlPrice)) {
     return { valid: false, binding: false, equilibriumPrice: 0, equilibriumQuantity: 0, controlledPrice: 0, quantityDemanded: 0, quantitySupplied: 0, quantityTraded: 0, shortage: 0, surplus: 0, consumerSurplus: 0, producerSurplus: 0, totalSurplus: 0, deadweightLoss: 0 };
   }
 
-  const equilibriumPrice = (a - c) / (b + d);
-  const equilibriumQuantity = a - b * equilibriumPrice;
+  const { price: equilibriumPrice, quantity: equilibriumQuantity } = market;
   const controlledPrice = clamp(parameters.controlPrice, 0, 200);
   const binding = controlType === "ceiling" ? controlledPrice < equilibriumPrice : controlledPrice > equilibriumPrice;
   const effectivePrice = binding ? controlledPrice : equilibriumPrice;
@@ -55,10 +56,8 @@ export function calculatePriceControl(parameters: PriceControlParameters): Price
   const supplyPriceIntercept = -c / d;
   const consumerSurplus = clamp(demandChokePrice * quantityTraded - quantityTraded ** 2 / (2 * b) - effectivePrice * quantityTraded);
   const producerSurplus = clamp(effectivePrice * quantityTraded - (quantityTraded ** 2 / (2 * d) + supplyPriceIntercept * quantityTraded));
-  const baselineConsumerSurplus = 0.5 * (demandChokePrice - equilibriumPrice) * equilibriumQuantity;
-  const baselineProducerSurplus = 0.5 * (equilibriumPrice - supplyPriceIntercept) * equilibriumQuantity;
   const totalSurplus = consumerSurplus + producerSurplus;
-  const deadweightLoss = clamp(baselineConsumerSurplus + baselineProducerSurplus - totalSurplus);
+  const deadweightLoss = clamp(market.consumerSurplus + market.producerSurplus - totalSurplus);
 
   return {
     valid: true,
@@ -91,7 +90,7 @@ export function priceControlChartData(parameters: PriceControlParameters) {
 }
 
 export function priceControlExplanation(parameters: PriceControlParameters, outcome: PriceControlOutcome) {
-  if (!outcome.valid) return "The selected slopes and intercepts do not produce a valid positive market equilibrium.";
+  if (!outcome.valid) return "The selected slopes and intercepts do not produce a valid non-negative market equilibrium.";
   if (!outcome.binding) return `The ${parameters.controlType} is non-binding because it does not constrain the equilibrium price of ${outcome.equilibriumPrice}. Market quantity and welfare are unchanged.`;
   if (parameters.controlType === "ceiling") return `The ceiling holds price below equilibrium. Buyers demand ${outcome.quantityDemanded} units while sellers supply ${outcome.quantitySupplied}, creating a shortage of ${outcome.shortage}. Only ${outcome.quantityTraded} units trade under the simplified efficient-rationing assumption.`;
   return `The floor holds price above equilibrium. Sellers offer ${outcome.quantitySupplied} units while buyers demand ${outcome.quantityDemanded}, creating a surplus of ${outcome.surplus}. Only ${outcome.quantityTraded} units trade.`;

@@ -20,12 +20,13 @@ export function calculatePhillips(p: PhillipsParameters) {
     inflation: 0, effectiveUnemployment: 0, unemploymentGap: 0, inflationSurprise: 0,
     shortRunPosition: "Invalid inputs", movement: "Invalid inputs", longRunPosition: "Unavailable",
   };
-  const effectiveUnemployment = p.unemployment - p.demandPressure;
+  const rawUnemployment = p.unemployment - p.demandPressure;
+  const effectiveUnemployment = Math.min(100, Math.max(0, rawUnemployment));
   const inflation = p.expectedInflation - p.sensitivity * (effectiveUnemployment - p.naturalUnemployment) + p.supplyShock;
   const unemploymentGap = effectiveUnemployment - p.naturalUnemployment;
   const inflationSurprise = inflation - p.expectedInflation;
   return {
-    valid: true, validationMessage: "",
+    valid: true, validationMessage: effectiveUnemployment === rawUnemployment ? "" : "The employment scenario reached the bound of the 0%–100% unemployment range.",
     inflation: r(inflation), effectiveUnemployment: r(effectiveUnemployment), unemploymentGap: r(unemploymentGap), inflationSurprise: r(inflationSurprise),
     shortRunPosition: unemploymentGap < -0.1 ? "Below natural unemployment" : unemploymentGap > 0.1 ? "Above natural unemployment" : "At natural unemployment",
     movement: p.supplyShock !== 0 || p.expectedInflation !== DEFAULT_PHILLIPS.expectedInflation ? "SRPC shifts" : "Movement along the SRPC",
@@ -35,8 +36,9 @@ export function calculatePhillips(p: PhillipsParameters) {
 
 export function phillipsChartData(p: PhillipsParameters) {
   if (!calculatePhillips(p).valid) return [{ unemployment: 0, srpc: 0, baseline: 0 }, { unemployment: 10, srpc: 0, baseline: 0 }];
+  const extent = Math.max(15, calculatePhillips(p).effectiveUnemployment, p.naturalUnemployment);
   return Array.from({ length: 31 }, (_, index) => {
-    const unemployment = index / 2;
+    const unemployment = extent * index / 30;
     return {
       unemployment: r(unemployment),
       srpc: r(p.expectedInflation - p.sensitivity * (unemployment - p.naturalUnemployment) + p.supplyShock),

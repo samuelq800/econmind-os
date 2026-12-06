@@ -8,6 +8,7 @@ import {
   Legend,
   PolarAngleAxis,
   PolarGrid,
+  PolarRadiusAxis,
   Radar,
   RadarChart,
   ResponsiveContainer,
@@ -15,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, CloudUpload, FlaskConical, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
+import { CheckCircle2, CloudUpload, FlaskConical, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { FavoriteModelButton } from "@/components/models/favorite-model-button";
 import { ParameterControl } from "@/components/models/parameter-control";
@@ -23,11 +24,10 @@ import { PolicyTransmissionMap } from "@/components/models/policy-transmission-m
 import { ExpandableAnalysisPanel } from "@/components/models/expandable-analysis-panel";
 import { ModelIntroduction } from "@/components/models/model-introduction";
 import { MechanismChain } from "@/components/models/mechanism-chain";
-import { OutcomeComparison } from "@/components/models/outcome-comparison";
-import { PersonalPolicyLab } from "@/components/sandbox/personal-policy-lab";
+import { PersonalPolicyLab, type SandboxPrediction } from "@/components/sandbox/personal-policy-lab";
 import { Button } from "@/components/ui/button";
-import { BASELINE_INDICATORS, BASELINE_PARAMETERS, POLICY_DEFINITIONS } from "@/lib/economics/sandbox/defaults";
-import { interpretSandbox } from "@/lib/economics/sandbox/interpretation";
+import { BASELINE_PARAMETERS, POLICY_DEFINITIONS, SANDBOX_FORMULA_VERSION } from "@/lib/economics/sandbox/defaults";
+import { interpretSandbox, sandboxImpact } from "@/lib/economics/sandbox/interpretation";
 import { SANDBOX_PRESETS } from "@/lib/economics/sandbox/presets";
 import { sanitizeParameters, simulateSandbox } from "@/lib/economics/sandbox/simulation";
 import type { IndicatorKey, PolicyCategory, SandboxParameters, SandboxResult } from "@/lib/economics/sandbox/types";
@@ -39,10 +39,12 @@ import { getModelRun, saveModelRun } from "@/lib/supabase/data";
 
 const categories: PolicyCategory[] = ["Fiscal Policy", "Monetary Policy", "Market Regulation", "Environmental Policy", "Trade Policy"];
 const indicatorLabels: Record<IndicatorKey, string> = {
-  gdpIndex: "GDP Index",
+  gdpIndex: "GDP index",
   inflationRate: "Inflation Rate",
   unemploymentRate: "Unemployment Rate",
-  governmentRevenue: "Government Revenue",
+  governmentRevenue: "Public receipts",
+  governmentExpenditure: "Public expenditure",
+  fiscalBalance: "Fiscal balance",
   consumerWelfare: "Consumer Welfare",
   firmProfit: "Firm Profit",
   carbonEmissions: "Carbon Emissions",
@@ -50,10 +52,25 @@ const indicatorLabels: Record<IndicatorKey, string> = {
 };
 const percentIndicators = new Set<IndicatorKey>(["inflationRate", "unemploymentRate"]);
 const format = (value: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(value);
+const indicatorKeys = Object.keys(indicatorLabels) as IndicatorKey[];
+const defaultReference = { name: "Standard baseline", parameters: BASELINE_PARAMETERS };
+type SandboxReference = typeof defaultReference;
+
+function indicatorValue(key: IndicatorKey, value: number) {
+  return percentIndicators.has(key) ? `${format(value)}%` : format(value);
+}
+
+function indicatorDelta(key: IndicatorKey, value: number) {
+  return `${signed(value)} ${percentIndicators.has(key) ? "pp" : "pts"}`;
+}
 
 export default function SandboxPage() {
   const { user, openAuth } = useAuth();
   const [draft, setDraft] = usePersistentState<SandboxParameters>("econmind:sandbox:draft", BASELINE_PARAMETERS);
+  const [reference, setReference] = usePersistentState<SandboxReference>("econmind:sandbox:reference", defaultReference);
+  const [prediction, setPrediction] = usePersistentState<SandboxPrediction | null>("econmind:sandbox:prediction", null);
+  const [selectedIndicator, setSelectedIndicator] = useState<IndicatorKey>("inflationRate");
+  const [legacyResults, setLegacyResults] = useState<Record<string, unknown> | null>(null);
   const [scenarioName, setScenarioName] = useState("");
   const [activePreset, setActivePreset] = useState("custom");
   const [busy, setBusy] = useState(false);
@@ -61,6 +78,9 @@ export default function SandboxPage() {
   const [error, setError] = useState("");
 
   const result = useMemo(() => simulateSandbox(draft), [draft]);
+  const a = useMemo(() => simulateSandbox(reference.parameters), [reference]);
+  const changes = POLICY_DEFINITIONS.filter(({ key }) => a.parameters[key] !== result.parameters[key]);
+  const impactData = sandboxImpact(result, selectedIndicator, a);
   const interpretation = useMemo(() => interpretSandbox(result), [result]);
   const latestChange = useParameterChange(draft, "sandbox");
   const mechanism = latestChange
@@ -78,25 +98,43 @@ export default function SandboxPage() {
         const parameters = sanitizeParameters(run.parameters as Partial<SandboxParameters>);
         setDraft(parameters);
         setScenarioName(run.name);
-        setMessage(`Loaded “${run.name}”. Results updated live.`);
+        const savedReference = run.metadata.reference as Partial<SandboxReference> | undefined;
+        setReference(savedReference?.parameters && typeof savedReference.name === "string"
+          ? { name: savedReference.name, parameters: sanitizeParameters(savedReference.parameters) }
+          : defaultReference);
+        const savedPrediction = run.metadata.prediction as Partial<SandboxPrediction> | undefined;
+        setPrediction(savedPrediction?.indicator && indicatorKeys.includes(savedPrediction.indicator)
+          && typeof savedPrediction.text === "string" && typeof savedPrediction.objective === "string"
+          ? { indicator: savedPrediction.indicator, text: savedPrediction.text, objective: savedPrediction.objective }
+          : null);
+        setLegacyResults(run.metadata.formula_version === SANDBOX_FORMULA_VERSION ? null : run.results);
+        setMessage(`Loaded “${run.name}”.`);
       })
       .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load the scenario."); });
     return () => { active = false; };
-  }, [user, setDraft]);
+  }, [user, setDraft, setPrediction, setReference]);
 
   const radarData = [
-    ["Growth", 100, result.radar.growth],
-    ["Employment", 100, result.radar.employment],
-    ["Price stability", 100, result.radar.priceStability],
-    ["Consumer welfare", 100, result.radar.consumerWelfare],
-    ["Firm profit", 100, result.radar.firmProfit],
-    ["Environment", 100, result.radar.environmentalPerformance],
+    ["Output", a.radar.growth, result.radar.growth],
+    ["Employment", a.radar.employment, result.radar.employment],
+    ["Price stability", a.radar.priceStability, result.radar.priceStability],
+    ["Consumer welfare", a.radar.consumerWelfare, result.radar.consumerWelfare],
+    ["Firm profit", a.radar.firmProfit, result.radar.firmProfit],
+    ["Environment", a.radar.environmentalPerformance, result.radar.environmentalPerformance],
   ].map(([dimension, baseline, current]) => ({ dimension, baseline, current }));
 
-  const impactData = [...result.contributions]
-    .sort((a, b) => Object.values(b.values).reduce((sum, value) => sum + Math.abs(value ?? 0), 0) - Object.values(a.values).reduce((sum, value) => sum + Math.abs(value ?? 0), 0))
-    .slice(0, 7)
-    .map((item) => ({ policy: `${item.kind === "interaction" ? "↔ " : ""}${item.label}`, GDP: item.values.gdpIndex ?? 0, Revenue: item.values.governmentRevenue ?? 0, Emissions: item.values.carbonEmissions ?? 0 }));
+  function setBaseline(name: string, parameters: SandboxParameters) {
+    setReference({ name, parameters });
+    setPrediction(null);
+  }
+
+  function loadBrief(name: string, parameters: Partial<SandboxParameters>, overlay: boolean) {
+    const next = sanitizeParameters({ ...(overlay ? result.parameters : BASELINE_PARAMETERS), ...parameters });
+    setDraft(next);
+    setActivePreset("custom");
+    if (!overlay) setBaseline(name, next);
+    setMessage(overlay ? `${name} settings applied to B.` : `${name} is now the starting point for A and B.`);
+  }
 
   function update(key: keyof SandboxParameters, value: number) {
     setDraft((current) => sanitizeParameters({ ...current, [key]: value }));
@@ -130,7 +168,13 @@ export default function SandboxPage() {
         name: scenarioName.trim(),
         parameters: result.parameters,
         results: result.indicators,
-        metadata: { scenario_type: activePreset, interpretation_summary: interpretation.summary },
+        metadata: {
+          scenario_type: activePreset,
+          formula_version: SANDBOX_FORMULA_VERSION,
+          reference,
+          prediction,
+          interpretation_summary: interpretation.summary,
+        },
       });
       setMessage(`“${scenarioName.trim()}” was saved to your workspace.`);
       setScenarioName("");
@@ -156,7 +200,11 @@ export default function SandboxPage() {
         <div className="mx-auto mt-7 max-w-[1500px]"><ModelIntroduction modelKey="sandbox" modelLabel="Economic Sandbox" /></div>
       </header>
 
-      <PersonalPolicyLab onApply={(parameters) => { setDraft((current) => sanitizeParameters({ ...current, ...parameters })); setActivePreset("custom"); setMessage("Policy Lab brief applied. Results updated live."); }} />
+      <PersonalPolicyLab prediction={prediction} onApply={loadBrief} onPredict={(next) => {
+        setReference({ name: next.objective, parameters: result.parameters });
+        setPrediction(next);
+        setSelectedIndicator(next.indicator);
+      }} />
 
       <div className="mx-auto grid max-w-[1600px] gap-5 p-4 sm:p-6 xl:grid-cols-[320px_minmax(0,1fr)_340px] xl:items-start">
         <aside className="scroll-slim rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
@@ -166,37 +214,117 @@ export default function SandboxPage() {
         </aside>
 
         <section className="min-w-0 space-y-5">
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4"><p className="flex items-center gap-2 text-xs font-bold"><span className="size-2 animate-pulse rounded-full bg-[var(--accent)]" />Live system state</p><p className="mt-1 text-[10px] text-[var(--ink-muted)]">Indicators, charts, and interpretation recalculate locally with every control change. No snapshot or database write is created.</p></div>
-
-          <div className="grid items-stretch gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">{[`${result.directContributions.length} active policies`, "Direct effects", `${result.interactionContributions.length} active combinations`, "Total indicators"].map((label, index) => <div key={label} className="contents"><div className={`grid min-h-16 place-items-center rounded-lg p-3 text-center text-[10px] font-bold ${index === 3 ? "bg-[var(--accent)] text-white" : index === 2 ? "bg-[var(--amber-soft)] text-[var(--amber)]" : "bg-[var(--canvas)]"}`}>{label}</div>{index < 3 && <ArrowRight className="mx-auto self-center text-[var(--ink-faint)]" size={14} />}</div>)}</div>
-
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{(Object.keys(result.indicators) as IndicatorKey[]).map((key) => <IndicatorCard key={key} indicatorKey={key} value={result.indicators[key]} baseline={BASELINE_INDICATORS[key]} />)}</div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <ChartPanel title="Baseline vs current scenario" subtitle="Standardized performance scores; baseline = 100"><div className="h-[340px]"><ResponsiveContainer width="100%" height="100%"><RadarChart data={radarData} outerRadius="70%"><PolarGrid stroke="var(--line)" /><PolarAngleAxis dataKey="dimension" tick={{ fill: "var(--ink-muted)", fontSize: 9 }} /><Radar name="Baseline" dataKey="baseline" stroke="var(--ink-faint)" fill="var(--ink-faint)" fillOpacity={0.06} strokeDasharray="4 4" /><Radar name="Current" dataKey="current" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.16} /><Legend wrapperStyle={{ fontSize: 10 }} /><Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8, fontSize: 10 }} /></RadarChart></ResponsiveContainer></div></ChartPanel>
-            <ChartPanel title="Policy impact contributions" subtitle="Direct and interaction contributions are shown before the clamped total"><div className="h-[340px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={impactData} layout="vertical" margin={{ top: 8, right: 12, left: 22, bottom: 8 }}><CartesianGrid stroke="var(--line)" strokeDasharray="3 4" horizontal={false} /><XAxis type="number" tick={{ fill: "var(--ink-muted)", fontSize: 9 }} /><YAxis dataKey="policy" type="category" width={86} tick={{ fill: "var(--ink-muted)", fontSize: 9 }} /><Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8, fontSize: 10 }} /><Legend wrapperStyle={{ fontSize: 10 }} /><Bar dataKey="GDP" fill="var(--blue)" /><Bar dataKey="Revenue" fill="var(--accent)" /><Bar dataKey="Emissions" fill="var(--amber)" /></BarChart></ResponsiveContainer></div></ChartPanel>
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold">Scenario comparison</h2>
+                <p className="mt-1 text-xs text-[var(--ink-muted)]">A · {reference.name} <span aria-hidden="true">/</span> B · Live scenario</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setBaseline("Custom reference", result.parameters)}>Set B as A</Button>
+                <Button variant="ghost" size="sm" onClick={() => { setDraft(a.parameters); setActivePreset("custom"); }} disabled={!changes.length}>Restore B from A</Button>
+                <Button variant="ghost" size="sm" onClick={() => setBaseline(defaultReference.name, defaultReference.parameters)}>Use standard A</Button>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-3 2xl:grid-cols-4">
+              {indicatorKeys.map((key) => (
+                <button key={key} type="button" aria-pressed={selectedIndicator === key} onClick={() => setSelectedIndicator(key)}
+                  className="rounded-lg border border-[var(--line)] p-3 text-left aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent-soft)]">
+                  <span className="block text-[11px] font-semibold text-[var(--ink-muted)]">{indicatorLabels[key]}</span>
+                  <span className="mt-1 block text-xs tabular-nums">A {indicatorValue(key, a.indicators[key])}</span>
+                  <span className="block text-sm font-bold tabular-nums">B {indicatorValue(key, result.indicators[key])}</span>
+                  <span className="block text-xs tabular-nums">Δ {indicatorDelta(key, result.indicators[key] - a.indicators[key])}</span>
+                  {result.clampAdjustments[key] !== undefined && <span className="mt-1 block text-xs text-[var(--amber)]">Bound applied</span>}
+                </button>
+              ))}
+            </div>
+            {changes.length > 0 ? (
+              <details className="mt-4 text-xs">
+                <summary className="cursor-pointer font-semibold">{changes.length} policy {changes.length === 1 ? "change" : "changes"} from A</summary>
+                <ul className="mt-2 space-y-1 text-[var(--ink-muted)]">{changes.map(({ key, label, unit }) => (
+                  <li key={key}>{label} · {format(a.parameters[key])}{unit} → {format(result.parameters[key])}{unit}</li>
+                ))}</ul>
+              </details>
+            ) : <p className="mt-4 text-xs text-[var(--ink-muted)]">A and B have the same policy settings.</p>}
           </div>
+
+          {prediction && (
+            <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+              <h2 className="text-sm font-bold">Prediction check · {prediction.objective}</h2>
+              <blockquote className="mt-2 text-sm text-[var(--ink-muted)]">{prediction.text}</blockquote>
+              <p className="mt-2 text-xs">Observed {indicatorLabels[prediction.indicator].toLowerCase()} change · <strong>{indicatorDelta(prediction.indicator, result.indicators[prediction.indicator] - a.indicators[prediction.indicator])}</strong></p>
+            </section>
+          )}
+
+          <ChartPanel title={`${indicatorLabels[selectedIndicator]} · contribution breakdown`} subtitle="Each bar shows the change in a policy's contribution from A to B.">
+            {impactData.length ? (
+              <>
+                <div style={{ height: Math.max(210, impactData.length * 30 + 44) }} aria-hidden="true">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={impactData} layout="vertical" margin={{ top: 8, right: 20, bottom: 8, left: 12 }}>
+                      <CartesianGrid stroke="var(--line)" strokeDasharray="3 4" horizontal={false} />
+                      <XAxis type="number" tick={{ fill: "var(--ink-muted)", fontSize: 10 }} />
+                      <YAxis dataKey="label" type="category" width={120} tick={{ fill: "var(--ink-muted)", fontSize: 10 }} />
+                      <Tooltip formatter={(value) => indicatorDelta(selectedIndicator, Number(value))} />
+                      <Bar dataKey="value" name="Contribution" fill="var(--accent)" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <ul className="grid gap-1 text-xs sm:grid-cols-2" aria-label="Numerical contributions">
+                  {impactData.map(({ label, kind, value }) => (
+                    <li key={label} className="flex justify-between gap-2 rounded-md bg-[var(--canvas)] px-2 py-1">
+                      <span>{label}{kind === "interaction" ? " (interaction)" : ""}</span>
+                      <strong className="whitespace-nowrap tabular-nums">{indicatorDelta(selectedIndicator, value)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : <p className="py-3 text-sm text-[var(--ink-muted)]">No contributions changed for this indicator.</p>}
+            {result.clampAdjustments[selectedIndicator] !== undefined && (
+              <p className="mt-3 text-xs text-[var(--amber)]">B before bounds · {indicatorValue(selectedIndicator, result.unclampedIndicators[selectedIndicator])}</p>
+            )}
+            {["governmentRevenue", "governmentExpenditure", "fiscalBalance"].includes(selectedIndicator) && (
+              <p className="mt-3 text-xs text-[var(--ink-muted)]">Fiscal points use a shared scale. Receipts minus expenditure equals the fiscal balance.</p>
+            )}
+          </ChartPanel>
+
+          <ChartPanel title="Scenario profiles" subtitle="Teaching scores on a fixed scale, relative to the standard baseline.">
+            <div className="h-[300px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={radarData} outerRadius="70%">
+                  <PolarGrid stroke="var(--line)" />
+                  <PolarRadiusAxis domain={[0, 140]} tick={false} />
+                  <PolarAngleAxis dataKey="dimension" tick={{ fill: "var(--ink-muted)", fontSize: 10 }} />
+                  <Radar name="Scenario A" dataKey="baseline" stroke="var(--ink-faint)" fillOpacity={0} strokeDasharray="4 4" />
+                  <Radar name="Scenario B" dataKey="current" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.16} />
+                  <Legend />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartPanel>
+          {legacyResults && (
+            <details className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 text-xs">
+              <summary className="cursor-pointer font-bold">Recorded results · legacy formula</summary>
+              <p className="mt-2 text-[var(--ink-muted)]">B uses the current formula. These are the original saved values.</p>
+              <dl className="mt-2 grid gap-1 sm:grid-cols-2">{indicatorKeys.filter((key) => typeof legacyResults[key] === "number").map((key) => (
+                <div key={key} className="flex justify-between gap-2"><dt>{indicatorLabels[key]}</dt><dd>{indicatorValue(key, Number(legacyResults[key]))}</dd></div>
+              ))}</dl>
+            </details>
+          )}
           <PolicyTransmissionMap result={result} />
           <ContributionBreakdown result={result} />
           <MechanismChain modelKey="sandbox" parameters={draft} steps={mechanism} modelLabel="Economic Sandbox" />
-          <OutcomeComparison current={result.indicators} defaultBaseline={BASELINE_INDICATORS} metrics={Object.keys(result.indicators)} modelLabel="Economic Sandbox" />
+
         </section>
 
         <aside className="space-y-5 xl:sticky xl:top-20">
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5"><h2 className="text-sm font-bold">Rule-based interpretation</h2><InterpretationGroup title="Main effects" items={interpretation.mainEffects} /><InterpretationGroup title="Trade-offs" items={interpretation.tradeOffs} /><InterpretationGroup title="Warnings" items={interpretation.warnings} warning /></div>
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5"><h2 className="text-sm font-bold">Changes from standard settings</h2><InterpretationGroup title="Main effects" items={interpretation.mainEffects} /><InterpretationGroup title="Trade-offs" items={interpretation.tradeOffs} /><InterpretationGroup title="Warnings" items={interpretation.warnings} warning /></div>
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5"><div className="flex items-center gap-2"><CloudUpload size={15} className="text-[var(--accent)]" /><h2 className="text-sm font-bold">Save scenario</h2></div><p className="mt-2 text-[11px] leading-5 text-[var(--ink-muted)]">Only this deliberate save writes a scenario row to Supabase.</p><input value={scenarioName} onChange={(event) => { setScenarioName(event.target.value); setError(""); }} maxLength={120} placeholder={user ? "Scenario name" : "Sign in to save"} disabled={!user || busy} className="mt-3 h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--canvas)] px-3 text-sm outline-none focus:border-[var(--accent)] disabled:opacity-60" /><Button className="mt-2 w-full" onClick={() => void saveScenario()} disabled={busy}>{busy ? <LoaderCircle className="animate-spin" size={14} /> : <CloudUpload size={14} />}{user ? "Save to workspace" : "Sign in to save"}</Button>{message && <p className="mt-3 flex gap-2 text-[11px] leading-5 text-[var(--accent)]"><CheckCircle2 className="mt-0.5 shrink-0" size={13} />{message}</p>}{error && <p role="alert" className="mt-3 text-[11px] leading-5 text-[var(--red)]">{error}</p>}</div>
           <div className="rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-4"><div className="flex gap-3"><FlaskConical className="shrink-0 text-[var(--accent)]" size={17} /><p className="text-[10px] leading-5 text-[var(--ink-muted)]">Every coefficient is standardized and deterministic. The model communicates direction and trade-offs, not empirical causal estimates.</p></div></div>
         </aside>
       </div>
     </main>
   );
-}
-
-function IndicatorCard({ indicatorKey, value, baseline }: { indicatorKey: IndicatorKey; value: number; baseline: number }) {
-  const delta = value - baseline;
-  const percent = baseline === 0 ? 0 : delta / Math.abs(baseline) * 100;
-  const Direction = delta > 0.005 ? ArrowUpRight : delta < -0.005 ? ArrowDownRight : ArrowRight;
-  return <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4"><p className="text-[9px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">{indicatorLabels[indicatorKey]}</p><p className="mt-2 text-xl font-bold tabular-nums">{format(value)}{percentIndicators.has(indicatorKey) ? "%" : ""}</p><p className={`mt-2 flex items-center gap-1 text-[10px] font-bold ${delta > 0.005 ? "text-[var(--accent)]" : delta < -0.005 ? "text-[var(--red)]" : "text-[var(--ink-faint)]"}`}><Direction size={12} />{delta > 0 ? "+" : ""}{format(delta)} · {percent > 0 ? "+" : ""}{format(percent)}%</p><p className="mt-1 text-[9px] text-[var(--ink-faint)]">Simulated {percentIndicators.has(indicatorKey) ? "rate" : "index"}</p></div>;
 }
 
 function ChartPanel({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {

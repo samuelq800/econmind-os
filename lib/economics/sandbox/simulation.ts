@@ -13,7 +13,11 @@ const round = (value: number, digits = 2) => Math.round((value + Number.EPSILON)
 export function sanitizeParameters(input: Partial<SandboxParameters>): SandboxParameters {
   const output = { ...BASELINE_PARAMETERS };
   for (const definition of POLICY_DEFINITIONS) {
-    output[definition.key] = round(clampValue(Number(input[definition.key] ?? BASELINE_PARAMETERS[definition.key]), definition.min, definition.max));
+    const value = input[definition.key];
+    const supportedValue = typeof value === "number" && Number.isFinite(value)
+      ? value
+      : BASELINE_PARAMETERS[definition.key];
+    output[definition.key] = round(clampValue(supportedValue, definition.min, definition.max));
   }
   return output;
 }
@@ -29,6 +33,15 @@ function radarScores(indicators: SandboxIndicators): RadarScores {
   };
 }
 
+function withFiscalBalance(contribution: PolicyContribution): PolicyContribution {
+  const { governmentRevenue, governmentExpenditure } = contribution.values;
+  if (governmentRevenue === undefined && governmentExpenditure === undefined) return contribution;
+  return {
+    ...contribution,
+    values: { ...contribution.values, fiscalBalance: (governmentRevenue ?? 0) - (governmentExpenditure ?? 0) },
+  };
+}
+
 export function simulateSandbox(input: Partial<SandboxParameters>): SandboxResult {
   const parameters = sanitizeParameters(input);
   const directContributions: PolicyContribution[] = [
@@ -37,8 +50,8 @@ export function simulateSandbox(input: Partial<SandboxParameters>): SandboxResul
     ...laborContributions(parameters),
     ...environmentalContributions(parameters),
     ...tradeContributions(parameters),
-  ].filter((contribution) => Object.values(contribution.values).some((value) => Math.abs(value ?? 0) > 0.001));
-  const interactionContributions = calculateInteractions(parameters).filter((contribution) => Object.values(contribution.values).some((value) => Math.abs(value ?? 0) > 0.001));
+  ].map(withFiscalBalance).filter((contribution) => Object.values(contribution.values).some((value) => Math.abs(value ?? 0) > 0.001));
+  const interactionContributions = calculateInteractions(parameters).map(withFiscalBalance).filter((contribution) => Object.values(contribution.values).some((value) => Math.abs(value ?? 0) > 0.001));
   const contributions: PolicyContribution[] = [...directContributions, ...interactionContributions];
 
   const indicators = { ...BASELINE_INDICATORS };
@@ -51,11 +64,14 @@ export function simulateSandbox(input: Partial<SandboxParameters>): SandboxResul
   const unclampedIndicators = { ...indicators };
   const clampAdjustments: Partial<SandboxIndicators> = {};
   for (const key of Object.keys(indicators) as IndicatorKey[]) {
-    const [minimum, maximum] = INDICATOR_LIMITS[key];
-    indicators[key] = round(clampValue(indicators[key], minimum, maximum));
-    const adjustment = round(indicators[key] - unclampedIndicators[key]);
-    if (Math.abs(adjustment) > 0.0001) clampAdjustments[key] = adjustment;
+    const bounded = clampValue(indicators[key], ...INDICATOR_LIMITS[key]);
+    const adjustment = round(bounded - indicators[key]);
+    if (adjustment !== 0) clampAdjustments[key] = adjustment;
+    indicators[key] = round(bounded);
   }
+  indicators.fiscalBalance = round(indicators.governmentRevenue - indicators.governmentExpenditure);
+  const fiscalAdjustment = round((clampAdjustments.governmentRevenue ?? 0) - (clampAdjustments.governmentExpenditure ?? 0));
+  if (fiscalAdjustment !== 0) clampAdjustments.fiscalBalance = fiscalAdjustment;
 
   return {
     parameters,
