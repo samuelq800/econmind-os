@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: READBACK_WORLD_V2_NODE_REGISTRATION_ONLY or RELEASE_WORLD_V2_NODE_REGISTRATION_ONCE
+        description: REVIEW_WORLD_V2_SEASON1_SCOPED_READBACK, READBACK_WORLD_V2_NODE_REGISTRATION_ONLY, or RELEASE_WORLD_V2_NODE_REGISTRATION_ONCE
         type: string
         required: true
 
@@ -12,12 +12,45 @@ permissions:
   contents: read
 
 concurrency:
-  group: supabase-production
+  group: ${{ inputs.confirmation == 'REVIEW_WORLD_V2_SEASON1_SCOPED_READBACK' && 'world-v2-season1-scoped-readback-review' || 'supabase-production' }}
   cancel-in-progress: false
 
 jobs:
+  season1-scoped-readback-review:
+    if: github.repository == 'samuelq800/econmind-os' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/season1-scoped-readback-release-review' && inputs.confirmation == 'REVIEW_WORLD_V2_SEASON1_SCOPED_READBACK'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Verify immutable scoped readback source offline
+        run: |
+          mkdir -p artifacts/season1-scoped-readback-review
+          node scripts/review-world-v2-season1-scoped-readback.mjs --dry-run > artifacts/season1-scoped-readback-review/plan.json
+      - name: Fetch the pinned World fixtures for the isolated test
+        run: |
+          fixture="$RUNNER_TEMP/world-seed-readback-fixture"
+          git init "$fixture"
+          git -C "$fixture" fetch --depth 1 --no-tags https://github.com/samuelq800/econmind-os-world-simulation.git 4831f00cb0006141f19d28a1e8b51dd0dbabbefd
+          printf 'WORLD_SEED_READBACK_FIXTURE_ROOT=%s\n' "$fixture" >> "$GITHUB_ENV"
+          docker pull postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+      - name: Rehearse guarded apply and rollback on disposable PostgreSQL
+        run: |
+          node --test scripts/test-world-v2-season1-scoped-readback-review.mjs > artifacts/season1-scoped-readback-review/test.log
+          cat artifacts/season1-scoped-readback-review/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: season1-scoped-readback-release-review
+          path: artifacts/season1-scoped-readback-review
+          if-no-files-found: error
+
   release:
-    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main'
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'READBACK_WORLD_V2_NODE_REGISTRATION_ONLY' || inputs.confirmation == 'RELEASE_WORLD_V2_NODE_REGISTRATION_ONCE')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

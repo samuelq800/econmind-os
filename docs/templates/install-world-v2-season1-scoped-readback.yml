@@ -1,0 +1,66 @@
+# Review-only template. Keep outside .github/workflows until the repository
+# owner verifies the protected Environment and the installer transport.
+name: World V2 Season 1 scoped readback installation gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: PREPARE_WORLD_V2_SEASON1_SCOPED_READBACK_INSTALL
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+
+jobs:
+  verify-environment:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PREPARE_WORLD_V2_SEASON1_SCOPED_READBACK_INSTALL'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      environment: ${{ steps.preflight.outputs.environment }}
+      protection_sha256: ${{ steps.preflight.outputs.protection_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: preflight
+        name: Verify existing Environment, review and pinned SQL
+        env:
+          GITHUB_READ_ONLY_TOKEN: ${{ github.token }}
+          WORLD_V2_SCOPED_READBACK_OWNER_BINDING: ${{ vars.WORLD_V2_SCOPED_READBACK_OWNER_BINDING }}
+        run: node scripts/check-world-v2-season1-install-protection.mjs --verify-before-environment
+
+  prepare-install:
+    needs: verify-environment
+    if: success() && needs.verify-environment.result == 'success' && needs.verify-environment.outputs.environment == 'supabase-production' && needs.verify-environment.outputs.protection_sha256 != '' && github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PREPARE_WORLD_V2_SEASON1_SCOPED_READBACK_INSTALL'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: ${{ needs.verify-environment.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Recheck protection and native approval before rendering the install transaction
+        env:
+          GITHUB_READ_ONLY_TOKEN: ${{ github.token }}
+          WORLD_V2_SCOPED_READBACK_OWNER_BINDING: ${{ vars.WORLD_V2_SCOPED_READBACK_OWNER_BINDING }}
+          SCOPED_READBACK_PROTECTION_SHA256: ${{ needs.verify-environment.outputs.protection_sha256 }}
+        run: node scripts/check-world-v2-season1-install-protection.mjs --render-after-approval
+      # No database step in this candidate. The verified release publisher
+      # and independent audit reader must be reviewed and bound separately.
