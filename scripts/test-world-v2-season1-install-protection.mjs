@@ -7,6 +7,7 @@ import {
   verifyScopedInstallBoundary,
 } from "./check-world-v2-season1-install-protection.mjs";
 import { releaseBinding } from "./review-world-v2-season1-scoped-readback.mjs";
+import { scopedManifestDigest } from "./season1-scoped-readback-manifest.mjs";
 
 const prefix = "/repos/samuelq800/econmind-os";
 const envPath = prefix + "/environments/supabase-production";
@@ -541,6 +542,10 @@ test("workflow template has no registered dispatch and requires a verified dynam
     /name: \$\{\{ needs\.verify-environment\.outputs\.environment \}\}/u,
   );
   assert.doesNotMatch(candidate, /secrets\.|SUPABASE_ACCESS_TOKEN|\bpsql\b/u);
+  assert.match(
+    candidate,
+    /run-name: Scoped readback manifest \$\{\{ inputs\.manifest_sha256 \}\}/u,
+  );
   await assert.rejects(
     readFile(
       new URL(
@@ -550,4 +555,47 @@ test("workflow template has no registered dispatch and requires a verified dynam
     ),
     { code: "ENOENT" },
   );
+});
+
+test("the native approval is bound to a specific reviewed rollback manifest and run title", async () => {
+  const input = fixture();
+  const manifest = {
+    ...Object.fromEntries(
+      Object.entries(releaseBinding).filter(([key]) => key !== "sourceCommit"),
+    ),
+    repository: input.run.repository,
+    ref: input.run.ref,
+    environmentId: input.binding.environmentId,
+    commit: input.binding.installCommit,
+    baselineSha256: input.binding.baselineSha256,
+    operation: "rollback",
+    installerLogin: "fixture_release_installer",
+    targetBindingRef: "fixture-target",
+    installerBindingRef: "fixture-installer",
+    auditBindingRef: "fixture-audit",
+    expiresAt: new Date(Date.now() + 600_000).toISOString(),
+  };
+  const manifestSha256 = scopedManifestDigest(manifest);
+  input.binding.authorizedManifestSha256 = manifestSha256;
+  await assert.rejects(
+    verifyScopedInstallBoundary(input),
+    /GITHUB_REVIEW_OR_INSTALL_RUN_UNVERIFIED/,
+  );
+  input.evidence.get(installPath).display_title =
+    "Scoped readback manifest " + manifestSha256;
+  const { protection } = await verifyScopedInstallBoundary(input);
+  const args = { ...input, priorProtection: protection };
+  await assert.rejects(
+    prepareApprovedScopedInstall({
+      ...args,
+      manifest: { ...manifest, operation: "install" },
+    }),
+    /MANIFEST_UNREVIEWED/,
+  );
+  const sql = await prepareApprovedScopedInstall({ ...args, manifest });
+  assert.match(
+    sql,
+    /drop function world_v2_season1_audit\.read_seed_snapshot/u,
+  );
+  assert.doesNotMatch(sql, /create role world_v2_season1_audit_owner/u);
 });

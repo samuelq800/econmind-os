@@ -1,7 +1,7 @@
 # Season 1 只读接口发布前保护接线
 
-状态 **HOLD**。本分支只提供待审工作流模板、只读核验器和无凭据夹具。模板未进入
-`.github/workflows`。它在完整核验后只生成安装事务文件，没有生产数据库调用。
+状态 **HOLD**。待审工作流模板位于 `docs/templates`，完成保护和原生审批核验后只生成
+事务文件。独立的执行器仅接受标记为一次性的原生 PostgreSQL 容器。
 
 ## 已读回的 GitHub 保护
 
@@ -27,6 +27,11 @@ Required reviewer 为 GitHub 用户 `samuelq800`（`258837680`），评审规则
    当前生产目录基线摘要、项目及身份关联到同一发布记录。完成这些核验后，由 owner
    提供仓库级变量 `WORLD_V2_SCOPED_READBACK_OWNER_BINDING`，并确认实际 Actions
    只读 token 能读取所需字段。同名 Environment 变量不得替换仓库级变量。
+   仓库级 `WORLD_V2_SCOPED_READBACK_MANIFEST` 对应一次安装或回滚。它固定仓库与
+   `main` 提交、Environment ID、项目与数据库、World/Seed/完整指纹、目录基线、
+   两份 SQL 指纹、安装登录、审计登录、三个身份/目标绑定引用和有效期限。所有者绑定
+   中的 `authorizedManifestSha256`、发起参数 `manifest_sha256` 和 GitHub run 名称
+   必须匹配同一份清单。回滚使用另一份清单及其本次原生审批。
 
 ## 证据和执行条件
 
@@ -52,8 +57,7 @@ Required reviewer 为 GitHub 用户 `samuelq800`（`258837680`），评审规则
 [工作流模板](templates/install-world-v2-season1-scoped-readback.yml) 的前置作业
 没有 `environment`，只使用 GitHub Actions 的只读 GitHub token。后继作业
 必须获得成功结果和经过核验的名称，才会解析动态 Environment。受保护阶段
-再次核对保护及 native 审批，再生成固定的 forward 安装 SQL。
-没有 SQL 执行、回滚调度、Supabase 凭据、种子写入或运行激活步骤。
+再次核对保护及原生审批，再渲染清单指明的安装或回滚事务。候选没有生产数据库传输。
 
 GitHub 以名称解析 Environment，预检与调度之间不存在原子“只引用既有 ID”
 操作。即使预检通过，后来删除并同名重建仍是控制面变化。候选保持未注册；
@@ -62,7 +66,28 @@ GitHub 以名称解析 Environment，预检与调度之间不存在原子“只�
 
 ```sh
 node --test scripts/test-world-v2-season1-install-protection.mjs
+WORLD_SEED_READBACK_FIXTURE_ROOT=/path/to/econmind-os-world-simulation \
+  node --test scripts/test-world-v2-season1-isolated-installer.mjs
 ```
 
-无凭据夹具使用已读回的公开保护字段，发起人、安装提交和生产目录摘要使用合成值。
-正式安装继续 HOLD，等候独立发起人、受保护的安装及审计身份的绑定和经审查的安装发布记录。
+第二条命令使用本机缓存的固定 Docker PostgreSQL 镜像、固定 World fixture 提交和两个随机
+SCRAM 口令，调用实际 `--isolated render|apply|reconcile|readback` 入口。执行器只读取
+一次性无网络容器，安装会话和独立审计会话各自验证实际登录。夹具票据用于隔离测试，
+生产审批仍以 GitHub 原生记录和已核验的生产绑定为准。
+
+- `render` 回执只记录渲染和摘要。`apply` 在执行前以排他创建的本地日志登记一次尝试，
+  在同一事务校验安装身份、批准期限及事务前后目录。只有 COMMIT 之后的固定回执才
+  确认数据库应答；错误、断线或回执不符均进入 HOLD。保留原日志以阻止相同操作重试。
+- `reconcile` 使用安装者的只读会话查看实际目录与固定基线。读到目标目录状态只能证明
+  当前状态，无法单凭该状态归因某次执行。只读调和不会重新提交安装，也不会自动回滚。
+- `readback` 使用另一条审计登录连接。限定范围内的 `OBSERVED` 只证实授权可见的 World
+  元数据。准入和运行开关在该接口中仍为 `UNKNOWN`，正式开局需要各自的独立证据。
+  回滚后应同时验证原目录已恢复、审计接口已移除及专用审计登录仍可连接。
+
+**PostgreSQL 17 的已验证阻塞。** 受限夹具发布者具有 `CREATEROLE` 和所需测试对象
+所有权，运行固定安装 SQL 时在函数所有权转移处被拒绝，目录摘要精确恢复。该版本在非超管
+创建角色时自动建立创建者的管理成员关系。额外授予 `SET ROLE` 即使能通过所有权转移，
+仍与固定目录校验对审计定义者零成员关系的要求冲突。正式继续需要经过另行审查的受限
+角色与对象所有权安排，以及相应新 SQL 指纹和验证回执。本候选保留现有 SQL 指纹和保护。
+正向 COMMIT、回滚 COMMIT 及异常应答走协议夹具；独立审计连接与拒绝路径在一次性原生库上实测，
+其中正向审计响应由明确标识的合成函数提供。 [PostgreSQL 17 角色属性](https://www.postgresql.org/docs/17/role-attributes.html)

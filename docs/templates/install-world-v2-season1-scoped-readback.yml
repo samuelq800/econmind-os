@@ -1,12 +1,17 @@
-# Review-only template. Keep outside .github/workflows until the repository
-# owner verifies the protected Environment and the installer transport.
+# Keep outside .github/workflows pending production role and transport review.
+# The protected job renders only; the executable installer is isolated-only.
 name: World V2 Season 1 scoped readback installation gate
+run-name: Scoped readback manifest ${{ inputs.manifest_sha256 }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: PREPARE_WORLD_V2_SEASON1_SCOPED_READBACK_INSTALL
+        description: RENDER_WORLD_V2_SEASON1_SCOPED_READBACK_TRANSITION
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA-256 of the exact owner-bound release manifest
         required: true
         type: string
 
@@ -20,7 +25,7 @@ concurrency:
 
 jobs:
   verify-environment:
-    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PREPARE_WORLD_V2_SEASON1_SCOPED_READBACK_INSTALL'
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RENDER_WORLD_V2_SEASON1_SCOPED_READBACK_TRANSITION'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -39,11 +44,13 @@ jobs:
         env:
           GITHUB_READ_ONLY_TOKEN: ${{ github.token }}
           WORLD_V2_SCOPED_READBACK_OWNER_BINDING: ${{ vars.WORLD_V2_SCOPED_READBACK_OWNER_BINDING }}
+          WORLD_V2_SCOPED_READBACK_MANIFEST: ${{ vars.WORLD_V2_SCOPED_READBACK_MANIFEST }}
+          SCOPED_READBACK_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
         run: node scripts/check-world-v2-season1-install-protection.mjs --verify-before-environment
 
   prepare-install:
     needs: verify-environment
-    if: success() && needs.verify-environment.result == 'success' && needs.verify-environment.outputs.environment == 'supabase-production' && needs.verify-environment.outputs.protection_sha256 != '' && github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PREPARE_WORLD_V2_SEASON1_SCOPED_READBACK_INSTALL'
+    if: success() && needs.verify-environment.result == 'success' && needs.verify-environment.outputs.environment == 'supabase-production' && needs.verify-environment.outputs.protection_sha256 != '' && github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'RENDER_WORLD_V2_SEASON1_SCOPED_READBACK_TRANSITION'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:
@@ -60,7 +67,7 @@ jobs:
         env:
           GITHUB_READ_ONLY_TOKEN: ${{ github.token }}
           WORLD_V2_SCOPED_READBACK_OWNER_BINDING: ${{ vars.WORLD_V2_SCOPED_READBACK_OWNER_BINDING }}
+          WORLD_V2_SCOPED_READBACK_MANIFEST: ${{ vars.WORLD_V2_SCOPED_READBACK_MANIFEST }}
+          SCOPED_READBACK_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
           SCOPED_READBACK_PROTECTION_SHA256: ${{ needs.verify-environment.outputs.protection_sha256 }}
         run: node scripts/check-world-v2-season1-install-protection.mjs --render-after-approval
-      # No database step in this candidate. The verified release publisher
-      # and independent audit reader must be reviewed and bound separately.

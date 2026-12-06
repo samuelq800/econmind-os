@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { verifyScopedManifest } from "./season1-scoped-readback-manifest.mjs";
 import {
   prepareScopedReadbackReview,
   releaseBinding,
@@ -176,6 +177,7 @@ export async function verifyScopedInstallBoundary({
       auditLogin: binding.auditLogin,
       forwardSha256: binding.forwardSha256,
       rollbackSha256: binding.rollbackSha256,
+      manifestSha256: binding.authorizedManifestSha256,
     }),
   );
 
@@ -213,7 +215,10 @@ export async function verifyScopedInstallBoundary({
     install.head_branch !== "main" ||
     install.event !== "workflow_dispatch" ||
     install.run_attempt !== 1 ||
-    install.status !== "in_progress"
+    install.status !== "in_progress" ||
+    (binding.authorizedManifestSha256 !== undefined &&
+      install.display_title !==
+        "Scoped readback manifest " + binding.authorizedManifestSha256)
   )
     stop("GITHUB_REVIEW_OR_INSTALL_RUN_UNVERIFIED");
 
@@ -277,13 +282,16 @@ export async function prepareApprovedScopedInstall({
   binding,
   run,
   priorProtection,
+  manifest,
 }) {
   if (typeof priorProtection !== "string" || !hex.test(priorProtection))
     stop("VERIFIED_ENVIRONMENT_PREFLIGHT_REQUIRED");
   await verifyScopedInstallBoundary({ get, binding, run, priorProtection });
+  if (manifest !== undefined || binding.authorizedManifestSha256 !== undefined)
+    verifyScopedManifest(manifest, binding);
   return renderScopedReadbackTransition({
     binding: releaseBinding,
-    operation: "forward",
+    operation: manifest?.operation === "rollback" ? "rollback" : "forward",
     baselineSha256: binding.baselineSha256,
   });
 }
@@ -328,11 +336,16 @@ async function main() {
     stop("SCOPED_INSTALL_PROTECTION_MODE_REQUIRED");
   const env = process.env;
   let binding;
+  let manifest;
   try {
     binding = JSON.parse(env.WORLD_V2_SCOPED_READBACK_OWNER_BINDING);
+    manifest = JSON.parse(env.WORLD_V2_SCOPED_READBACK_MANIFEST);
   } catch {
     stop("OWNER_RELEASE_BINDING_UNVERIFIED");
   }
+  const manifestSha256 = verifyScopedManifest(manifest, binding);
+  if (env.SCOPED_READBACK_MANIFEST_SHA256 !== manifestSha256)
+    stop("SCOPED_RELEASE_DISPATCH_MANIFEST_MISMATCH");
 
   if (
     mode === "--render-after-approval" &&
@@ -345,6 +358,7 @@ async function main() {
   const input = {
     get: githubReadOnly(env.GITHUB_READ_ONLY_TOKEN),
     binding,
+    manifest,
     run: {
       repository: env.GITHUB_REPOSITORY,
       repositoryId: Number(env.GITHUB_REPOSITORY_ID),
@@ -375,7 +389,10 @@ async function main() {
   }
   const sql = await prepareApprovedScopedInstall(input);
   await writeFile(
-    path.join(env.RUNNER_TEMP, "season1-scoped-readback-install.sql"),
+    path.join(
+      env.RUNNER_TEMP,
+      "season1-scoped-readback-" + manifest.operation + ".sql",
+    ),
     sql,
     {
       flag: "wx",
