@@ -127,8 +127,35 @@ WORLD_SEED_READBACK_FIXTURE_ROOT=/path/to/econmind-os-world-simulation \
   node --test --test-name-pattern 'independent supervisor' scripts/test-world-v2-season1-isolated-installer.mjs
 ```
 
-生产继续 HOLD。尚未验证 Supabase 中有受信且独立于发布作业的回收路径，可以持久记录
-目标、发布登录、临时成员和截止时间，在管理会话丢失或数据库恢复后继续到期检查，
-提交撤权并终止该发布登录的相关连接。数据库会话中的计时只用于演练，连接断开或数据库
-重启后不会自行恢复。实际预配置与清理权限、目录基线、两个身份绑定和正式审批仍待核实。
+## 数据库跨截止时间重启
+
+OS 主线的 `20260901010000_expire_live_world_anonymous_users.sql` 和
+`20260804000000_world_governance_continuous_upgrade.sql` 采用 `pg_cron`。对目标项目
+`vimksjrhaxdpnkvgsavz`，现有获授权的只读证据未覆盖扩展和调度器状态、作业执行角色、
+最近运行状态，均记为 `UNKNOWN`。登记目录回执只覆盖原有目录范围。本次未扩大该入口、
+查询作业命令或触发生产工作流。 [登记目录回执](https://github.com/samuelq800/econmind-os/actions/runs/47516953835)
+
+在新的 PostgreSQL 17.12 夹具中，先提交临时成员关系，再在授权截止前关闭数据库。
+截止后保留同一数据卷启动，按 PostgreSQL 系统标识与启动时钟验证为同一数据库的真实重启。
+尚未启动任何监管或 cron 回收。结果如下。
+
+| 恢复窗口中的检查                                   | 数据库实绩                                                                                    |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 在到期前由正常入口生成、到期后才送达的固定安装事务 | 数据库返回 `SCOPED_RELEASE_APPROVAL_EXPIRED`，未生成 COMMIT 回执，目录仍为 `PREPARED_EXACT`。 |
+| 原已提交的维护成员与所继承的对象管理权             | 授权仍有效，发布登录仍能执行测试表的无净变化 DDL。测试事务当即回滚，目录摘要精确未变。        |
+
+```sh
+WORLD_SEED_READBACK_FIXTURE_ROOT=/path/to/econmind-os-world-simulation \
+  node --test --test-name-pattern 'restart after expiry' scripts/test-world-v2-season1-isolated-installer.mjs
+```
+
+**当前维护授权方案不能上线。** 数据库内的批准期限只约束经过该门槛的事务。普通成员
+关系跨重启保留，已失效的发布登录仍具备继承的 DDL 权限。即便目标项目日后证实具有
+`pg_cron`，定时清理也无法保证服务恢复时立即拒绝这类写入。
+[Supabase Cron 状态来源](https://supabase.com/docs/guides/cron)
+· [PostgreSQL 成员授权](https://www.postgresql.org/docs/17/sql-grant.html)
+
+生产继续 HOLD。继续推进需在不保留跨事务维护成员关系的情况下，让唯一获准的数据库写入
+入口执行不可绕过的截止校验，或证明等效的数据库门控能够禁止重启后的所有失效管理写入。
+受控预配置和清理权、独立回收能力、实际目录基线、身份绑定与正式审批仍需生产证据。
 本候选没有生产管理或数据库传输。

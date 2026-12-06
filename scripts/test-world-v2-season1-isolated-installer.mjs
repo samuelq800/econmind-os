@@ -59,6 +59,7 @@ function approval({
   baselineSha256 = "b".repeat(64),
   operation = "install",
   staged = false,
+  expiresAt = new Date(Date.now() + 600_000).toISOString(),
 } = {}) {
   const fixed = Object.fromEntries(
     Object.entries(releaseBinding).filter(([key]) => key !== "sourceCommit"),
@@ -75,7 +76,7 @@ function approval({
     targetBindingRef: "docker-" + containerId,
     installerBindingRef: "installer-" + installer,
     auditBindingRef: "audit-" + reader,
-    expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    expiresAt,
     ...(staged && { stagedPlanSha256, stagedSchemaOwner: maintenance }),
   };
   return {
@@ -228,7 +229,7 @@ test("staged approval is isolated-only and binds the audited design and schema o
   }
 });
 
-async function stagedFixture(t) {
+async function stagedFixture(t, { restartable = false } = {}) {
   const fixtureRoot = process.env.WORLD_SEED_READBACK_FIXTURE_ROOT;
   assert(
     fixtureRoot,
@@ -253,7 +254,7 @@ async function stagedFixture(t) {
     }).trim();
   const containerId = docker([
     "run",
-    "--rm",
+    ...(restartable ? [] : ["--rm"]),
     "--detach",
     "--pull",
     "never",
@@ -267,16 +268,25 @@ async function stagedFixture(t) {
     "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=scram-sha-256",
     image,
   ]);
-  t.after(() => docker(["stop", containerId]));
-  for (let attempt = 0; ; attempt++) {
-    try {
-      docker(["exec", containerId, "pg_isready", "-q", "-h", "127.0.0.1"]);
-      break;
-    } catch (error) {
-      if (attempt === 29) throw error;
-      await delay(500);
+  t.after(() =>
+    docker(
+      restartable
+        ? ["rm", "--force", "--volumes", containerId]
+        : ["stop", containerId],
+    ),
+  );
+  const waitReady = async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        docker(["exec", containerId, "pg_isready", "-q", "-h", "127.0.0.1"]);
+        return;
+      } catch (error) {
+        if (attempt === 29) throw error;
+        await delay(500);
+      }
     }
-  }
+  };
+  await waitReady();
   const setup = (sql) =>
     docker(
       [
@@ -440,6 +450,23 @@ async function stagedFixture(t) {
     invokeTicket,
     result,
     assertOutsideWindow,
+    stopForRestart: restartable
+      ? () => {
+          docker(["stop", containerId]);
+          return docker([
+            "inspect",
+            "--format",
+            "{{.State.FinishedAt}}",
+            containerId,
+          ]);
+        }
+      : undefined,
+    startAfterRestart: restartable
+      ? async () => {
+          docker(["start", containerId]);
+          await waitReady();
+        }
+      : undefined,
   };
 }
 
@@ -943,6 +970,144 @@ select exists (
         auditConnectionPreserved: true,
         readOnlyReconciliation: "INSTALLED_EXACT",
         replay: "REFUSED",
+        productionRequests: 0,
+      }),
+    );
+  },
+);
+
+test(
+  "restart after expiry exposes the retained maintenance grant before supervision returns",
+  { timeout: 120_000 },
+  async (t) => {
+    const fixture = await stagedFixture(t, { restartable: true });
+    const { containerId, current, setup, start, writePassword } = fixture;
+    await fixture.manage("prepare");
+    const prepared = { ...start, state: "PREPARED_EXACT" };
+    assert.deepEqual(current(), prepared);
+    assert.equal(
+      setup("select count(*) from pg_extension where extname='pg_cron';"),
+      "0",
+    );
+    const clusterStamp = () =>
+      JSON.parse(
+        setup(`
+    select jsonb_build_object('identity',system_identifier::text,
+      'bootMs',floor(extract(epoch from pg_postmaster_start_time())*1000)::bigint,
+      'clockMs',floor(extract(epoch from clock_timestamp())*1000)::bigint)
+    from pg_control_system();
+  `),
+      );
+    const before = clusterStamp();
+    const deadline = before.clockMs + 8_000;
+    const { manifest, ticket } = approval({
+      containerId,
+      staged: true,
+      baselineSha256: start.baselineSha256,
+      expiresAt: new Date(deadline).toISOString(),
+    });
+    // Capture the exact guarded SQL from the ordinary release entry point
+    // while it is authorized. The simulated transport does not send it yet.
+    let bufferedSql;
+    await assert.rejects(
+      runIsolatedScopedRelease({
+        stage: "apply",
+        ticket,
+        manifest,
+        journalDirectory: await temp(t),
+        query: async (identity, sql) => {
+          assert.equal(identity, "installer");
+          bufferedSql = sql;
+          throw new Error("FIXTURE_BUFFERED_WITHOUT_SENDING");
+        },
+      }),
+      /OUTCOME_UNKNOWN_HOLD_RECONCILE/u,
+    );
+    assert.equal(typeof bufferedSql, "string");
+    setup(
+      `grant ${maintenance} to ${installer} with inherit true, set false, admin false;`,
+    );
+    const stoppedAt = Date.parse(fixture.stopForRestart());
+    assert(
+      stoppedAt < deadline,
+      "the database must be offline before the lease expires",
+    );
+    await delay(Math.max(0, deadline + 100 - Date.now()));
+    await fixture.startAfterRestart();
+    const after = clusterStamp();
+    assert.equal(after.identity, before.identity);
+    assert(after.bootMs > before.bootMs && after.bootMs >= deadline);
+    assert.equal(
+      setup(`select pg_has_role('${installer}','${maintenance}','USAGE');`),
+      "t",
+    );
+
+    // Submit the buffered, exact SQL as the restricted publisher. The
+    // database must enforce expiry even if the client cannot revalidate.
+    const publisherSql = (input) =>
+      spawnSync(
+        "docker",
+        [
+          "exec",
+          "-i",
+          "-e",
+          "PGPASSWORD",
+          containerId,
+          "psql",
+          "-X",
+          "-qAt",
+          "-w",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "-h",
+          "127.0.0.1",
+          "-d",
+          "postgres",
+          "-U",
+          installer,
+        ],
+        {
+          input,
+          encoding: "utf8",
+          timeout: 10_000,
+          env: {
+            PATH: process.env.PATH,
+            PGPASSWORD: writePassword,
+          },
+        },
+      );
+    const guarded = publisherSql(bufferedSql);
+    assert.equal(guarded.status, 3);
+    assert.match(guarded.stderr, /SCOPED_RELEASE_APPROVAL_EXPIRED/u);
+    assert.doesNotMatch(guarded.stdout, /SCOPED_COMMIT_ACK/u);
+    assert.deepEqual(current(), prepared);
+
+    // This no-op DDL is permitted by the retained object-owner membership.
+    // Roll it back in the fixture. Its acceptance is the production blocker.
+    const staleOwner = publisherSql(`
+    begin;
+    alter table world_v2.opening_seed force row level security;
+    select 'OWNER_DDL_ACCEPTED_BEFORE_ROLLBACK';
+    rollback;
+  `);
+    assert.equal(staleOwner.status, 0, staleOwner.stderr);
+    assert.equal(
+      staleOwner.stdout.trim(),
+      "OWNER_DDL_ACCEPTED_BEFORE_ROLLBACK",
+    );
+    assert.deepEqual(current(), prepared);
+    t.diagnostic(
+      JSON.stringify({
+        postgres: setup("show server_version;"),
+        sameCluster: true,
+        offlineAtExpiry: true,
+        restartedAfterExpiry: true,
+        supervisorRecovered: false,
+        scheduledRevocationAvailable: false,
+        guardedTransition: "DATABASE_DENIED_EXPIRED",
+        inheritedMaintenanceSurvived: true,
+        directOwnerDdl: "ACCEPTED_THEN_ROLLED_BACK",
+        originalPreparedCatalogUnchanged: true,
         productionRequests: 0,
       }),
     );
