@@ -94,7 +94,7 @@ function validateBinding(binding, run) {
     stop("REVIEWED_INSTALL_RUN_BINDING_MISMATCH");
 }
 
-function validateProtection(env, policies, binding) {
+export function validateProtection(env, policies, binding) {
   if (
     env?.name !== environmentName ||
     env.id !== binding.environmentId ||

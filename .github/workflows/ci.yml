@@ -528,6 +528,21 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
 
+      - name: Verify the World Season 1 registration without release credentials
+        run: |
+          world_source="$RUNNER_TEMP/world-season1-simulation-review"
+          git init --quiet "$world_source"
+          git -C "$world_source" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$world_source" sparse-checkout set --no-cone \
+            '/database/migrations/' \
+            '/database/proposals/runtime-read-binding-storage.sql' \
+            '/database/proposals/runtime-admission-publication.sql' \
+            '/database/proposals/season1-opening-simulation-source.sql' \
+            '/docs/reports/world-connection/season1-adr21-conversion/review-package/'
+          git -C "$world_source" fetch --depth=1 --filter=blob:none origin 7978e08de8fca51b2007b426b8520e3077cc16f2
+          git -C "$world_source" checkout --detach --quiet FETCH_HEAD
+          WORLD_V2_RELEASE_SOURCE_ROOT="$world_source" node --test scripts/test-world-v2-season1-490-install-review.mjs
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
