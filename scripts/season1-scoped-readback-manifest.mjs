@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { releaseBinding } from "./review-world-v2-season1-scoped-readback.mjs";
+import { stagedPlanSha256 } from "./season1-scoped-readback-staged.mjs";
 
 export const releaseRepository = "samuelq800/econmind-os";
 export const releaseEnvironmentId = 29683682828;
@@ -36,23 +37,50 @@ const fields = [
   "auditBindingRef",
   "expiresAt",
 ].sort();
+const stagedFields = [
+  ...fields,
+  "stagedPlanSha256",
+  "stagedSchemaOwner",
+].sort();
 
 export function scopedManifestDigest(manifest) {
+  const manifestFields = Object.hasOwn(manifest, "stagedPlanSha256")
+    ? stagedFields
+    : fields;
   return digest(
     JSON.stringify(
-      Object.fromEntries(fields.map((key) => [key, manifest[key]])),
+      Object.fromEntries(manifestFields.map((key) => [key, manifest[key]])),
     ),
   );
 }
 
-export function verifyScopedManifest(manifest, binding, now = Date.now()) {
+export function verifyScopedManifest(
+  manifest,
+  binding,
+  { now = Date.now(), allowStaged = false } = {},
+) {
+  const staged = manifest && Object.hasOwn(manifest, "stagedPlanSha256");
+  const manifestFields = staged ? stagedFields : fields;
   if (
     !manifest ||
-    Object.keys(manifest).length !== fields.length ||
-    !fields.every((key) => Object.hasOwn(manifest, key)) ||
+    Object.keys(manifest).length !== manifestFields.length ||
+    !manifestFields.every((key) => Object.hasOwn(manifest, key)) ||
     !Object.entries(fixed).every(([key, value]) => manifest[key] === value)
   )
     throw new Error("SCOPED_RELEASE_TARGET_OR_SOURCE_MISMATCH");
+  if (
+    staged &&
+    (!allowStaged ||
+      manifest.stagedPlanSha256 !== stagedPlanSha256 ||
+      typeof manifest.stagedSchemaOwner !== "string" ||
+      !login.test(manifest.stagedSchemaOwner) ||
+      [
+        manifest.installerLogin,
+        manifest.auditLogin,
+        "world_v2_season1_audit_owner",
+      ].includes(manifest.stagedSchemaOwner))
+  )
+    throw new Error("SCOPED_STAGED_MANIFEST_UNVERIFIED");
   const refs = [
     manifest.targetBindingRef,
     manifest.installerBindingRef,

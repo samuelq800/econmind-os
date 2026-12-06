@@ -13,6 +13,10 @@ import {
   renderScopedReadbackTransition,
   requireScopedReadbackEvidence,
 } from "./review-world-v2-season1-scoped-readback.mjs";
+import {
+  prepareStagedReadback,
+  renderStagedReadback,
+} from "./season1-scoped-readback-staged.mjs";
 
 const image =
   "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9";
@@ -28,7 +32,9 @@ const fail = (code) => {
 };
 
 function requireFixtureApproval(ticket, manifest) {
-  const manifestSha256 = verifyScopedManifest(manifest, ticket);
+  const manifestSha256 = verifyScopedManifest(manifest, ticket, {
+    allowStaged: true,
+  });
   if (
     ticket.scope !== "DISPOSABLE_POSTGRES_ONLY" ||
     ticket.approved !== true ||
@@ -47,11 +53,22 @@ function requireFixtureApproval(ticket, manifest) {
   return manifestSha256;
 }
 
-function sessionGuard(role, readOnly, audit = false) {
-  const auditRole = audit
-    ? `and not (rolcreaterole or rolinherit)
+function sessionGuard(role, readOnly, kind, maintenanceOwner) {
+  const limited =
+    kind === "audit"
+      ? `and not (rolcreaterole or rolinherit)
       and not exists (select from pg_catalog.pg_auth_members where enrolled.oid in (member, roleid))`
-    : "";
+      : kind === "staged-installer"
+        ? "and not rolcreaterole and not pg_catalog.has_database_privilege(session_user,current_database(),'CREATE')"
+        : "";
+  const window =
+    kind === "staged-installer" && !readOnly
+      ? `and (select array_agg(jsonb_build_array(m.roleid, m.admin_option, m.inherit_option, m.set_option))
+      from pg_catalog.pg_auth_members m where enrolled.oid in (m.member,m.roleid))
+      is not distinct from array[jsonb_build_array(
+        (select oid from pg_catalog.pg_roles where rolname=${quote(maintenanceOwner)}),
+        false,true,false)]`
+      : "";
   return `do $identity$
 begin
   if session_user <> ${quote(role)} or current_user <> ${quote(role)}
@@ -59,17 +76,18 @@ begin
     or pg_catalog.pg_is_in_recovery()
     or current_setting('transaction_read_only') <> '${readOnly ? "on" : "off"}'
     or not exists (select from pg_catalog.pg_roles as enrolled where rolname = session_user
-      and rolcanlogin and not (rolsuper or rolbypassrls or rolcreatedb or rolreplication) ${auditRole})
+      and rolcanlogin and not (rolsuper or rolbypassrls or rolcreatedb or rolreplication)
+      ${limited} ${window})
   then raise exception 'SCOPED_DATABASE_SESSION_NOT_BOUND' using errcode = '42501';
   end if;
 end $identity$;`;
 }
 
-function readOnlySql(role, select, audit = false) {
+function readOnlySql(role, select, kind) {
   return `begin isolation level repeatable read read only;
 set local search_path = pg_catalog;
 set local statement_timeout = '15s';
-${sessionGuard(role, true, audit)}
+${sessionGuard(role, true, kind)}
 ${select};
 rollback;`;
 }
@@ -108,7 +126,10 @@ export async function runIsolatedScopedRelease({
 }) {
   const manifestSha256 = requireFixtureApproval(ticket, manifest);
   const rollback = manifest.operation === "rollback";
-  const expected = rollback ? "UNINSTALLED" : "INSTALLED_EXACT";
+  const staged = Boolean(manifest.stagedPlanSha256);
+  const inactive = staged ? "PREPARED_EXACT" : "UNINSTALLED";
+  const expected = rollback ? inactive : "INSTALLED_EXACT";
+  const installerKind = staged ? "staged-installer" : undefined;
   const receipt = {
     scope: "DISPOSABLE_POSTGRES_ONLY",
     stage,
@@ -117,17 +138,19 @@ export async function runIsolatedScopedRelease({
   };
 
   if (stage === "reconcile") {
-    const plan = await prepareScopedReadbackReview(releaseBinding);
+    const plan = staged
+      ? await prepareStagedReadback(manifest.stagedSchemaOwner)
+      : await prepareScopedReadbackReview(releaseBinding);
     const { state, baselineSha256 } =
       jsonRow(
         await query(
           "installer",
-          readOnlySql(manifest.installerLogin, plan.catalog),
+          readOnlySql(manifest.installerLogin, plan.catalog, installerKind),
         ),
       ) ?? {};
     if (
       baselineSha256 !== manifest.baselineSha256 ||
-      !["UNINSTALLED", "INSTALLED_EXACT"].includes(state)
+      !["UNINSTALLED", inactive, "INSTALLED_EXACT"].includes(state)
     )
       fail("SCOPED_CATALOG_UNKNOWN_HOLD");
     return { ...receipt, state, matchesDesiredCatalog: state === expected };
@@ -135,15 +158,25 @@ export async function runIsolatedScopedRelease({
 
   if (stage === "readback") {
     const select = rollback
-      ? "select to_jsonb(pg_catalog.to_regnamespace('world_v2_season1_audit') is null)"
+      ? staged
+        ? `select to_jsonb(not exists (
+          select 1 from pg_catalog.pg_namespace n
+          where n.nspname='world_v2_season1_audit'
+            and pg_catalog.has_schema_privilege(session_user,n.oid,'USAGE')))`
+        : "select to_jsonb(pg_catalog.to_regnamespace('world_v2_season1_audit') is null)"
       : `select world_v2_season1_audit.read_seed_snapshot(
           ${[manifest.projectRef, manifest.world, manifest.seed, manifest.seedFingerprint].map(quote).join(",")})`;
     const row = jsonRow(
-      await query("audit", readOnlySql(manifest.auditLogin, select, true)),
+      await query("audit", readOnlySql(manifest.auditLogin, select, "audit")),
     );
     if (rollback) {
       if (row !== true) fail("SCOPED_ROLLBACK_INTERFACE_STILL_PRESENT_HOLD");
-      return { ...receipt, state: "SCOPED_INTERFACE_ABSENT" };
+      return {
+        ...receipt,
+        state: staged
+          ? "SCOPED_INTERFACE_INACCESSIBLE"
+          : "SCOPED_INTERFACE_ABSENT",
+      };
     }
     const snapshot = requireScopedReadbackEvidence([{ snapshot: row }]);
     if (snapshot.head === "ADVANCED" || snapshot.seed === "CONFLICT")
@@ -153,11 +186,17 @@ export async function runIsolatedScopedRelease({
 
   if (stage !== "render" && stage !== "apply")
     fail("SCOPED_RELEASE_STAGE_REQUIRED");
-  const sql = await renderScopedReadbackTransition({
-    binding: releaseBinding,
-    operation: rollback ? "rollback" : "forward",
-    baselineSha256: manifest.baselineSha256,
-  });
+  const sql = staged
+    ? await renderStagedReadback({
+        owner: manifest.stagedSchemaOwner,
+        operation: manifest.operation,
+        baselineSha256: manifest.baselineSha256,
+      })
+    : await renderScopedReadbackTransition({
+        binding: releaseBinding,
+        operation: rollback ? "rollback" : "forward",
+        baselineSha256: manifest.baselineSha256,
+      });
   const renderedSha256 = digest(sql);
   if (stage === "render")
     return { ...receipt, state: "RENDERED", renderedSha256 };
@@ -172,7 +211,12 @@ begin
 end $expiry$;\n`;
   const guarded =
     "begin;\n" +
-    sessionGuard(manifest.installerLogin, false) +
+    sessionGuard(
+      manifest.installerLogin,
+      false,
+      installerKind,
+      manifest.stagedSchemaOwner,
+    ) +
     "\n" +
     stillAuthorized +
     sql.slice("begin;\n".length, -"commit;\n".length) +
