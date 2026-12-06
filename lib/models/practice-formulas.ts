@@ -8,7 +8,7 @@ const formulae: Record<string, string> = {
     "E[v\\mid\\mathrm{signal}]=\\sum_{type}p(type\\mid\\mathrm{signal})v_{type}",
   adverse_selection: "P_{pool}=E[p_iL]+\\mathrm{loading}",
   moral_hazard:
-    "\\max_e\\;u(w-\\mathrm{premium}-\\mathrm{effort\\ cost}+\\mathrm{coverage}\\cdot\\mathrm{loss})",
+    "\\mathrm{Net\\ benefit}=(p_0-p_1)L_{\\mathrm{retained}}-C_e",
   signalling: "c_H(s)-c_H(0)<w_H-w_L<c_L(s)-c_L(0)",
   keynesian_multiplier: "\\Delta Y=k\\Delta G,\\qquad k=\\frac{1}{1-c(1-t)+m}",
   monetary_policy:
@@ -22,7 +22,7 @@ const formulae: Record<string, string> = {
   bank_credit_creation: "\\Delta D=\\left(\\frac{1}{rr}\\right)\\Delta R",
   comparative_advantage: "OC_X=\\frac{a_{LX}}{a_{LY}}",
   tariffs: "P_d=P_w(1+t),\\qquad R=tP_wM",
-  quotas: "\\mathrm{rent}=(P_q-P_w)\\cdot\\mathrm{quota}",
+  quotas: "\\mathrm{rent}=\\max(0,P_q-P_w)\\cdot\\mathrm{quota}",
   exchange_rates: "\\Delta e=100\\ln\\left(\\frac{e_t}{e_{t-1}}\\right)",
   balance_of_payments: "CA+KA+FA+EO=\\Delta R",
   marshall_lerner: "|\\varepsilon_x|+|\\varepsilon_m|>1",

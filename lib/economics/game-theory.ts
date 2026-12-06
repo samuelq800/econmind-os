@@ -72,7 +72,7 @@ export function analyzePrisonersDilemma(p: PrisonersDilemmaParameters) {
   const bestJoint = Math.max(...cells.map((cell) => cell.a + cell.b));
   const cc = cells.find((cell) => cell.id === "CC")!;
   const dd = cells.find((cell) => cell.id === "DD")!;
-  const socialDilemma = strictlyDominant("a", "D") && strictlyDominant("b", "D") && cc.a + cc.b > dd.a + dd.b;
+  const socialDilemma = strictlyDominant("a", "D") && strictlyDominant("b", "D") && cc.a > dd.a && cc.b > dd.b;
   return {
     valid: true, validationMessage: "",
     cells,

@@ -47,11 +47,11 @@ export function calculateLorenz(p: LorenzParameters) {
     const equality = lorenzPoints([0, 0, 0, 0, 0]);
     return { valid: false, validationMessage: "Income values must be finite and non-negative with at least one positive income; tax and transfer inputs must be non-negative.", preTax: [0, 0, 0, 0, 0], afterTax: [0, 0, 0, 0, 0], preGini: 0, postGini: 0, giniChange: 0, revenue: 0, transferCost: 0, netFiscalImpact: 0, prePoints: equality, postPoints: equality, povertyBefore: 0, povertyAfter: 0 };
   }
-  const preTax = [p.quintile1, p.quintile2, p.quintile3, p.quintile4, p.quintile5].map((value) => Math.max(0, value));
+  const preTax = rawIncomes.sort((a, b) => a - b);
   const average = preTax.reduce((sum, value) => sum + value, 0) / preTax.length || 1;
   const tax = preTax.map((income) => {
     const rate = p.taxSystem === "flat" ? p.taxRate / 100 : (p.taxRate / 100) * Math.min(1.7, Math.max(0.25, income / average));
-    return income * rate;
+    return income * Math.min(1, rate);
   });
   const afterTax = preTax.map((income, index) => Math.max(p.minimumIncome, income - tax[index] + p.transfer));
   const revenue = tax.reduce((sum, value) => sum + value, 0);

@@ -1,3 +1,5 @@
+import { normalCdf } from "@/lib/economics/food-waste";
+
 export type MiniControl = {
   id: string;
   label: string;
@@ -30,7 +32,7 @@ const control = (
   defaultValue: number,
 ): MiniControl => ({ id, label, symbol, min, max, step, defaultValue });
 
-const round = (value: number, digits = 3) =>
+const round = (value: number, digits = 6) =>
   Number.isFinite(value) ? Number(value.toFixed(digits)) : 0;
 const logistic = (value: number) => 1 / (1 + Math.exp(-value));
 
@@ -42,7 +44,7 @@ const miniModels: Record<string, PracticeMiniModel> = {
       control("quota", "Quota quantity", "Q", 0, 200, 5, 50),
     ],
     calculate: (p) => {
-      const rent = (p.quotaPrice - p.worldPrice) * p.quota;
+      const rent = Math.max(0, p.quotaPrice - p.worldPrice) * p.quota;
       return {
         primaryKey: "quotaRent",
         labels: {
@@ -87,7 +89,9 @@ const miniModels: Record<string, PracticeMiniModel> = {
         interpretation:
           change > 0
             ? "With this quote convention, the higher rate is a depreciation."
-            : "With this quote convention, the lower rate is an appreciation.",
+            : change < 0
+              ? "With this quote convention, the lower rate is an appreciation."
+              : "The exchange rate is unchanged.",
       };
     },
   },
@@ -210,25 +214,35 @@ const miniModels: Record<string, PracticeMiniModel> = {
       control("sellingPrice", "Selling price", "p", 1, 40, 1, 12),
       control("unitCost", "Unit cost", "c", 0, 30, 1, 5),
       control("salvageValue", "Salvage value", "s", 0, 20, 1, 1),
+      control("meanDemand", "Mean demand", "μ", 1, 300, 1, 100),
+      control("demandSpread", "Demand standard deviation", "σ", 1, 80, 1, 20),
     ],
-    calculate: (p) => {
-      const denominator = Math.max(0.001, p.sellingPrice - p.salvageValue);
-      const ratio = Math.min(
-        1,
-        Math.max(0, (p.sellingPrice - p.unitCost) / denominator),
-      );
+    calculate: (p): MiniCalculation => {
+      const underage = p.sellingPrice - p.unitCost;
+      const overage = p.unitCost - p.salvageValue;
+      const labels = { criticalRatio: "Critical ratio", orderQuantity: "Approximate order quantity", underageCost: "Underage cost" };
+      if (overage < 0 || (overage === 0 && underage > 0)) {
+        return {
+          primaryKey: "underageCost", labels,
+          results: { underageCost: underage },
+          interpretation: "The salvage assumptions give no finite unconstrained optimum. Specify an order cap or a salvage value below cost.",
+        };
+      }
+      const ratio = underage > 0 ? underage / (underage + overage) : 0;
+      let low = -10;
+      let high = 10;
+      for (let step = 0; step < 40; step++) {
+        const midpoint = (low + high) / 2;
+        if (normalCdf(midpoint) < ratio) low = midpoint;
+        else high = midpoint;
+      }
+      const quantity = ratio > 0 ? Math.max(0, Math.round(p.meanDemand + p.demandSpread * (low + high) / 2)) : 0;
       return {
-        primaryKey: "criticalRatio",
-        labels: {
-          criticalRatio: "Critical ratio",
-          underageCost: "Underage cost",
-        },
-        results: {
-          criticalRatio: round(ratio),
-          underageCost: round(p.sellingPrice - p.unitCost),
-        },
-        interpretation:
-          "The critical ratio balances the stated underage and overage costs for a single selling period.",
+        primaryKey: "criticalRatio", labels,
+        results: { criticalRatio: round(ratio), orderQuantity: quantity, underageCost: underage },
+        interpretation: ratio > 0
+          ? "The recommended order is the nearest non-negative unit at the critical quantile of normal demand."
+          : "At these margins there is no gain from ordering a unit for sale.",
       };
     },
   },
@@ -354,10 +368,9 @@ const miniModels: Record<string, PracticeMiniModel> = {
       const prediction = p.intercept + p.slope * p.x;
       return {
         primaryKey: "slope",
-        labels: { slope: "OLS slope", prediction: "Predicted outcome" },
-        results: { slope: round(p.slope), prediction: round(prediction) },
-        interpretation:
-          "The simplified line shows an association between x and y; it does not make the slope causal by itself.",
+        labels: { slope: "Supplied slope", intercept: "Supplied intercept", prediction: "Predicted outcome" },
+        results: { slope: round(p.slope), intercept: round(p.intercept), prediction: round(prediction) },
+        interpretation: "The live controls evaluate a fitted line at a chosen x. The fixed question uses observations to estimate the line.",
       };
     },
   },
@@ -376,11 +389,15 @@ const miniModels: Record<string, PracticeMiniModel> = {
         primaryKey: "prediction",
         labels: {
           prediction: "Predicted y",
+          intercept: "Intercept",
           coefficientOne: "Coefficient on x₁",
+          coefficientTwo: "Coefficient on x₂",
         },
         results: {
           prediction: round(prediction),
+          intercept: round(p.intercept),
           coefficientOne: round(p.coefficientOne),
+          coefficientTwo: round(p.coefficientTwo),
         },
         interpretation:
           "Each coefficient is interpreted conditional on the other displayed regressor in this linear teaching model.",
@@ -394,10 +411,17 @@ const miniModels: Record<string, PracticeMiniModel> = {
       control("yBefore", "Worker y: before", "y_{i0}", -20, 40, 1, 5),
       control("yAfter", "Worker y: after", "y_{i1}", -20, 40, 1, 7),
     ],
-    calculate: (p) => {
+    calculate: (p): MiniCalculation => {
       const deltaX = p.xAfter - p.xBefore;
-      const slope =
-        Math.abs(deltaX) < 0.001 ? 0 : (p.yAfter - p.yBefore) / deltaX;
+      if (deltaX === 0) {
+        return {
+          primaryKey: "xChange",
+          labels: { xChange: "Within-person x change" },
+          results: { xChange: 0 },
+          interpretation: "The within-person slope is undefined because x did not change.",
+        };
+      }
+      const slope = (p.yAfter - p.yBefore) / deltaX;
       return {
         primaryKey: "withinSlope",
         labels: {
@@ -437,7 +461,7 @@ const miniModels: Record<string, PracticeMiniModel> = {
   logit: {
     controls: [
       control("linearIndex", "Linear index", "Xβ", -6, 6, 0.25, 0),
-      control("comparisonIndex", "Comparison index", "Xβ'", -6, 6, 0.25, 1.1),
+      control("comparisonIndex", "Comparison index", "Xβ'", -6, 6, 0.25, Math.log(3)),
     ],
     calculate: (p) => {
       const probability = logistic(p.linearIndex);

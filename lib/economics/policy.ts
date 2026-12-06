@@ -1,4 +1,4 @@
-import { calculateMarketEquilibrium } from "./supply-demand";
+import { solveLinearMarket } from "./supply-demand";
 import { clamp, round, type EquationStep, type MarketParameters } from "./types";
 
 export type PolicyParameters = MarketParameters & { wedge: number };
@@ -11,19 +11,19 @@ const format = (value: number) => new Intl.NumberFormat("en-US", { maximumFracti
 /** Solves Pc - Pp = wedge. Positive is a tax; negative is a subsidy. */
 export function calculatePolicyOutcome(parameters: PolicyParameters): PolicyOutcome {
   const { demandIntercept: a, demandSlope: b, supplyIntercept: c, supplySlope: d, wedge } = parameters;
-  const baseline = calculateMarketEquilibrium(parameters);
+  const baseline = solveLinearMarket(parameters);
   const denominator = b + d;
-  if (!baseline.valid || b <= 0 || d <= 0 || denominator <= 0) return empty();
+  if (!baseline || !Number.isFinite(wedge)) return empty();
   const consumerPrice = (a - c + d * wedge) / denominator;
   const producerPrice = consumerPrice - wedge;
   const quantity = a - b * consumerPrice;
-  if (consumerPrice < 0 || producerPrice < 0 || quantity < 0) return empty(baseline.price, baseline.quantity);
+  if (consumerPrice < 0 || producerPrice < 0 || quantity < 0) return empty(round(baseline.price), round(baseline.quantity));
   const size = Math.abs(wedge);
   const consumerIncidence = wedge >= 0 ? consumerPrice - baseline.price : baseline.price - consumerPrice;
   const producerIncidence = wedge >= 0 ? baseline.price - producerPrice : producerPrice - baseline.price;
   return {
-    baselinePrice: baseline.price,
-    baselineQuantity: baseline.quantity,
+    baselinePrice: round(baseline.price),
+    baselineQuantity: round(baseline.quantity),
     consumerPrice: round(clamp(consumerPrice)),
     producerPrice: round(clamp(producerPrice)),
     quantity: round(clamp(quantity)),

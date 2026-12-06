@@ -1,5 +1,5 @@
 import { clamp, round, type MarketParameters } from "./types";
-import { calculateMarketEquilibrium } from "./supply-demand";
+import { solveLinearMarket } from "./supply-demand";
 
 export type ExternalityParameters = MarketParameters & {
   externalCost: number;
@@ -29,8 +29,8 @@ export const DEFAULT_EXTERNALITY: ExternalityParameters = {
 
 export function calculateExternality(parameters: ExternalityParameters): ExternalityOutcome {
   const { demandIntercept: a, demandSlope: b, supplyIntercept: c, supplySlope: d, externalCost: e } = parameters;
-  const market = calculateMarketEquilibrium(parameters);
-  if (!market.valid || b <= 0 || d <= 0 || !Number.isFinite(e)) {
+  const market = solveLinearMarket(parameters);
+  if (!market || !Number.isFinite(e)) {
     return { marketPrice: 0, marketQuantity: 0, efficientConsumerPrice: 0, efficientProducerPrice: 0, efficientQuantity: 0, correctivePolicy: 0, externalImpactAtMarket: 0, socialWelfareAtMarket: 0, socialWelfareEfficient: 0, welfareGain: 0, valid: false };
   }
 
@@ -47,8 +47,8 @@ export function calculateExternality(parameters: ExternalityParameters): Externa
   const welfareGain = socialWelfareEfficient - socialWelfareAtMarket;
 
   return {
-    marketPrice: market.price,
-    marketQuantity: market.quantity,
+    marketPrice: round(market.price),
+    marketQuantity: round(market.quantity),
     efficientConsumerPrice: round(efficientConsumerPrice),
     efficientProducerPrice: round(efficientProducerPrice),
     efficientQuantity: round(efficientQuantity),

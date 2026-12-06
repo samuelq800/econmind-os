@@ -35,7 +35,7 @@ export default function MonopolyPage() {
     <ModelWorkspace
       onReset={() => setParameters(DEFAULT_MONOPOLY)}
       controls={<>{controls.map((control) => <ParameterControl key={control.id} parameter={control} value={parameters[control.id as keyof MonopolyParameters]} onChange={(value) => update(control.id as keyof MonopolyParameters, value)} />)}</>}
-      chart={<ChartContainer title="Monopoly choice and competitive benchmark" subtitle="The monopoly quantity occurs where MR meets MC; price is then read from demand.">
+      chart={<ChartContainer title="Monopoly choice and competitive benchmark" subtitle="A positive output occurs where MR meets MC. When producing is unprofitable at the margin from the first unit, output is zero.">
         <div className="h-[400px]"><ResponsiveContainer width="100%" height="100%"><LineChart data={data} margin={{ top: 16, right: 24, left: -8, bottom: 8 }}>
           <CartesianGrid stroke="var(--line)" strokeDasharray="3 5" vertical={false} />
           <XAxis dataKey="quantity" type="number" tick={{ fill: "var(--ink-muted)", fontSize: 10 }} axisLine={{ stroke: "var(--line-strong)" }} tickLine={false} />
@@ -45,14 +45,14 @@ export default function MonopolyPage() {
           <Line type="monotone" dataKey="demand" name="Demand / AR" stroke="var(--blue)" strokeWidth={2.5} dot={false} />
           <Line type="monotone" dataKey="marginalRevenue" name="Marginal revenue" stroke="var(--amber)" strokeWidth={2.5} strokeDasharray="6 4" dot={false} />
           <Line type="monotone" dataKey="marginalCost" name="Marginal cost" stroke="var(--accent)" strokeWidth={2.5} dot={false} />
-          {outcome.valid && <><ReferenceLine x={outcome.monopolyQuantity} stroke="var(--line-strong)" strokeDasharray="3 4" /><ReferenceDot x={outcome.monopolyQuantity} y={outcome.monopolyPrice} r={6} fill="var(--amber)" stroke="var(--surface)" strokeWidth={2} /><ReferenceDot x={outcome.competitiveQuantity} y={outcome.competitivePrice} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} /></>}
+          {outcome.valid && outcome.monopolyQuantity > 0 && <><ReferenceLine x={outcome.monopolyQuantity} stroke="var(--line-strong)" strokeDasharray="3 4" /><ReferenceDot x={outcome.monopolyQuantity} y={outcome.monopolyPrice} r={6} fill="var(--amber)" stroke="var(--surface)" strokeWidth={2} />{outcome.competitiveQuantity > 0 && <ReferenceDot x={outcome.competitiveQuantity} y={outcome.competitivePrice} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />}</>}
         </LineChart></ResponsiveContainer></div>
       </ChartContainer>}
       metrics={<>
-        <MetricCard label="Monopoly price" value={outcome.valid ? outcome.monopolyPrice : "—"} note={`Markup ${outcome.markup}`} icon={CircleDollarSign} tone="amber" />
+        <MetricCard label="Monopoly price" value={outcome.valid && outcome.monopolyQuantity > 0 ? outcome.monopolyPrice : "—"} note={outcome.monopolyQuantity > 0 ? `Markup ${outcome.markup}` : "No trade"} icon={CircleDollarSign} tone="amber" />
         <MetricCard label="Monopoly output" value={outcome.valid ? outcome.monopolyQuantity : "—"} note={`Competitive ${outcome.competitiveQuantity}`} icon={Boxes} tone="blue" />
         <MetricCard label="Economic profit" value={outcome.profit} note="After fixed cost" icon={BadgeDollarSign} tone={outcome.profit >= 0 ? "green" : "red"} />
-        <MetricCard label="Lerner index" value={outcome.lernerIndex} note="Markup as share of price" icon={Percent} tone="amber" />
+        <MetricCard label="Lerner index" value={outcome.monopolyQuantity > 0 ? outcome.lernerIndex : "—"} note="Markup as share of price" icon={Percent} tone="amber" />
         <MetricCard label="Consumer surplus" value={outcome.consumerSurplus} note="Under monopoly pricing" icon={Scale} tone="blue" />
         <MetricCard label="Deadweight loss" value={outcome.deadweightLoss} note="Lost gains from restricted output" icon={TriangleAlert} tone="red" />
       </>}

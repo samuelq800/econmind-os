@@ -61,13 +61,13 @@ export function calculateMonopoly(parameters: MonopolyParameters): MonopolyOutco
 }
 
 export function monopolyChartData(parameters: MonopolyParameters, points = 51) {
-  const maxQuantity = Math.max(parameters.demandIntercept * 1.02, 10);
+  const maxQuantity = Math.max(parameters.demandIntercept, 10);
   return Array.from({ length: points }, (_, index) => {
     const quantity = maxQuantity * index / (points - 1);
     return {
       quantity: round(quantity),
       demand: round(clamp((parameters.demandIntercept - quantity) / parameters.demandSlope)),
-      marginalRevenue: round(clamp((parameters.demandIntercept - 2 * quantity) / parameters.demandSlope)),
+      marginalRevenue: round((parameters.demandIntercept - 2 * quantity) / parameters.demandSlope),
       marginalCost: round(parameters.marginalCost),
     };
   });
@@ -75,5 +75,8 @@ export function monopolyChartData(parameters: MonopolyParameters, points = 51) {
 
 export function monopolyExplanation(parameters: MonopolyParameters, outcome = calculateMonopoly(parameters)) {
   if (!outcome.valid) return "These assumptions do not produce a valid monopoly comparison.";
+  if (outcome.monopolyQuantity === 0) {
+    return "The firm produces zero units because marginal cost meets or exceeds demand's price intercept. No transaction price is observed. The fixed cost is treated as sunk.";
+  }
   return `The firm expands output until marginal revenue equals marginal cost, producing ${outcome.monopolyQuantity} units and charging ${outcome.monopolyPrice}. A competitive market with the same marginal cost would produce ${outcome.competitiveQuantity} units at a price of ${outcome.competitivePrice}. Restricting output creates a markup of ${outcome.markup} and deadweight loss of ${outcome.deadweightLoss}. Fixed cost changes profit, but not the MR = MC output decision in this simplified model.`;
 }

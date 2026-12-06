@@ -317,6 +317,13 @@ jobs:
           test -s out/world-player/country-runtime-entry.js
           test "$(du -sb out | cut -f1)" -le 1073741824
 
+      - name: Publish and verify the reviewed classroom formula migration
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[experiment-formulas]') }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: node scripts/publish-experiment-formulas.mjs
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

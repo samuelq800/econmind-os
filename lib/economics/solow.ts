@@ -42,19 +42,19 @@ export function calculateSolow(p: SolowParameters) {
   const steadyConsumption = (1 - s) * steadyOutput;
   const goldenRuleCapital = ((alpha * p.productivity) / breakEvenRate) ** (1 / (1 - alpha));
   const goldenRuleSavings = alpha * 100;
-  let capital = Math.max(0.01, p.initialCapital);
+  let capital = p.initialCapital;
   const transition = Array.from({ length: 35 }, (_, period) => {
     const output = p.productivity * capital ** alpha;
     const investment = s * output;
     const breakEven = breakEvenRate * capital;
     const consumption = output - investment;
     const point = { period, capital: r(capital), output: r(output), investment: r(investment), breakEven: r(breakEven), consumption: r(consumption) };
-    capital = Math.max(0.01, capital + investment - breakEven);
+    capital = Math.max(0, capital + investment - breakEven);
     return point;
   });
   const initial = transition[0];
   return {
-    valid: true, validationMessage: "",
+    valid: true, validationMessage: p.initialCapital === 0 && steadyCapital > 0 ? "With exactly zero starting capital, production and investment stay at zero in this model." : "",
     capital: initial.capital, output: initial.output, consumption: initial.consumption, investment: initial.investment, breakEven: initial.breakEven,
     steadyCapital: r(steadyCapital), steadyOutput: r(steadyOutput), steadyConsumption: r(steadyConsumption), steadyInvestment: r(steadyInvestment),
     goldenRuleCapital: r(goldenRuleCapital), goldenRuleSavings: r(goldenRuleSavings, 1),
@@ -70,7 +70,7 @@ export function solowDiagramData(p: SolowParameters) {
   const breakEvenRate = rate(p.populationGrowth + p.technologyGrowth + p.depreciation);
   return Array.from({ length: 31 }, (_, index) => {
     const capital = (maxK * index) / 30;
-    const output = p.productivity * Math.max(capital, 0.0001) ** p.capitalElasticity;
+    const output = p.productivity * capital ** p.capitalElasticity;
     return { capital: r(capital), saving: r(s * output), breakEven: r(breakEvenRate * capital) };
   });
 }

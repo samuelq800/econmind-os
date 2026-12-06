@@ -57,16 +57,15 @@ export function calculateCournot(p: CournotParameters) {
 }
 
 export function cournotChartData(p: CournotParameters) {
-  const maximum = Math.max(100, p.demandIntercept / Math.max(0.2, p.demandSlope));
-  return Array.from({ length: 31 }, (_, index) => {
-    const q = (maximum * index) / 30;
-    return {
-      quantity1: r(q),
-      responseOfFirm2: r(Math.max(0, (p.demandIntercept - p.marginalCost2 - p.demandSlope * q) / (2 * p.demandSlope))),
-      // The chart uses q1 on the horizontal axis and q2 on the vertical axis.
-      // Rearranging q1 = BR1(q2) produces Firm 1's best-response locus in
-      // those coordinates (rather than plotting BR1 against the wrong axis).
-      responseOfFirm1: r(Math.max(0, (p.demandIntercept - p.marginalCost1 - 2 * p.demandSlope * q) / p.demandSlope)),
-    };
-  });
+  const maximum = Math.max(100, p.quantity1, p.quantity2, p.demandIntercept / p.demandSlope);
+  const firm1Intercept = Math.max(0, (p.demandIntercept - p.marginalCost1) / p.demandSlope);
+  const firm1Cutoff = firm1Intercept / 2;
+  const firm2Cutoff = Math.max(0, (p.demandIntercept - p.marginalCost2) / p.demandSlope);
+  const xValues = new Set([firm1Cutoff, firm2Cutoff, ...Array.from({ length: 31 }, (_, i) => maximum * i / 30)]);
+  const data = [...xValues].sort((a, b) => a - b).map((quantity1) => ({
+    quantity1,
+    responseOfFirm1: quantity1 <= firm1Cutoff ? Math.max(0, firm1Intercept - 2 * quantity1) : null,
+    responseOfFirm2: Math.max(0, (firm2Cutoff - quantity1) / 2),
+  }));
+  return { data, firm1ZeroOutput: { from: firm1Intercept, to: maximum } };
 }

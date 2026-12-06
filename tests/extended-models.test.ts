@@ -11,12 +11,14 @@ type Case = {
 /** UI control names are intentionally different from the source shorthand. */
 const cases: Record<string, Case> = {
   labour_market: { slug: "labour-market", values: { demandIntercept: 100, demandSlope: 2, supplyIntercept: 20, supplySlope: 1 }, results: { w: "wage", L: "employment" } },
+  monopsony: { slug: "monopsony", values: { mrp: 30, supplyIntercept: 5, supplySlope: 0.1 }, results: { L: "employment", w: "wage" } },
   public_goods: { slug: "public-goods", values: { endowment: 10, players: 4, multiplier: 1.6, contribution: 10 }, results: { payoff_each: "payoffEach" } },
   common_pool_resources: { slug: "common-pool-resources", values: { stock: 100, growthRate: 0.3, capacity: 200, harvest: 40 }, results: { S_next: "nextStock" } },
   information_asymmetry: { slug: "information-asymmetry", values: { probabilityHigh: 0.7, highValue: 100, lowValue: 40 }, results: { expected_value: "expectedValue" } },
   adverse_selection: { slug: "adverse-selection", values: { lowRisk: 0.1, highRisk: 0.4, lowRiskShare: 0.5, loss: 100 }, results: { fair_premium: "fairPremium" } },
   moral_hazard: { slug: "moral-hazard", values: { probabilityBefore: 0.4, probabilityAfter: 0.3, loss: 100, effortCost: 2 }, results: { prevention_net_value: "preventionNetValue", choose_effort: "chooseEffort" } },
   signalling: { slug: "signalling", values: { wageGap: 20, highCost: 5, lowCost: 25 }, results: { separating_signal_exists: "separatingSignalExists" } },
+  keynesian_multiplier: { slug: "keynesian-multiplier", values: { consumptionPropensity: 0.75, taxRate: 0.2, importPropensity: 0.1, spendingChange: 10 }, results: { k: "multiplier", dY: "outputChange" } },
   monetary_policy: { slug: "monetary-policy", values: { neutralRate: 1, inflation: 4, targetInflation: 2, inflationResponse: 0.5, outputResponse: 0.5, outputGap: -1 }, results: { i: "policyRate" } },
   fiscal_policy: { slug: "fiscal-policy", values: { consumptionPropensity: 0.75, spendingMultiplier: 1.5, spendingChange: 10, taxChange: 4 }, results: { dY: "outputChange" } },
   public_debt: { slug: "public-debt", values: { previousDebt: 0.8, interestRate: 0.06, growthRate: 0.03, primaryBalance: 0.01 }, results: { d_next: "nextDebtRatio" } },
@@ -35,7 +37,8 @@ describe("extended model library", () => {
     for (const slug of EXTENDED_MODEL_SLUGS) expect(getExtendedModelDefinition(slug)).not.toBeNull();
   });
 
-  it("matches every selected supplied formula regression case", () => {
+  it("matches the supplied formula regression case for every extended model", () => {
+    expect(Object.keys(cases)).toHaveLength(EXTENDED_MODEL_SLUGS.length);
     for (const source of EXTENDED_MODEL_SOURCE_TESTS) {
       const mapped = cases[source.id];
       if (!mapped) continue;
