@@ -26,7 +26,7 @@ const validExpiry = (value, now) =>
   new Date(value).toISOString() === value;
 const fixed = Object.freeze({
   pullRequest: 222,
-  reviewedHead: "bf5592f770963d647675432d62cc20b21b94846b",
+  reviewedHead: "2ffc365c161f0f30dd832b056ed1431ce10adf83",
   projectRef: "vimksjrhaxdpnkvgsavz",
   database: "postgres",
   tlsHost: "db.vimksjrhaxdpnkvgsavz.supabase.co",

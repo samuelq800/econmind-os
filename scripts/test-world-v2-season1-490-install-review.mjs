@@ -41,7 +41,7 @@ test("existing release renderer reviews the exact World bytes in dependency orde
   assert.equal(report.transport, "UNAVAILABLE");
   assert.equal(
     report.candidate.sourceCommit,
-    "bf5592f770963d647675432d62cc20b21b94846b",
+    "2ffc365c161f0f30dd832b056ed1431ce10adf83",
   );
   assert.deepEqual(
     report.candidate.steps.map((step) => step.id),
@@ -296,9 +296,9 @@ for (const [name, change, code] of [
     /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
   ],
   [
-    "World approval on the previous head",
+    "World approval on the previous review pin",
     (f) => {
-      f.world.reviews[0].commit_id = "7978e08de8fca51b2007b426b8520e3077cc16f2";
+      f.world.reviews[0].commit_id = "bf5592f770963d647675432d62cc20b21b94846b";
     },
     /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
   ],
