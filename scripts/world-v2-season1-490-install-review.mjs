@@ -5,15 +5,15 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { promisify } from "node:util";
 import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
+import { verifyRegisteredWorldSeason1Release } from "./world-v2-season1-forward-review.mjs";
+export { verifyRegisteredWorldSeason1Release };
 
 const exec = promisify(execFile);
 const worldRepo = "samuelq800/econmind-os-world-simulation";
 const osRepo = "samuelq800/econmind-os";
 const remote = `https://github.com/${worldRepo}.git`;
-const worldRepoId = 1360383200;
 const osRepoId = 1308370230;
 const ownerId = 258837680;
-const worldReviewer = Object.freeze({ id: 134145263, login: "Lagesan" });
 const environmentId = 29683682828;
 const hex = /^[a-f0-9]{64}$/u;
 const commit = /^[a-f0-9]{40}$/u;
@@ -242,63 +242,6 @@ export async function reviewSeason1SimulationInstall(sourceRoot) {
     candidate,
     candidateSha256: hash(canonical(candidate)),
   };
-}
-
-export function verifyRegisteredWorldSeason1Release(registration, world) {
-  check(
-    commit.test(registration?.mergedCommit ?? "") &&
-      id(registration.worldReviewId) &&
-      id(registration.worldReviewerId),
-    "FINAL_WORLD_INSTALL_REGISTRATION_MISSING",
-  );
-  check(
-    registration.worldReviewerId === worldReviewer.id,
-    "FINAL_WORLD_REVIEWER_UNVERIFIED",
-  );
-  const { pull, reviews, reviewerPermission, main, mergeOnMain } = world ?? {};
-  const review =
-    Array.isArray(reviews) &&
-    reviews
-      .filter(
-        (item) =>
-          item.user?.id === registration.worldReviewerId &&
-          ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(item.state),
-      )
-      .at(-1);
-  const comparedHead =
-    mergeOnMain?.status === "identical"
-      ? mergeOnMain.base_commit?.sha
-      : mergeOnMain?.commits?.at(-1)?.sha;
-  check(
-    pull?.number === fixed.pullRequest &&
-      pull.merged === true &&
-      pull.state === "closed" &&
-      pull.draft === false &&
-      pull.merge_commit_sha === registration.mergedCommit &&
-      pull.base?.ref === "main" &&
-      pull.base.repo?.id === worldRepoId &&
-      pull.head?.sha === fixed.reviewedHead &&
-      pull.head.repo?.id === worldRepoId &&
-      pull.user?.id &&
-      pull.user.id !== registration.worldReviewerId &&
-      review?.id === registration.worldReviewId &&
-      review.state === "APPROVED" &&
-      review.commit_id === fixed.reviewedHead &&
-      Number.isFinite(Date.parse(review.submitted_at)) &&
-      Date.parse(review.submitted_at) < Date.parse(pull.merged_at) &&
-      review.user?.id === registration.worldReviewerId &&
-      review.user.login === worldReviewer.login &&
-      reviewerPermission?.user?.id === registration.worldReviewerId &&
-      reviewerPermission.user.login === worldReviewer.login &&
-      ["write", "maintain", "admin"].includes(reviewerPermission.permission) &&
-      main?.name === "main" &&
-      commit.test(main.commit?.sha ?? "") &&
-      comparedHead === main.commit.sha &&
-      mergeOnMain?.base_commit?.sha === registration.mergedCommit &&
-      mergeOnMain.merge_base_commit?.sha === registration.mergedCommit &&
-      ["identical", "ahead"].includes(mergeOnMain.status),
-    "FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED",
-  );
 }
 
 /** Observations come from the protected OS release chain and independent

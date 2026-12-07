@@ -46,7 +46,7 @@ const endpoint = execFileSync(
 assert.match(endpoint, /^127\.0\.0\.1:[0-9]+$/u);
 const port = Number(endpoint.split(":")[1]);
 
-const revision = "86d258f14aa0da1b6c1237ebcc19f2ac926902ef";
+const revision = "e7e213541643879f47a9b87c5e81d180140521fc";
 const source = await loadSeason1SimulationExecutionSource(root, revision);
 const load = (file) => import(pathToFileURL(path.join(root, file)).href);
 const { canonicalSerialize } = await load("packages/core/dist/index.js");
@@ -105,7 +105,7 @@ function evidence(
   postInstallCatalogSha256,
   importManifest = null,
 ) {
-  const e = season1ReviewFixture(root, source, fixed.reviewedHead);
+  const e = season1ReviewFixture(root, source);
   const installing = operation === "install";
   const receipt = { ...e.target };
   delete receipt.targetReceiptSha256;

@@ -9,12 +9,16 @@ import {
   loadSeason1SimulationExecutionSource,
   season1SimulationInstallRegistration,
   season1SimulationSource,
-  verifyRegisteredWorldSeason1Release,
   verifySeason1SimulationInstallEvidence,
 } from "./world-v2-season1-490-install-review.mjs";
 
+import {
+  fetchSeason1ForwardReview,
+  verifyRegisteredWorldSeason1Release,
+} from "./world-v2-season1-forward-review.mjs";
+
 const os = "/repos/samuelq800/econmind-os";
-const world = "/repos/samuelq800/econmind-os-world-simulation";
+
 const envRoute = `${os}/environments/supabase-production`;
 const workflow = ".github/workflows/release-world-v2-schema.yml";
 const domain = "EconMindOS/season1-490-protected-execution/v1\n";
@@ -240,7 +244,12 @@ export async function runSeason1ProtectedOperation({
 
 function github(token) {
   return async (route) => {
-    if (!token || ![os, world].some((prefix) => route.startsWith(prefix + "/")))
+    if (
+      !token ||
+      ![os, "/repos/samuelq800/econmind-os-world-simulation"].some((prefix) =>
+        route.startsWith(prefix + "/"),
+      )
+    )
       fail("SEASON1_GITHUB_EVIDENCE_UNAVAILABLE");
     const response = await fetch(`https://api.github.com${route}`, {
       redirect: "error",
@@ -296,23 +305,7 @@ async function main() {
     registered.dispatcherId === 258837680
   )
     fail("SEASON1_INDEPENDENT_DISPATCHER_UNVERIFIED");
-  if (!/^[a-f0-9]{40}$/u.test(registered.mergedCommit ?? ""))
-    fail("FINAL_WORLD_INSTALL_REGISTRATION_MISSING");
-  const [pull, reviews, reviewerPermission, worldMain, mergeOnMain] =
-    await Promise.all([
-      get(`${world}/pulls/222`),
-      get(`${world}/pulls/222/reviews?per_page=100`),
-      get(`${world}/collaborators/Lagesan/permission`),
-      get(`${world}/branches/main`),
-      get(`${world}/compare/${registered.mergedCommit}...main`),
-    ]);
-  const worldEvidence = {
-    pull,
-    reviews,
-    reviewerPermission,
-    main: worldMain,
-    mergeOnMain,
-  };
+  const worldEvidence = await fetchSeason1ForwardReview(get, registered);
   verifyRegisteredWorldSeason1Release(registered, worldEvidence);
   if (mode === "preflight") {
     const { appendFile } = await import("node:fs/promises");

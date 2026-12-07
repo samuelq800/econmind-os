@@ -1,5 +1,6 @@
 /** Synthetic GitHub evidence. Never a production registration. */
 import { createHash } from "node:crypto";
+import { season1ForwardChecks } from "../world-v2-season1-forward-review.mjs";
 import { validateProtection } from "../check-world-v2-season1-install-protection.mjs";
 export const hash = (text) => createHash("sha256").update(text).digest("hex");
 function normalized(value) {
@@ -15,7 +16,7 @@ export const digest = (value) => hash(JSON.stringify(normalized(value)));
 export function season1ReviewFixture(
   sourceRoot,
   { candidate, candidateSha256 },
-  reviewedHead = candidate.sourceCommit,
+  reviewedHead = "7".repeat(40),
 ) {
   const head = candidate.sourceCommit;
   const osCommit = "d".repeat(40);
@@ -26,7 +27,7 @@ export function season1ReviewFixture(
   const dispatcherId = 261199;
   const owner = { id: 258837680, login: "samuelq800" };
   const osRepo = { id: 1308370230 };
-  const worldRepo = { id: 1360383200 };
+  const worldRepo = { id: 1360383200, owner };
   const runId = 261222;
   const environment = {
     name: "supabase-production",
@@ -50,9 +51,45 @@ export function season1ReviewFixture(
     total_count: 1,
     branch_policies: [{ id: 69637180, name: "main", type: "branch" }],
   };
+  const pullRequest = 999;
+  const historicalMerge = "86d258f14aa0da1b6c1237ebcc19f2ac926902ef";
+  const governanceMerge = "6769c1e00e8afb58825cff0c5e5a447e40091aa9";
+  const historicalReview = {
+    id: 6214043761,
+    state: "APPROVED",
+    commit_id: "2ffc365c161f0f30dd832b056ed1431ce10adf83",
+    submitted_at: "2026-12-07T00:01:28Z",
+  };
+  const history = {
+    number: 222,
+    merged: true,
+    merge_commit_sha: historicalMerge,
+    merged_at: "2026-12-07T00:01:01Z",
+  };
+  const record = {
+    schema_version: "P0_FORWARD_CORRECTION-1",
+    original_pull_request: 222,
+    original_merge_commit: historicalMerge,
+    original_merged_at: history.merged_at,
+    historical_late_approvals: [
+      [
+        historicalReview.id,
+        historicalReview.commit_id,
+        historicalReview.submitted_at,
+      ],
+    ],
+    implementation: ["synthetic whole runtime scope"],
+    sql: ["synthetic immutable SQL scope"],
+    data_digests: ["synthetic pinned package"],
+    permission_diff: ["synthetic access scope"],
+    required_checks: season1ForwardChecks,
+  };
+  const scopeBytes = JSON.stringify(record);
+  const scopeSha256 = hash(scopeBytes);
+  const tree = { sha: "8".repeat(40) };
   const world = {
     pull: {
-      number: 222,
+      number: pullRequest,
       merged: true,
       draft: false,
       state: "closed",
@@ -69,8 +106,39 @@ export function season1ReviewFixture(
         commit_id: reviewedHead,
         submitted_at: "2026-12-06T11:59:00.000Z",
         state: "APPROVED",
+        body: `Forward-Correction-Scope-SHA256: ${scopeSha256}`,
       },
     ],
+    scope: {
+      encoding: "base64",
+      path: `docs/governance/forward-corrections/${pullRequest}.json`,
+      content: Buffer.from(scopeBytes).toString("base64"),
+    },
+    timeline: [
+      {
+        event: "review_requested",
+        actor: owner,
+        requested_reviewer: worldReviewer,
+        created_at: "2026-12-06T11:00:00.000Z",
+      },
+    ],
+    checks: season1ForwardChecks.map((name) => ({
+      name,
+      head_sha: reviewedHead,
+      app: { slug: "github-actions" },
+      status: "completed",
+      conclusion: "success",
+      completed_at: "2026-12-06T11:58:00.000Z",
+    })),
+    headCommit: { sha: reviewedHead, tree },
+    finalCommit: { sha: head, tree: { ...tree } },
+    governance: {
+      status: "ahead",
+      base_commit: { sha: governanceMerge },
+      merge_base_commit: { sha: governanceMerge },
+    },
+    history,
+    historicalReviews: [historicalReview],
     reviewerPermission: { permission: "write", user: worldReviewer },
     main: { name: "main", commit: { sha: head } },
     mergeOnMain: {
@@ -174,6 +242,7 @@ export function season1ReviewFixture(
     target: { ...target, targetReceiptSha256: manifest.targetReceiptSha256 },
     registration: {
       mergedCommit: head,
+      forwardCorrection: { pullRequest, reviewedHead, scopeSha256 },
       worldReviewId,
       worldReviewerId,
       osCommit,
