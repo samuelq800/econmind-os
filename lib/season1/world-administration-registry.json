@@ -1,0 +1,675 @@
+{
+  "commit": "86d258f14aa0da1b6c1237ebcc19f2ac926902ef",
+  "countrySource": "docs/reports/world-connection/season1-adr21-conversion/review-package/season1-production-simulation.jsonl",
+  "officeSource": "packages/core/src/authorization/offices.ts",
+  "countries": [
+    {
+      "code": "01",
+      "id": "COUNTRY_01",
+      "name": "Avenor",
+      "regions": [
+        "visual-territory-01-E1"
+      ]
+    },
+    {
+      "code": "02",
+      "id": "COUNTRY_02",
+      "name": "Brelis",
+      "regions": [
+        "visual-territory-02-E1"
+      ]
+    },
+    {
+      "code": "03",
+      "id": "COUNTRY_03",
+      "name": "Caedon",
+      "regions": [
+        "visual-territory-03-E1",
+        "visual-territory-03-E2"
+      ]
+    },
+    {
+      "code": "04",
+      "id": "COUNTRY_04",
+      "name": "Darsin",
+      "regions": [
+        "visual-territory-04-E1",
+        "visual-territory-04-E2"
+      ]
+    },
+    {
+      "code": "05",
+      "id": "COUNTRY_05",
+      "name": "Ellovar",
+      "regions": [
+        "visual-territory-05-E1",
+        "visual-territory-05-E2"
+      ]
+    },
+    {
+      "code": "06",
+      "id": "COUNTRY_06",
+      "name": "Faren",
+      "regions": [
+        "visual-territory-06-E1",
+        "visual-territory-06-E2"
+      ]
+    },
+    {
+      "code": "07",
+      "id": "COUNTRY_07",
+      "name": "Galdra",
+      "regions": [
+        "visual-territory-07-E1",
+        "visual-territory-07-E2"
+      ]
+    },
+    {
+      "code": "08",
+      "id": "COUNTRY_08",
+      "name": "Hethen",
+      "regions": [
+        "visual-territory-08-E1",
+        "visual-territory-08-E2"
+      ]
+    },
+    {
+      "code": "09",
+      "id": "COUNTRY_09",
+      "name": "Istrel",
+      "regions": [
+        "visual-territory-09-E1",
+        "visual-territory-09-E2"
+      ]
+    },
+    {
+      "code": "10",
+      "id": "COUNTRY_10",
+      "name": "Jorun",
+      "regions": [
+        "visual-territory-10-E1",
+        "visual-territory-10-E2"
+      ]
+    },
+    {
+      "code": "11",
+      "id": "COUNTRY_11",
+      "name": "Keldan",
+      "regions": [
+        "visual-territory-11-E1"
+      ]
+    },
+    {
+      "code": "12",
+      "id": "COUNTRY_12",
+      "name": "Lumer",
+      "regions": [
+        "visual-territory-12-E1",
+        "visual-territory-12-E2"
+      ]
+    },
+    {
+      "code": "13",
+      "id": "COUNTRY_13",
+      "name": "Meros",
+      "regions": [
+        "visual-territory-13-E1",
+        "visual-territory-13-E2"
+      ]
+    },
+    {
+      "code": "14",
+      "id": "COUNTRY_14",
+      "name": "Nadrin",
+      "regions": [
+        "visual-territory-14-E1",
+        "visual-territory-14-E2"
+      ]
+    },
+    {
+      "code": "15",
+      "id": "COUNTRY_15",
+      "name": "Orelis",
+      "regions": [
+        "visual-territory-15-E1",
+        "visual-territory-15-E2"
+      ]
+    },
+    {
+      "code": "16",
+      "id": "COUNTRY_16",
+      "name": "Paryn",
+      "regions": [
+        "visual-territory-16-E1",
+        "visual-territory-16-E2"
+      ]
+    },
+    {
+      "code": "17",
+      "id": "COUNTRY_17",
+      "name": "Quoran",
+      "regions": [
+        "visual-territory-17-E1"
+      ]
+    },
+    {
+      "code": "18",
+      "id": "COUNTRY_18",
+      "name": "Rassel",
+      "regions": [
+        "visual-territory-18-E1"
+      ]
+    },
+    {
+      "code": "19",
+      "id": "COUNTRY_19",
+      "name": "Siven",
+      "regions": [
+        "visual-territory-19-E1"
+      ]
+    },
+    {
+      "code": "20",
+      "id": "COUNTRY_20",
+      "name": "Talan",
+      "regions": [
+        "visual-territory-20-E1",
+        "visual-territory-20-E2"
+      ]
+    },
+    {
+      "code": "21",
+      "id": "COUNTRY_21",
+      "name": "Uvren",
+      "regions": [
+        "visual-territory-21-E1",
+        "visual-territory-21-E2"
+      ]
+    },
+    {
+      "code": "22",
+      "id": "COUNTRY_22",
+      "name": "Vardis",
+      "regions": [
+        "visual-territory-22-E1"
+      ]
+    },
+    {
+      "code": "23",
+      "id": "COUNTRY_23",
+      "name": "Wexar",
+      "regions": [
+        "visual-territory-23-E1",
+        "visual-territory-23-E2"
+      ]
+    },
+    {
+      "code": "24",
+      "id": "COUNTRY_24",
+      "name": "Xandor",
+      "regions": [
+        "visual-territory-24-E1",
+        "visual-territory-24-E2"
+      ]
+    },
+    {
+      "code": "25",
+      "id": "COUNTRY_25",
+      "name": "Ysol",
+      "regions": [
+        "visual-territory-25-E1"
+      ]
+    },
+    {
+      "code": "26",
+      "id": "COUNTRY_26",
+      "name": "Zarev",
+      "regions": [
+        "visual-territory-26-E1",
+        "visual-territory-26-E2"
+      ]
+    },
+    {
+      "code": "27",
+      "id": "COUNTRY_27",
+      "name": "Adara",
+      "regions": [
+        "visual-territory-27-E1",
+        "visual-territory-27-E2"
+      ]
+    },
+    {
+      "code": "28",
+      "id": "COUNTRY_28",
+      "name": "Belm",
+      "regions": [
+        "visual-territory-28-E1",
+        "visual-territory-28-E2"
+      ]
+    },
+    {
+      "code": "29",
+      "id": "COUNTRY_29",
+      "name": "Corven",
+      "regions": [
+        "visual-territory-29-E1",
+        "visual-territory-29-E2"
+      ]
+    },
+    {
+      "code": "30",
+      "id": "COUNTRY_30",
+      "name": "Delyra",
+      "regions": [
+        "visual-territory-30-E1",
+        "visual-territory-30-E2"
+      ]
+    },
+    {
+      "code": "31",
+      "id": "COUNTRY_31",
+      "name": "Erdan",
+      "regions": [
+        "visual-territory-31-E1",
+        "visual-territory-31-E2"
+      ]
+    },
+    {
+      "code": "32",
+      "id": "COUNTRY_32",
+      "name": "Falcor",
+      "regions": [
+        "visual-territory-32-E1",
+        "visual-territory-32-E2"
+      ]
+    },
+    {
+      "code": "33",
+      "id": "COUNTRY_33",
+      "name": "Gysel",
+      "regions": [
+        "visual-territory-33-E1",
+        "visual-territory-33-E2"
+      ]
+    },
+    {
+      "code": "34",
+      "id": "COUNTRY_34",
+      "name": "Harin",
+      "regions": [
+        "visual-territory-34-E1",
+        "visual-territory-34-E2"
+      ]
+    },
+    {
+      "code": "35",
+      "id": "COUNTRY_35",
+      "name": "Inovar",
+      "regions": [
+        "visual-territory-35-E1",
+        "visual-territory-35-E2"
+      ]
+    },
+    {
+      "code": "36",
+      "id": "COUNTRY_36",
+      "name": "Jessa",
+      "regions": [
+        "visual-territory-36-E1"
+      ]
+    },
+    {
+      "code": "37",
+      "id": "COUNTRY_37",
+      "name": "Koryn",
+      "regions": [
+        "visual-territory-37-E1"
+      ]
+    },
+    {
+      "code": "38",
+      "id": "COUNTRY_38",
+      "name": "Lydan",
+      "regions": [
+        "visual-territory-38-E1",
+        "visual-territory-38-E2"
+      ]
+    },
+    {
+      "code": "39",
+      "id": "COUNTRY_39",
+      "name": "Mirea",
+      "regions": [
+        "visual-territory-39-E1",
+        "visual-territory-39-E2"
+      ]
+    },
+    {
+      "code": "40",
+      "id": "COUNTRY_40",
+      "name": "Norvak",
+      "regions": [
+        "visual-territory-40-E1",
+        "visual-territory-40-E2"
+      ]
+    },
+    {
+      "code": "41",
+      "id": "COUNTRY_41",
+      "name": "Ostra",
+      "regions": [
+        "visual-territory-41-E1",
+        "visual-territory-41-E2"
+      ]
+    },
+    {
+      "code": "42",
+      "id": "COUNTRY_42",
+      "name": "Pavan",
+      "regions": [
+        "visual-territory-42-E1"
+      ]
+    },
+    {
+      "code": "43",
+      "id": "COUNTRY_43",
+      "name": "Qemra",
+      "regions": [
+        "visual-territory-43-E1"
+      ]
+    },
+    {
+      "code": "44",
+      "id": "COUNTRY_44",
+      "name": "Ruvan",
+      "regions": [
+        "visual-territory-44-E1",
+        "visual-territory-44-E2"
+      ]
+    },
+    {
+      "code": "45",
+      "id": "COUNTRY_45",
+      "name": "Selka",
+      "regions": [
+        "visual-territory-45-E1",
+        "visual-territory-45-E2"
+      ]
+    },
+    {
+      "code": "46",
+      "id": "COUNTRY_46",
+      "name": "Tirren",
+      "regions": [
+        "visual-territory-46-E1",
+        "visual-territory-46-E2"
+      ]
+    },
+    {
+      "code": "47",
+      "id": "COUNTRY_47",
+      "name": "Ulyss",
+      "regions": [
+        "visual-territory-47-E1",
+        "visual-territory-47-E2"
+      ]
+    },
+    {
+      "code": "48",
+      "id": "COUNTRY_48",
+      "name": "Varos",
+      "regions": [
+        "visual-territory-48-E1"
+      ]
+    },
+    {
+      "code": "49",
+      "id": "COUNTRY_49",
+      "name": "Wrenna",
+      "regions": [
+        "visual-territory-49-E1",
+        "visual-territory-49-E2"
+      ]
+    },
+    {
+      "code": "50",
+      "id": "COUNTRY_50",
+      "name": "Xyren",
+      "regions": [
+        "visual-territory-50-E1",
+        "visual-territory-50-E2"
+      ]
+    },
+    {
+      "code": "51",
+      "id": "COUNTRY_51",
+      "name": "Yara",
+      "regions": [
+        "visual-territory-51-E1",
+        "visual-territory-51-E2"
+      ]
+    },
+    {
+      "code": "52",
+      "id": "COUNTRY_52",
+      "name": "Zorin",
+      "regions": [
+        "visual-territory-52-E1"
+      ]
+    },
+    {
+      "code": "53",
+      "id": "COUNTRY_53",
+      "name": "Alera",
+      "regions": [
+        "visual-territory-53-E1",
+        "visual-territory-53-E2"
+      ]
+    },
+    {
+      "code": "54",
+      "id": "COUNTRY_54",
+      "name": "Brin",
+      "regions": [
+        "visual-territory-54-E1",
+        "visual-territory-54-E2"
+      ]
+    },
+    {
+      "code": "55",
+      "id": "COUNTRY_55",
+      "name": "Cassa",
+      "regions": [
+        "visual-territory-55-E1"
+      ]
+    },
+    {
+      "code": "56",
+      "id": "COUNTRY_56",
+      "name": "Doren",
+      "regions": [
+        "visual-territory-56-E1",
+        "visual-territory-56-E2"
+      ]
+    },
+    {
+      "code": "57",
+      "id": "COUNTRY_57",
+      "name": "Everen",
+      "regions": [
+        "visual-territory-57-E1",
+        "visual-territory-57-E2"
+      ]
+    },
+    {
+      "code": "58",
+      "id": "COUNTRY_58",
+      "name": "Fenna",
+      "regions": [
+        "visual-territory-58-E1",
+        "visual-territory-58-E2"
+      ]
+    },
+    {
+      "code": "59",
+      "id": "COUNTRY_59",
+      "name": "Garan",
+      "regions": [
+        "visual-territory-59-E1"
+      ]
+    },
+    {
+      "code": "60",
+      "id": "COUNTRY_60",
+      "name": "Hylos",
+      "regions": [
+        "visual-territory-60-E1",
+        "visual-territory-60-E2"
+      ]
+    },
+    {
+      "code": "61",
+      "id": "COUNTRY_61",
+      "name": "Ivara",
+      "regions": [
+        "visual-territory-61-E1",
+        "visual-territory-61-E2"
+      ]
+    },
+    {
+      "code": "62",
+      "id": "COUNTRY_62",
+      "name": "Jalen",
+      "regions": [
+        "visual-territory-62-E1",
+        "visual-territory-62-E2"
+      ]
+    },
+    {
+      "code": "63",
+      "id": "COUNTRY_63",
+      "name": "Korra",
+      "regions": [
+        "visual-territory-63-E1",
+        "visual-territory-63-E2"
+      ]
+    },
+    {
+      "code": "64",
+      "id": "COUNTRY_64",
+      "name": "Lethis",
+      "regions": [
+        "visual-territory-64-E1",
+        "visual-territory-64-E2"
+      ]
+    },
+    {
+      "code": "65",
+      "id": "COUNTRY_65",
+      "name": "Marn",
+      "regions": [
+        "visual-territory-65-E1",
+        "visual-territory-65-E2"
+      ]
+    },
+    {
+      "code": "66",
+      "id": "COUNTRY_66",
+      "name": "Nivor",
+      "regions": [
+        "visual-territory-66-E1",
+        "visual-territory-66-E2"
+      ]
+    },
+    {
+      "code": "67",
+      "id": "COUNTRY_67",
+      "name": "Orsa",
+      "regions": [
+        "visual-territory-67-E1",
+        "visual-territory-67-E2"
+      ]
+    },
+    {
+      "code": "68",
+      "id": "COUNTRY_68",
+      "name": "Pella",
+      "regions": [
+        "visual-territory-68-E1",
+        "visual-territory-68-E2"
+      ]
+    },
+    {
+      "code": "69",
+      "id": "COUNTRY_69",
+      "name": "Quillan",
+      "regions": [
+        "visual-territory-69-E1"
+      ]
+    },
+    {
+      "code": "70",
+      "id": "COUNTRY_70",
+      "name": "Rhea",
+      "regions": [
+        "visual-territory-70-E1"
+      ]
+    }
+  ],
+  "offices": [
+    {
+      "id": "CAPTAIN",
+      "name": "Country Captain / Head of Government",
+      "capabilities": [
+        "CAPTAIN_STRATEGY",
+        "CAPTAIN_CABINET",
+        "CAPTAIN_CRISIS_COORDINATION"
+      ]
+    },
+    {
+      "id": "CENTRAL_BANK",
+      "name": "Central Bank Governor",
+      "capabilities": [
+        "CENTRAL_BANK_MONETARY_POLICY",
+        "CENTRAL_BANK_BANKING_STABILITY",
+        "CENTRAL_BANK_FX_RESERVES"
+      ]
+    },
+    {
+      "id": "FINANCE",
+      "name": "Minister of Finance & Economy",
+      "capabilities": [
+        "FINANCE_TREASURY",
+        "FINANCE_BUDGET",
+        "FINANCE_PUBLIC_DEBT"
+      ]
+    },
+    {
+      "id": "INDUSTRY",
+      "name": "Minister of Industry, Technology & Resources",
+      "capabilities": [
+        "INDUSTRY_PRODUCTION",
+        "INDUSTRY_TECHNOLOGY",
+        "INDUSTRY_RESOURCES"
+      ]
+    },
+    {
+      "id": "SOCIAL",
+      "name": "Minister of Labour, Education & Social Development",
+      "capabilities": [
+        "SOCIAL_LABOUR",
+        "SOCIAL_EDUCATION",
+        "SOCIAL_DEVELOPMENT"
+      ]
+    },
+    {
+      "id": "TRADE",
+      "name": "Minister of Trade & Foreign Affairs",
+      "capabilities": [
+        "TRADE_POLICY",
+        "TRADE_CONTRACTS",
+        "TRADE_FOREIGN_AFFAIRS"
+      ]
+    }
+  ]
+}
