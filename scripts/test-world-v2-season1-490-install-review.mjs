@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   reviewSeason1SimulationInstall,
   verifySeason1SimulationInstallEvidence,
 } from "./world-v2-season1-490-install-review.mjs";
-import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
+import { season1ReviewFixture } from "./fixtures/world-v2-season1-490-evidence.mjs";
 
 const sourceRoot = process.env.WORLD_V2_RELEASE_SOURCE_ROOT;
 const root = new URL("../", import.meta.url);
@@ -16,17 +15,6 @@ const orderedProposals = [
   "runtime-admission-publication",
   "season1-opening-simulation-source",
 ];
-const hash = (text) => createHash("sha256").update(text).digest("hex");
-function normalized(value) {
-  if (Array.isArray(value)) return value.map(normalized);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, normalized(value[key])]),
-  );
-}
-const digest = (value) => hash(JSON.stringify(normalized(value)));
 
 test("existing release renderer reviews the exact World bytes in dependency order and emits metadata only", async () => {
   const inspected = await reviewSeason1SimulationInstall(sourceRoot);
@@ -110,173 +98,10 @@ test("the actual unregistered production candidate stops before looking for tran
 });
 
 async function fixture() {
-  const { candidate, candidateSha256 } =
-    await reviewSeason1SimulationInstall(sourceRoot);
-  const head = candidate.sourceCommit;
-  const osCommit = "d".repeat(40);
-  const workflowPath = ".github/workflows/release-world-v2-schema.yml";
-  const worldReviewId = 261133;
-  const worldReviewer = { id: 134145263, login: "Lagesan" };
-  const worldReviewerId = worldReviewer.id;
-  const dispatcherId = 261199;
-  const owner = { id: 258837680, login: "samuelq800" };
-  const osRepo = { id: 1308370230 };
-  const worldRepo = { id: 1360383200 };
-  const runId = 261222;
-  const environment = {
-    name: "supabase-production",
-    id: 29683682828,
-    can_admins_bypass: false,
-    deployment_branch_policy: {
-      protected_branches: false,
-      custom_branch_policies: true,
-    },
-    protection_rules: [
-      { id: 75361182, type: "branch_policy" },
-      {
-        id: 75361138,
-        type: "required_reviewers",
-        prevent_self_review: true,
-        reviewers: [{ type: "User", reviewer: owner }],
-      },
-    ],
-  };
-  const branchPolicies = {
-    total_count: 1,
-    branch_policies: [{ id: 69637180, name: "main", type: "branch" }],
-  };
-  const world = {
-    pull: {
-      number: 222,
-      merged: true,
-      draft: false,
-      state: "closed",
-      merge_commit_sha: head,
-      user: owner,
-      head: { repo: worldRepo, sha: head },
-      base: { ref: "main", repo: worldRepo },
-    },
-    reviews: [
-      {
-        id: worldReviewId,
-        user: worldReviewer,
-        commit_id: head,
-        state: "APPROVED",
-      },
-    ],
-    reviewerPermission: { permission: "write", user: worldReviewer },
-    main: { name: "main", commit: { sha: head } },
-    mergeOnMain: {
-      status: "identical",
-      base_commit: { sha: head },
-      merge_base_commit: { sha: head },
-    },
-  };
-  const target = {
-    runId,
-    projectRef: candidate.projectRef,
-    database: candidate.database,
-    tlsHost: candidate.tlsHost,
-    tlsVerified: true,
-    targetSha256: "a".repeat(64),
-    catalogSha256: "b".repeat(64),
-    worldId: candidate.worldId,
-    seedId: candidate.seedId,
-    seedFingerprint: candidate.seedFingerprint,
-    worldVersion: "0",
-    eventSequence: "0",
-    admitted: false,
-    clockStarted: false,
-    catalogState: "EXACT_READY_FOR_ORDERED_INSTALL",
-    proposals: orderedProposals.map((id) => ({ id, state: "ABSENT" })),
-    installer: {
-      name: "simulation_install_test",
-      verified: true,
-      elevated: false,
-      bindingSha256: "c".repeat(64),
-      canApplyExactTransaction: true,
-    },
-    reader: {
-      name: "simulation_reader_test",
-      verified: true,
-      elevated: false,
-      bindingSha256: "d".repeat(64),
-      readOnly: true,
-      canWrite: false,
-    },
-    transaction: {
-      sha256: "e".repeat(64),
-      guardH0AndCatalog: true,
-      lockAndLedgerAtomic: true,
-      independentPostInstallRequired: true,
-      expectedPostInstallCatalogSha256: "f".repeat(64),
-    },
-  };
-  const manifest = {
-    purpose: "INSTALL_SEASON1_SIMULATION_SCHEMA_ONLY",
-    candidateSha256,
-    repository: "samuelq800/econmind-os",
-    installCommit: osCommit,
-    environmentId: environment.id,
-    runId,
-    protection: validateProtection(environment, branchPolicies, {
-      environmentId: environment.id,
-    }),
-    targetSha256: target.targetSha256,
-    catalogSha256: target.catalogSha256,
-    targetReceiptSha256: digest(target),
-    renderedTransactionSha256: target.transaction.sha256,
-    postInstallCatalogSha256:
-      target.transaction.expectedPostInstallCatalogSha256,
-    installer: target.installer.name,
-    reader: target.reader.name,
-    rollbackRef: "fixture-reversal",
-    expiresAt: "2026-12-06T14:00:00.000Z",
-  };
-  const authorizedManifestSha256 = digest(manifest);
-  const os = {
-    environment,
-    branchPolicies,
-    mainCommit: osCommit,
-    run: {
-      id: runId,
-      status: "in_progress",
-      run_attempt: 1,
-      repository: osRepo,
-      head_repository: osRepo,
-      head_sha: osCommit,
-      head_branch: "main",
-      event: "workflow_dispatch",
-      path: workflowPath,
-      actor: { id: dispatcherId },
-      triggering_actor: { id: dispatcherId },
-      display_title: `Season 1 490 installation ${authorizedManifestSha256}`,
-    },
-    approvals: [
-      {
-        environments: [{ id: environment.id, name: environment.name }],
-        state: "approved",
-        user: owner,
-      },
-    ],
-  };
-  return {
+  return season1ReviewFixture(
     sourceRoot,
-    now: Date.parse("2026-12-06T13:00:00.000Z"),
-    world,
-    os,
-    manifest,
-    target: { ...target, targetReceiptSha256: manifest.targetReceiptSha256 },
-    registration: {
-      mergedCommit: head,
-      worldReviewId,
-      worldReviewerId,
-      osCommit,
-      workflowPath,
-      dispatcherId,
-      authorizedManifestSha256,
-    },
-  };
+    await reviewSeason1SimulationInstall(sourceRoot),
+  );
 }
 
 test("synthetic matching observations yield review evidence only, with independent post-install readback required", async () => {
@@ -311,6 +136,13 @@ for (const [name, change, code] of [
       f.world.reviewerPermission.user = user;
     },
     /FINAL_WORLD_REVIEWER_UNVERIFIED/u,
+  ],
+  [
+    "World approval submitted after merge",
+    (f) => {
+      f.world.reviews[0].submitted_at = "2026-12-06T12:00:27.000Z";
+    },
+    /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
   ],
   [
     "later World changes requested",
@@ -416,3 +248,33 @@ for (const [name, change, code] of [
     );
   });
 }
+
+test("the manual preflight with realistic GitHub metadata still cannot enable the environment", () => {
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        ["scripts/run-world-v2-season1-490.mjs", "preflight", "install"],
+        {
+          cwd: root,
+          env: {
+            GITHUB_REPOSITORY: "samuelq800/econmind-os",
+            GITHUB_REF: "refs/heads/main",
+            GITHUB_EVENT_NAME: "workflow_dispatch",
+            GITHUB_RUN_ATTEMPT: "1",
+            GITHUB_RUN_ID: "261222",
+            GITHUB_WORKFLOW_REF:
+              "samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main",
+            SEASON1_MANIFEST_SHA256: "a".repeat(64),
+          },
+          stdio: "pipe",
+          encoding: "utf8",
+        },
+      ),
+    {
+      status: 1,
+      stderr: /SEASON1_PROTECTED_RELEASE_NOT_REGISTERED/u,
+      stdout: /^$/u,
+    },
+  );
+});

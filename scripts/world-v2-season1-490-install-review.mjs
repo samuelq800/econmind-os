@@ -1,5 +1,5 @@
 /** Fixed source registration and evidence validation for the OS release chain.
- * This candidate has no apply command, database transport or login provisioning. */
+ * Review mode emits metadata only. Execution calls separately registered RPCs. */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -24,7 +24,7 @@ const validExpiry = (value, now) =>
   typeof value === "string" &&
   Date.parse(value) > now &&
   new Date(value).toISOString() === value;
-const fixed = Object.freeze({
+export const season1SimulationSource = Object.freeze({
   pullRequest: 222,
   reviewedHead: "2ffc365c161f0f30dd832b056ed1431ce10adf83",
   projectRef: "vimksjrhaxdpnkvgsavz",
@@ -42,6 +42,7 @@ const fixed = Object.freeze({
   dataSha256:
     "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee",
 });
+const fixed = season1SimulationSource;
 const proposals = [
   {
     id: "runtime-read-binding-storage",
@@ -140,13 +141,12 @@ async function inventory(sourceRoot, revision) {
     "SEASON1_WORLD_BASELINE_MISMATCH",
   );
   for (const entry of baseline.migrations) await read(entry.path, entry.sha256);
-  const conversion = JSON.parse(
-    await read(
-      `${packageRoot}/conversion-manifest.json`,
-      fixed.conversionManifestSha256,
-    ),
+  const conversionManifest = await read(
+    `${packageRoot}/conversion-manifest.json`,
+    fixed.conversionManifestSha256,
   );
-  await read(
+  const conversion = JSON.parse(conversionManifest);
+  const simulationJsonl = await read(
     `${packageRoot}/season1-production-simulation.jsonl`,
     fixed.dataSha256,
   );
@@ -171,6 +171,7 @@ async function inventory(sourceRoot, revision) {
   );
   const seen = new Set();
   const steps = [];
+  const bodies = [];
   for (const proposal of proposals) {
     const relative = `database/proposals/${proposal.id}.sql`;
     check(
@@ -197,6 +198,7 @@ async function inventory(sourceRoot, revision) {
       !/^(?:begin|commit|rollback);\s*$/imu.test(body),
       "SEASON1_NESTED_TRANSACTION_BOUNDARY",
     );
+    bodies.push(body);
     steps.push({
       id: proposal.id,
       path: relative,
@@ -208,17 +210,30 @@ async function inventory(sourceRoot, revision) {
     });
     seen.add(proposal.id);
   }
-  return {
+  const candidate = {
     sourceCommit: revision,
     ...fixed,
     steps,
     transaction:
       "ONE_OS_OWNED_TRANSACTION_WITH_TARGET_H0_CATALOG_AND_LEDGER_GUARDS",
   };
+  return { candidate, baseline, bodies, conversionManifest, simulationJsonl };
+}
+
+export async function loadSeason1SimulationExecutionSource(
+  sourceRoot,
+  revision,
+) {
+  check(
+    commit.test(revision ?? ""),
+    "FINAL_WORLD_INSTALL_REGISTRATION_MISSING",
+  );
+  const source = await inventory(sourceRoot, revision);
+  return { ...source, candidateSha256: hash(canonical(source.candidate)) };
 }
 
 export async function reviewSeason1SimulationInstall(sourceRoot) {
-  const candidate = await inventory(sourceRoot, fixed.reviewedHead);
+  const { candidate } = await inventory(sourceRoot, fixed.reviewedHead);
   return {
     status: "REVIEW_ONLY",
     registerForProduction: false,
@@ -229,17 +244,7 @@ export async function reviewSeason1SimulationInstall(sourceRoot) {
   };
 }
 
-/** Observations come from the protected OS release chain and independent
- * audited read-only session. This verifier emits a review result, not SQL. */
-export async function verifySeason1SimulationInstallEvidence({
-  sourceRoot,
-  registration = season1SimulationInstallRegistration,
-  world,
-  os,
-  manifest,
-  target,
-  now = Date.now(),
-}) {
+export function verifyRegisteredWorldSeason1Release(registration, world) {
   check(
     commit.test(registration?.mergedCommit ?? "") &&
       id(registration.worldReviewId) &&
@@ -279,6 +284,8 @@ export async function verifySeason1SimulationInstallEvidence({
       review?.id === registration.worldReviewId &&
       review.state === "APPROVED" &&
       review.commit_id === fixed.reviewedHead &&
+      Number.isFinite(Date.parse(review.submitted_at)) &&
+      Date.parse(review.submitted_at) < Date.parse(pull.merged_at) &&
       review.user?.id === registration.worldReviewerId &&
       review.user.login === worldReviewer.login &&
       reviewerPermission?.user?.id === registration.worldReviewerId &&
@@ -292,7 +299,27 @@ export async function verifySeason1SimulationInstallEvidence({
       ["identical", "ahead"].includes(mergeOnMain.status),
     "FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED",
   );
-  const candidate = await inventory(sourceRoot, registration.mergedCommit);
+}
+
+/** Observations come from the protected OS release chain and independent
+ * audited read-only session. This verifier emits a review result, not SQL. */
+export async function verifySeason1SimulationInstallEvidence({
+  sourceRoot,
+  registration = season1SimulationInstallRegistration,
+  world,
+  os,
+  manifest,
+  target,
+  operation = "install",
+  now = Date.now(),
+}) {
+  check(
+    ["install", "import"].includes(operation),
+    "SEASON1_RELEASE_OPERATION_INVALID",
+  );
+  const installing = operation === "install";
+  verifyRegisteredWorldSeason1Release(registration, world);
+  const { candidate } = await inventory(sourceRoot, registration.mergedCommit);
   const candidateSha256 = hash(canonical(candidate));
 
   const protection = validateProtection(os?.environment, os?.branchPolicies, {
@@ -322,14 +349,15 @@ export async function verifySeason1SimulationInstallEvidence({
 
   check(
     manifest &&
-      Object.keys(manifest).length === 16 &&
+      Object.keys(manifest).length === 15 &&
       same(manifest, {
-        purpose: "INSTALL_SEASON1_SIMULATION_SCHEMA_ONLY",
+        purpose: installing
+          ? "INSTALL_SEASON1_SIMULATION_SCHEMA_ONLY"
+          : "IMPORT_SEASON1_SIMULATION_SOURCE_ONLY",
         candidateSha256,
         repository: osRepo,
         installCommit: registration.osCommit,
         environmentId,
-        runId: run.id,
         protection,
       }) &&
       [
@@ -352,7 +380,8 @@ export async function verifySeason1SimulationInstallEvidence({
   );
   check(
     registration.authorizedManifestSha256 === manifestSha256 &&
-      run.display_title === `Season 1 490 installation ${manifestSha256}` &&
+      run.display_title ===
+        `Season 1 490 ${installing ? "installation" : "import"} ${manifestSha256}` &&
       relevant?.length === 1 &&
       relevant[0].state === "approved" &&
       relevant[0].user?.id === ownerId,
@@ -379,6 +408,10 @@ export async function verifySeason1SimulationInstallEvidence({
         role.verified === true &&
         role.elevated === false,
     ) &&
+      roles[0].name === registration.installerRole &&
+      roles[1].name === registration.readerRole &&
+      roles[0].bindingSha256 === registration.installerBindingSha256 &&
+      roles[1].bindingSha256 === registration.readerBindingSha256 &&
       roles[0].name !== roles[1].name &&
       roles[0].bindingSha256 !== roles[1].bindingSha256 &&
       manifest.installer === roles[0].name &&
@@ -391,13 +424,14 @@ export async function verifySeason1SimulationInstallEvidence({
   const { targetReceiptSha256, ...observedTarget } = target ?? {};
   check(
     same(target, {
-      runId: run.id,
       projectRef: fixed.projectRef,
       database: fixed.database,
       tlsHost: fixed.tlsHost,
       tlsVerified: true,
       targetSha256: manifest.targetSha256,
-      catalogSha256: manifest.catalogSha256,
+      catalogSha256: installing
+        ? manifest.catalogSha256
+        : manifest.postInstallCatalogSha256,
       worldId: fixed.worldId,
       seedId: fixed.seedId,
       seedFingerprint: fixed.seedFingerprint,
@@ -405,12 +439,19 @@ export async function verifySeason1SimulationInstallEvidence({
       eventSequence: "0",
       admitted: false,
       clockStarted: false,
-      catalogState: "EXACT_READY_FOR_ORDERED_INSTALL",
+      catalogState: installing
+        ? "EXACT_READY_FOR_ORDERED_INSTALL"
+        : "EXACT_INSTALLED_FOR_IMPORT",
     }) &&
       targetReceiptSha256 === manifest.targetReceiptSha256 &&
       hash(canonical(observedTarget)) === manifest.targetReceiptSha256 &&
       canonical(target.proposals) ===
-        canonical(candidate.steps.map(({ id }) => ({ id, state: "ABSENT" }))) &&
+        canonical(
+          candidate.steps.map(({ id }) => ({
+            id,
+            state: installing ? "ABSENT" : "INSTALLED_EXACT",
+          })),
+        ) &&
       same(target.transaction, {
         sha256: manifest.renderedTransactionSha256,
         guardH0AndCatalog: true,

@@ -1,0 +1,388 @@
+/** The protected OS release path. Fixed inputs and RPCs only. */
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { season1BrokerIdentitySql } from "./season1-490-install-broker.mjs";
+import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
+import {
+  loadSeason1SimulationExecutionSource,
+  season1SimulationInstallRegistration,
+  season1SimulationSource,
+  verifyRegisteredWorldSeason1Release,
+  verifySeason1SimulationInstallEvidence,
+} from "./world-v2-season1-490-install-review.mjs";
+
+const os = "/repos/samuelq800/econmind-os";
+const world = "/repos/samuelq800/econmind-os-world-simulation";
+const envRoute = `${os}/environments/supabase-production`;
+const workflow = ".github/workflows/release-world-v2-schema.yml";
+const domain = "EconMindOS/season1-490-protected-execution/v1\n";
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const hex = /^[a-f0-9]{64}$/u;
+const fail = (code) => {
+  throw Error(code);
+};
+const reference = /^[A-Z][A-Z0-9]*(?:[_-][A-Z0-9]+)*$/u;
+
+async function runtime(sourceRoot) {
+  const url = (name) => pathToFileURL(path.join(sourceRoot, name)).href;
+  const { canonicalSerialize } = await import(
+    url("packages/core/dist/index.js")
+  );
+  const { createSeason1SimulationImport } = await import(
+    url("apps/world-worker/dist/admission/season1-opening-simulation-import.js")
+  );
+  const { PostgresSqlDatabase } = await import(
+    url("apps/world-worker/dist/persistence/postgres-sql-database.js")
+  );
+  const { Pool } = createRequire(path.join(sourceRoot, "package.json"))("pg");
+  return {
+    canonicalSerialize,
+    createSeason1SimulationImport,
+    PostgresSqlDatabase,
+    Pool,
+  };
+}
+
+// No database connection is constructed until both release gates and the
+// issuer's domain-separated authorization have been verified.
+export async function runSeason1ProtectedOperation({
+  sourceRoot,
+  registration,
+  world: worldEvidence,
+  os: osEvidence,
+  bundle,
+  operation,
+  connect,
+  now = Date.now(),
+}) {
+  const { manifest, target, authorization, signature, importManifest } = bundle;
+  const verified = await verifySeason1SimulationInstallEvidence({
+    sourceRoot,
+    registration,
+    world: worldEvidence,
+    os: osEvidence,
+    manifest,
+    target,
+    operation,
+    now,
+  });
+  const source = await loadSeason1SimulationExecutionSource(
+    sourceRoot,
+    registration.mergedCommit,
+  );
+  if (hash(source.bodies.join("\n")) !== manifest.renderedTransactionSha256)
+    fail("SEASON1_TRANSACTION_BYTES_UNVERIFIED");
+  const { canonicalSerialize, createSeason1SimulationImport } =
+    await runtime(sourceRoot);
+  const expected = {
+    schemaVersion: "season1-490-execution-authorization-v1",
+    operation,
+    manifestSha256: verified.manifestSha256,
+    sourceCommit: registration.mergedCommit,
+    environmentId: String(manifest.environmentId),
+    runId: String(osEvidence.run.id),
+    targetSha256: manifest.targetSha256,
+    brokerSha256: authorization?.brokerSha256,
+    importManifestSha256:
+      operation === "import" && typeof importManifest === "string"
+        ? hash(importManifest)
+        : null,
+    reference:
+      operation === "import" && reference.test(authorization?.reference ?? "")
+        ? authorization.reference
+        : null,
+    expiresAt: manifest.expiresAt,
+  };
+  const bytes = canonicalSerialize(expected);
+  const signer = createPublicKey(registration.issuer.publicKeyPem);
+  const sig = Buffer.from(
+    typeof signature === "string" ? signature : "",
+    "base64url",
+  );
+  if (
+    !hex.test(expected.brokerSha256 ?? "") ||
+    canonicalSerialize(authorization ?? null) !== bytes ||
+    signer.asymmetricKeyType !== "ed25519" ||
+    sig.length !== 64 ||
+    sig.toString("base64url") !== signature ||
+    !verify(null, Buffer.from(domain + bytes), signer, sig) ||
+    (operation === "import" &&
+      (!expected.reference || !expected.importManifestSha256))
+  )
+    fail("SEASON1_TRUSTED_EXECUTION_SIGNATURE_INVALID");
+
+  const connections = [];
+  const open = async (kind, role) => {
+    const c = await connect(kind, role);
+    connections.push(c);
+    return c.database;
+  };
+  try {
+    const reader = await open("reader", manifest.reader);
+    const audit = async (...expectedCatalogs) =>
+      reader.transaction(async (tx) => {
+        await tx.query(
+          "set transaction isolation level repeatable read read only",
+        );
+        const broker = await tx.query(season1BrokerIdentitySql);
+        if (
+          broker.rows.length !== 1 ||
+          broker.rows[0].digest !== expected.brokerSha256
+        )
+          fail("SEASON1_TRUSTED_BROKER_IDENTITY_MISMATCH");
+        const { rows } = await tx.query(
+          "select world_v2.audit_season1_simulation_schema() as catalog",
+        );
+        if (rows.length !== 1 || !expectedCatalogs.includes(rows[0].catalog))
+          fail("SEASON1_INSTALL_INDEPENDENT_READBACK_MISMATCH");
+        return rows[0].catalog;
+      });
+    if (operation === "install") {
+      await audit(manifest.catalogSha256, manifest.postInstallCatalogSha256);
+      const installer = await open("installer", manifest.installer);
+      const disposition = await installer.transaction(async (tx) => {
+        const { rows } = await tx.query(
+          "select world_v2.install_season1_simulation_schema($1,$2) as disposition",
+          [verified.manifestSha256, manifest.targetSha256],
+        );
+        if (
+          rows.length !== 1 ||
+          !["INSTALLED", "ALREADY_INSTALLED"].includes(rows[0].disposition)
+        )
+          fail("SEASON1_INSTALL_OUTCOME_UNVERIFIED");
+        return rows[0].disposition;
+      });
+      return {
+        operation,
+        disposition,
+        catalogSha256: await audit(manifest.postInstallCatalogSha256),
+        manifestSha256: verified.manifestSha256,
+      };
+    }
+
+    const release = JSON.parse(importManifest);
+    if (
+      release.commit !== registration.mergedCommit ||
+      release.projectRef !== season1SimulationSource.projectRef ||
+      release.targetSha256 !== manifest.targetSha256 ||
+      release.readerRole !== manifest.reader ||
+      release.publisherRole !== registration.publisherRole ||
+      release.publisherRole === manifest.installer ||
+      release.registeredNode !== registration.registeredNode ||
+      release.buildRef !== registration.buildRef ||
+      release.rollbackRef !== manifest.rollbackRef
+    )
+      fail("SEASON1_PROTECTED_IMPORT_BINDING_MISMATCH");
+    await audit(manifest.postInstallCatalogSha256);
+    const publisher = await open("publisher", release.publisherRole);
+    // The fixed World permit can be revoked, but its signed bytes cannot be
+    // replaced. The World write function rechecks its deadline under the H0 lock.
+    await publisher.transaction(async (tx) => {
+      const { rows } = await tx.query(
+        "select * from world_v2.read_season1_simulation_permit($1)",
+        [expected.reference],
+      );
+      const permitDeadline =
+        rows.length === 1
+          ? Date.parse(
+              JSON.parse(rows[0].canonical_authorization).expiresAtReal,
+            )
+          : NaN;
+      if (
+        !Number.isFinite(permitDeadline) ||
+        permitDeadline > Date.parse(manifest.expiresAt)
+      )
+        fail("SEASON1_IMPORT_PERMIT_DEADLINE_UNBOUND");
+    });
+    const integration = createSeason1SimulationImport({
+      publisher,
+      reader,
+      trustedKeys: new Map([
+        [
+          registration.issuer.keyId,
+          {
+            ownerIdentity: registration.issuer.ownerIdentity,
+            publicKey: signer,
+          },
+        ],
+      ]),
+      releaseManifest: importManifest,
+      conversionManifest: source.conversionManifest,
+      simulationJsonl: source.simulationJsonl,
+    });
+    const disposition = await integration.importSource(expected.reference);
+    const readback = await integration.readback();
+    await audit(manifest.postInstallCatalogSha256);
+    if (
+      readback.worldVersion !== "0" ||
+      readback.eventSequence !== "0" ||
+      readback.admitted ||
+      readback.records.length !== 490
+    )
+      fail("SEASON1_PROTECTED_IMPORT_H0_READBACK_MISMATCH");
+    return {
+      operation,
+      disposition,
+      manifestSha256: verified.manifestSha256,
+      targetSha256: readback.targetSha256,
+      dataSha256: source.candidate.dataSha256,
+      records: readback.records,
+      worldVersion: "0",
+      eventSequence: "0",
+      admitted: false,
+    };
+  } finally {
+    await Promise.allSettled(connections.map((c) => c.close()));
+  }
+}
+
+function github(token) {
+  return async (route) => {
+    if (!token || ![os, world].some((prefix) => route.startsWith(prefix + "/")))
+      fail("SEASON1_GITHUB_EVIDENCE_UNAVAILABLE");
+    const response = await fetch(`https://api.github.com${route}`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!response.ok || response.headers.get("link")?.includes('rel="next"'))
+      fail("SEASON1_GITHUB_EVIDENCE_UNAVAILABLE");
+    return response.json();
+  };
+}
+
+async function main() {
+  const [mode, operation] = process.argv.slice(2);
+  const env = process.env;
+  const registered = season1SimulationInstallRegistration;
+  const runId = Number(env.GITHUB_RUN_ID);
+  if (
+    !registered ||
+    !["preflight", "execute"].includes(mode) ||
+    !["install", "import"].includes(operation) ||
+    env.GITHUB_REPOSITORY !== "samuelq800/econmind-os" ||
+    env.GITHUB_REF !== "refs/heads/main" ||
+    env.GITHUB_EVENT_NAME !== "workflow_dispatch" ||
+    env.GITHUB_RUN_ATTEMPT !== "1" ||
+    env.GITHUB_WORKFLOW_REF !==
+      `samuelq800/econmind-os/${workflow}@refs/heads/main` ||
+    !Number.isSafeInteger(runId) ||
+    runId < 1 ||
+    !hex.test(env.SEASON1_MANIFEST_SHA256 ?? "")
+  )
+    fail("SEASON1_PROTECTED_RELEASE_NOT_REGISTERED");
+  const get = github(env.GITHUB_TOKEN);
+  const [environment, branchPolicies, mainBranch, run] = await Promise.all([
+    get(envRoute),
+    get(`${envRoute}/deployment-branch-policies?per_page=100`),
+    get(`${os}/branches/main`),
+    get(`${os}/actions/runs/${runId}`),
+  ]);
+  const protection = validateProtection(environment, branchPolicies, {
+    environmentId: 29683682828,
+  });
+  if (
+    mainBranch.commit?.sha !== env.GITHUB_SHA ||
+    run.path !== workflow ||
+    run.head_sha !== env.GITHUB_SHA ||
+    run.actor?.id !== registered.dispatcherId ||
+    run.triggering_actor?.id !== registered.dispatcherId ||
+    registered.dispatcherId === 258837680
+  )
+    fail("SEASON1_INDEPENDENT_DISPATCHER_UNVERIFIED");
+  if (!/^[a-f0-9]{40}$/u.test(registered.mergedCommit ?? ""))
+    fail("FINAL_WORLD_INSTALL_REGISTRATION_MISSING");
+  const [pull, reviews, reviewerPermission, worldMain, mergeOnMain] =
+    await Promise.all([
+      get(`${world}/pulls/222`),
+      get(`${world}/pulls/222/reviews?per_page=100`),
+      get(`${world}/collaborators/Lagesan/permission`),
+      get(`${world}/branches/main`),
+      get(`${world}/compare/${registered.mergedCommit}...main`),
+    ]);
+  const worldEvidence = {
+    pull,
+    reviews,
+    reviewerPermission,
+    main: worldMain,
+    mergeOnMain,
+  };
+  verifyRegisteredWorldSeason1Release(registered, worldEvidence);
+  if (mode === "preflight") {
+    const { appendFile } = await import("node:fs/promises");
+    await appendFile(
+      env.GITHUB_OUTPUT,
+      `environment=supabase-production\nprotection=${protection}\nworld_commit=${registered.mergedCommit}\n`,
+    );
+    return;
+  }
+  if (env.SEASON1_PREFLIGHT_PROTECTION !== protection)
+    fail("SEASON1_ENVIRONMENT_CHANGED_SINCE_PREFLIGHT");
+  const approvals = await get(`${os}/actions/runs/${runId}/approvals`);
+  const raw = env.SEASON1_PROTECTED_RELEASE_BUNDLE;
+  if (!raw || Buffer.byteLength(raw) > 65536)
+    fail("SEASON1_SIGNED_RELEASE_BUNDLE_MISSING");
+  const bundle = JSON.parse(raw);
+  const sourceRoot = env.WORLD_V2_RELEASE_SOURCE_ROOT;
+  const registration = {
+    ...registered,
+    osCommit: env.GITHUB_SHA,
+    workflowPath: workflow,
+    authorizedManifestSha256: env.SEASON1_MANIFEST_SHA256,
+  };
+  const result = await runSeason1ProtectedOperation({
+    sourceRoot,
+    registration,
+    operation,
+    bundle,
+    world: worldEvidence,
+    os: {
+      environment,
+      branchPolicies,
+      mainCommit: env.GITHUB_SHA,
+      run,
+      approvals,
+    },
+    async connect(kind, user) {
+      const { Pool, PostgresSqlDatabase } = await runtime(sourceRoot);
+      const password = env[`SEASON1_${kind.toUpperCase()}_PASSWORD`];
+      if (!password) fail("SEASON1_ENROLLED_CONNECTION_UNAVAILABLE");
+      const pool = new Pool({
+        host: season1SimulationSource.tlsHost,
+        port: 5432,
+        database: season1SimulationSource.database,
+        user,
+        password,
+        ssl: { rejectUnauthorized: true },
+        max: 1,
+        connectionTimeoutMillis: 5000,
+        options: "-c lock_timeout=10000 -c statement_timeout=60000",
+      });
+      return {
+        database: new PostgresSqlDatabase(pool),
+        close: () => pool.end(),
+      };
+    },
+  });
+  process.stdout.write(JSON.stringify(result) + "\n");
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+)
+  main().catch((error) => {
+    const code = error?.message;
+    process.stderr.write(
+      (/^SEASON1_[A-Z0-9_]+$/u.test(code ?? "")
+        ? code
+        : "SEASON1_EXECUTION_FAILED_OR_UNCONFIRMED") + "\n",
+    );
+    process.exitCode = 1;
+  });

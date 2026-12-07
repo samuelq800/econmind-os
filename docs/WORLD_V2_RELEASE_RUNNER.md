@@ -72,3 +72,74 @@ the same reviewed source and returns one of these fail-closed classifications:
 recovery workflow failed after preserving any available non-secret evidence.
 They never trigger a DDL retry, repair, drop, seed, or mutation of legacy
 schemas. Stop and obtain a new release decision for every non-exact outcome.
+
+## Season 1 fixed 490-record release
+
+The existing manual workflow adds `INSTALL_WORLD_SEASON1_490` and
+`IMPORT_WORLD_SEASON1_490`. The Season 1 registration is empty. Even with
+these confirmation strings, preflight fails before the workflow references
+`supabase-production` or receives release credentials.
+
+1. Preflight verifies current OS main and the dispatcher ID; the existing
+   environment must have ID `29683682828`, accept only the exact branch
+   `main`, require reviewer `samuelq800` (ID `258837680`), prevent
+   self-review, and disallow admin bypass. It also verifies the exact
+   registered World version and independent P0 review before merge.
+2. The approved job rechecks GitHub and accepts a signed release bundle only
+   for the dispatched manifest SHA-256. The manifest can be hashed before
+   dispatch. An Ed25519 authorization from the registered issuer separately
+   binds the exact GitHub run ID, operation, manifest, environment, World
+   commit, target, broker definition digest, deadline and, for import, the fixed World permit reference
+   and World manifest hash. The existing qualified dispatcher and the sole
+   production reviewer are distinct. The dispatcher is never inferred from
+   repository write access.
+3. The install operation uses the fixed broker output of
+   `renderSeason1InstallBroker`. A separately authorized database registrar
+   must have already provisioned this exact, target-bound program with
+   sufficient native ownership authority to perform the required ownership
+   changes. The installer has only narrow function access. Its transaction
+   checks the database identity, current H0, canonical seed, catalog fingerprint
+   and 23-entry baseline, applies the three Git-pinned proposals in order and
+   records them in the same transaction. A separate read-only session checks
+   the catalog and H0 both before and after. Repeating the exact install sees
+   the same 26-entry ledger and returns `ALREADY_INSTALLED`.
+4. The import operation verifies the installed catalog and calls the reviewed
+   World import API with its immutable simulation source and a registered,
+   signed import-only permit whose server-enforced deadline cannot outlive the
+   OS release. The World API writes the batch as one immutable source attachment.
+   A distinct database login reads the stored source and compares all 490 keys
+   and per-record hashes, the full package digest and H0. An exact repeat
+   returns `ALREADY_IMPORTED`. Neither operation calls the admission publisher,
+   creates a seat, submits a command or advances time.
+
+The supplied workflow accepts no SQL, project, role or connection string via
+dispatch. The operator's approved TLS bindings must identify the exact
+installer, publisher and independent reader at the pinned project. Enrollment
+of those identities, the registrar's fixed broker, the issuer key and the
+World permit remain release prerequisites. The workflow creates no login or
+external grant. Its protected bundle and per-role passwords are named
+references only until existing release authority enrolls the actual bindings.
+
+A failed or missing post-commit receipt leaves the outcome unconfirmed. Use
+the independent audit login to read `audit_season1_simulation_schema()` and,
+for import, the fixed World readback RPC. Reconcile the observed catalog and
+all source hashes against the signed manifest before deciding whether a
+fresh approval is needed. Neither workflow retries a production write
+automatically. The registrar verifies the target-specific rollback reference
+before issuance. This workflow has no general rollback command.
+
+The original World #222 review was submitted after merge. The recorded
+review cannot satisfy the current World P0 requirement. No production
+registration, dispatcher, signing key, registrar, or audit binding is
+implied by the implementation. The repository's current P0 policy requires
+an independent pre-merge approval and provides no retrospective registration
+or waiver here.
+
+To exercise the protected operation in isolation, build World worker and core
+at the pinned merged checkout with its own Node/pnpm, and use the checked-in
+fixture against a fresh loopback PostgreSQL 17 container. The fixture
+requires `WORLD_V2_RELEASE_SOURCE_ROOT`, `SEASON1_FIXTURE_SEED` (the already
+verified canonical opening seed artifact), and `SEASON1_FIXTURE_CONTAINER`
+with the documented `econmind-490-disposable` label and digest enforced in
+the test. Run `node --max-old-space-size=4600 scripts/test-world-v2-season1-490-execution.mjs`.
+The test uses synthetic GitHub evidence and a disposable signing key.
