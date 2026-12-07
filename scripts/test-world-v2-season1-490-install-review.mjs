@@ -7,6 +7,11 @@ import {
 } from "./world-v2-season1-490-install-review.mjs";
 import { season1ReviewFixture } from "./fixtures/world-v2-season1-490-evidence.mjs";
 
+import {
+  fetchSeason1ForwardReview,
+  verifyRegisteredWorldSeason1Release,
+} from "./world-v2-season1-forward-review.mjs";
+
 const sourceRoot = process.env.WORLD_V2_RELEASE_SOURCE_ROOT;
 const root = new URL("../", import.meta.url);
 const renderer = "scripts/render-world-v2-release-query.mjs";
@@ -162,6 +167,62 @@ for (const [name, change, code] of [
     /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
   ],
   [
+    "registration pointing to historical World PR #222",
+    (f) => {
+      f.registration.forwardCorrection.pullRequest = 222;
+    },
+    /FINAL_WORLD_INSTALL_REGISTRATION_MISSING/u,
+  ],
+  [
+    "a forward correction with a different final Git tree",
+    (f) => {
+      f.world.finalCommit.tree.sha = "9".repeat(40);
+    },
+    /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
+  ],
+  [
+    "missing GitHub nomination by the repository owner",
+    (f) => {
+      f.world.timeline[0].actor = { id: 134145263 };
+    },
+    /FINAL_WORLD_REVIEWER_UNVERIFIED/u,
+  ],
+  [
+    "missing qualified approval over the exact numbered scope",
+    (f) => {
+      f.world.reviews[0].body = "approved";
+    },
+    /FINAL_WORLD_FORWARD_SCOPE_UNVERIFIED/u,
+  ],
+  [
+    "an omitted mandatory check",
+    (f) => {
+      f.world.checks.pop();
+    },
+    /FINAL_WORLD_FORWARD_CHECKS_UNVERIFIED/u,
+  ],
+  [
+    "a skipped mandatory check",
+    (f) => {
+      f.world.checks[0].conclusion = "skipped";
+    },
+    /FINAL_WORLD_FORWARD_CHECKS_UNVERIFIED/u,
+  ],
+  [
+    "a mandatory check completed after the approval",
+    (f) => {
+      f.world.checks[0].completed_at = "2026-12-06T11:59:20.000Z";
+    },
+    /FINAL_WORLD_FORWARD_CHECKS_UNVERIFIED/u,
+  ],
+  [
+    "a missing historical approval record",
+    (f) => {
+      f.world.historicalReviews = [];
+    },
+    /FINAL_WORLD_FORWARD_SCOPE_UNVERIFIED/u,
+  ],
+  [
     "administrator bypass",
     (f) => {
       f.os.environment.can_admins_bypass = true;
@@ -276,5 +337,49 @@ test("the manual preflight with realistic GitHub metadata still cannot enable th
       stderr: /SEASON1_PROTECTED_RELEASE_NOT_REGISTERED/u,
       stdout: /^$/u,
     },
+  );
+});
+
+test("preflight fetches only the registered successor for approval, and #222 for archived history", async () => {
+  const { registration, world } = await fixture();
+  const repo = "/repos/samuelq800/econmind-os-world-simulation";
+  const { pullRequest, reviewedHead } = registration.forwardCorrection;
+  const routes = new Map([
+    [`${repo}/pulls/${pullRequest}`, world.pull],
+    [`${repo}/pulls/${pullRequest}/reviews?per_page=100`, world.reviews],
+    [`${repo}/collaborators/Lagesan/permission`, world.reviewerPermission],
+    [`${repo}/branches/main`, world.main],
+    [`${repo}/compare/${registration.mergedCommit}...main`, world.mergeOnMain],
+    [`${repo}/issues/${pullRequest}/timeline?per_page=100`, world.timeline],
+    [
+      `${repo}/contents/docs/governance/forward-corrections/${pullRequest}.json?ref=${reviewedHead}`,
+      world.scope,
+    ],
+    [
+      `${repo}/commits/${reviewedHead}/check-runs?per_page=100`,
+      { check_runs: world.checks },
+    ],
+    [`${repo}/git/commits/${reviewedHead}`, world.headCommit],
+    [`${repo}/git/commits/${registration.mergedCommit}`, world.finalCommit],
+    [
+      `${repo}/compare/6769c1e00e8afb58825cff0c5e5a447e40091aa9...${reviewedHead}`,
+      world.governance,
+    ],
+    [`${repo}/pulls/222`, world.history],
+    [`${repo}/pulls/222/reviews?per_page=100`, world.historicalReviews],
+  ]);
+  const observed = await fetchSeason1ForwardReview(async (route) => {
+    assert(routes.has(route), route);
+    const result = routes.get(route);
+    routes.delete(route);
+    return result;
+  }, registration);
+  assert.equal(routes.size, 0);
+  assert.doesNotThrow(() =>
+    verifyRegisteredWorldSeason1Release(registration, observed),
+  );
+  await assert.rejects(
+    fetchSeason1ForwardReview(() => assert.fail("unregistered lookup"), null),
+    /FINAL_WORLD_INSTALL_REGISTRATION_MISSING/u,
   );
 });
