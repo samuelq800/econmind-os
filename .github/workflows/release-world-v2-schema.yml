@@ -1,12 +1,16 @@
 name: Release · World V2 schema
-run-name: Release World V2 schema · @${{ github.actor }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type RELEASE_WORLD_V2 to authorize the one-time schema publication
+        description: RELEASE_WORLD_V2, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
         required: true
+        type: string
+      season1_manifest_sha256:
+        description: Exact signed manifest digest for the fixed Season 1 batch
+        required: false
         type: string
 
 permissions:
@@ -18,6 +22,7 @@ concurrency:
 
 jobs:
   publish:
+    if: inputs.confirmation == 'RELEASE_WORLD_V2'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -84,3 +89,87 @@ jobs:
       - name: Stop on an uncertain publication outcome
         if: steps.request.outcome != 'success' || steps.evidence.outcome != 'success'
         run: exit 1
+
+  season1-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.verify.outputs.environment }}
+      protection: ${{ steps.verify.outputs.protection }}
+      world_commit: ${{ steps.verify.outputs.world_commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Verify the existing protected environment before referencing it
+        id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || 'import' }}
+        run: node scripts/run-world-v2-season1-490.mjs preflight "$SEASON1_OPERATION"
+
+  season1-protected:
+    needs: season1-preflight
+    if: success() && needs.season1-preflight.outputs.environment == 'supabase-production' && needs.season1-preflight.outputs.protection != '' && needs.season1-preflight.outputs.world_commit != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.season1-preflight.outputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch only the registered World revision
+        env:
+          WORLD_SEASON1_COMMIT: ${{ needs.season1-preflight.outputs.world_commit }}
+        run: |
+          git clone --no-checkout https://github.com/samuelq800/econmind-os-world-simulation.git season1-world-source
+          git -C season1-world-source checkout --detach "$WORLD_SEASON1_COMMIT"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: season1-world-source/package.json
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: season1-world-source/.node-version
+      - name: Build the pinned World release modules without release credentials
+        working-directory: season1-world-source
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @econmind/core build
+          pnpm --filter @econmind/world-worker build
+      - name: Execute the exact signed operation and verify independent readback
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
+          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || 'import' }}
+          SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_PROTECTED_RELEASE_BUNDLE: ${{ secrets.WORLD_SEASON1_490_SIGNED_BUNDLE }}
+          SEASON1_INSTALLER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_INSTALLER_PASSWORD }}
+          SEASON1_PUBLISHER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_PUBLISHER_PASSWORD }}
+          SEASON1_READER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_READER_PASSWORD }}
+        run: |
+          set -o pipefail
+          node scripts/run-world-v2-season1-490.mjs execute "$SEASON1_OPERATION" | tee "$RUNNER_TEMP/season1-independent-receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: world-season1-490-protected-receipt
+          path: ${{ runner.temp }}/season1-independent-receipt.json
+          if-no-files-found: error
