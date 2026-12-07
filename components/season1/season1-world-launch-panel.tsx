@@ -50,7 +50,7 @@ export function Season1WorldLaunchPanel({ refreshKey }: { refreshKey: number }) 
         A platform administrator can record the decision after automated checks pass. This does not start the clock, open player entry, or change permissions.
       </p>
       {status && status.state !== "missing" && <>
-        <p className="mt-3 break-all text-sm">World: {status.worldId} · Candidate: <code>{status.candidateSha256}</code></p>
+        <p className="mt-3 text-sm">World {status.worldId} · Evidence checked {new Date(status.checkedAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC</p>
         <ul className="mt-2 space-y-1 text-sm">
           <li>Database connection: {status.databaseConnected ? "Verified" : "Not verified"}</li>
           <li>Opening package: {status.openingVerified ? "Verified" : "Not verified"}</li>

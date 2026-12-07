@@ -426,16 +426,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.22.1
-      - name: Exercise country permissions, automatic release and retained roster semantics
+      - name: Exercise country preferences, roster compatibility and World administration permissions
         env:
           PGPASSWORD: disposable-test-only
-        run: psql -h localhost -U postgres -d season1_test -f scripts/test-season1-country-preferences.sql
+        run: psql -h localhost -U postgres -d season1_test -f scripts/test-season1-world-administration.sql
       - name: Verify simultaneous country claims serialize across captains
         env:
           PGPASSWORD: disposable-test-only
           COUNTRY_TEST_PSQL: psql
           COUNTRY_TEST_PG_PORT: 5432
         run: node scripts/test-season1-country-concurrency.mjs
+      - name: Verify concurrent World administration commits and retries
+        env:
+          PGPASSWORD: disposable-test-only
+          COUNTRY_TEST_PSQL: psql
+          COUNTRY_TEST_PG_PORT: 5432
+        run: node scripts/test-season1-world-administration-concurrency.mjs
 
   world-v2-edge-role:
     runs-on: ubuntu-latest

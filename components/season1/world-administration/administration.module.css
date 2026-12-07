@@ -1,0 +1,341 @@
+.shell {
+  width: min(100%, 104rem);
+  min-height: 74vh;
+  margin-inline: auto;
+  padding: 1.5rem clamp(0.85rem, 2.5vw, 2.5rem) 3rem;
+  color: var(--ink);
+  background: var(--canvas);
+}
+.layout {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  gap: clamp(1rem, 2.5vw, 2.35rem);
+}
+.sidebar {
+  position: sticky;
+  top: 5.2rem;
+  align-self: start;
+  border-right: 1px solid var(--line);
+  padding-inline-end: 0.85rem;
+}
+.navGroup {
+  margin: 0 0 1.15rem;
+}
+.navGroup h2 {
+  margin: 0.35rem 0.6rem;
+  font-size: 0.69rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+}
+.navGroup a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.9rem;
+  min-height: 2.35rem;
+}
+.navGroup a:hover,
+.navGroup a[aria-current="page"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+.header {
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 1.05rem;
+  margin-bottom: 1.4rem;
+}
+.header h1 {
+  font-size: clamp(1.55rem, 3.1vw, 2.7rem);
+  line-height: 1.14;
+  letter-spacing: -0.038em;
+  font-weight: 725;
+}
+.eyebrow {
+  margin-bottom: 0.32rem;
+  color: var(--accent-strong);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-size: 0.69rem;
+  font-weight: 750;
+}
+.statusbar {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  color: var(--ink-muted);
+  background: var(--surface-subtle);
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+.good {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.issue {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 0.8rem;
+  margin: 0.9rem 0;
+}
+.pad {
+  padding: clamp(0.7rem, 1.8vw, 1.3rem);
+}
+.sectionTitle {
+  font-size: 1.4rem;
+  line-height: 1.2;
+  font-weight: 725;
+}
+.muted {
+  color: var(--ink-muted);
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+  margin: 0.85rem 0;
+}
+.toolbar label,
+.form label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.input,
+.form select,
+.form input,
+.toolbar select,
+.toolbar input {
+  color: var(--ink);
+  background: var(--canvas);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  height: 2.4rem;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+.scroll {
+  overflow: auto;
+}
+.table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.table th,
+.table td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.64rem 0.78rem;
+  vertical-align: top;
+}
+.table th {
+  color: var(--ink-muted);
+  background: var(--surface-subtle);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.table tbody tr:hover {
+  background: var(--surface-subtle);
+}
+.table button:not(:disabled) {
+  cursor: pointer;
+}
+.table th button {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+.table tbody td > button:first-child {
+  color: var(--accent-strong);
+  font-weight: 675;
+  text-align: left;
+}
+.table th:first-child:has(input),
+.table td:first-child:has(input) {
+  width: 2.5rem;
+}
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.65rem 0.85rem;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metric {
+  display: grid;
+  text-align: left;
+  padding: 0.85rem;
+  border-inline-end: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  gap: 0.1rem;
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+}
+.metric:hover {
+  background: var(--accent-soft);
+}
+.metric strong {
+  font-size: 1.55rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem 1.2rem;
+}
+.progress > div,
+.detailList > div {
+  border-bottom: 1px solid var(--line);
+  padding: 0.45rem 0;
+}
+.detailList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 1rem;
+}
+.detailList dt {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+.detailList dd {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.form {
+  display: grid;
+  gap: 0.8rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.dialog {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.8rem;
+  width: min(45rem, calc(100vw - 1.5rem));
+  max-height: min(88svh, 55rem);
+  margin: auto;
+  padding: clamp(0.85rem, 2.5vw, 1.5rem);
+}
+.dialog::backdrop {
+  background: rgb(0 13 20 / 65%);
+}
+.dialog h3 {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.dialogHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.85rem;
+}
+.drawer {
+  margin: 0 0 0 auto;
+  border-radius: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+.error {
+  color: var(--red);
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--red-soft);
+}
+.ok {
+  color: var(--accent-strong);
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+}
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: 10.9rem minmax(0, 1fr);
+  }
+  .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .layout {
+    display: block;
+  }
+  .sidebar {
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0;
+    margin-bottom: 1rem;
+    display: flex;
+    overflow: auto;
+  }
+  .navGroup {
+    flex: none;
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  .navGroup h2 {
+    display: none;
+  }
+  .navGroup a {
+    white-space: nowrap;
+    min-height: 2.75rem;
+  }
+  .metrics,
+  .progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .table th,
+  .table td {
+    padding: 0.6rem;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.table time {
+  white-space: nowrap;
+}

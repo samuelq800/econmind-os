@@ -16,6 +16,7 @@ import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
 import { BetaEditionSwitch, useBetaEdition } from "./beta-edition-switch";
 import { BetaEntry } from "./beta-entry";
 import { useTheme } from "./theme-provider";
+import { getWorldAdministrationRole } from "@/lib/supabase/season1-world-administration";
 
 const navigationSections = availableNavigationSections();
 const compactDesktopSectionIds = new Set(["home", "explore", "learn", "lab", "simulation", "league", "world", "season1", "competition"]);
@@ -29,6 +30,7 @@ export function Navbar() {
   const [open, setOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [worldAdministrationUser, setWorldAdministrationUser] = useState<string | null>(null);
   const [credentialAdminUserId, setCredentialAdminUserId] = useState<string | null>(null);
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [moderationOpen, setModerationOpen] = useState(false);
@@ -42,6 +44,19 @@ export function Navbar() {
   const designatedAccountModerator = user?.id === DESIGNATED_ACCOUNT_MODERATOR_ID && worldSupervisor;
   const liveSessionHost = canHostLiveSession(role, platformRole);
   const accountName = profileDisplayName || "My account";
+  const mayOpenWorldAdministration = !!user && !roleLoading && !profileError &&
+    (worldSupervisor || worldAdministrationUser === user.id);
+
+  useEffect(() => {
+    if ((!open && !accountOpen) || !user || roleLoading || profileError || worldSupervisor) return;
+    let active = true;
+    const id = user.id;
+    void getWorldAdministrationRole().then(
+      (role) => { if (active) setWorldAdministrationUser(role ? id : null); },
+      () => { if (active) setWorldAdministrationUser(null); },
+    );
+    return () => { active = false; };
+  }, [user, roleLoading, profileError, worldSupervisor, open, accountOpen]);
   const betaCandidateId = !loading && !viewerLoading && !viewerAccess && !roleLoading && !profileError &&
     platformRole === "platform_admin" ? user?.id : undefined;
   const betaEdition = useBetaEdition(betaCandidateId, accountOpen || open);
@@ -249,7 +264,7 @@ export function Navbar() {
                   {memorial.error && <p role="alert" className="mt-1 text-xs text-[var(--red)]">{memorial.error}</p>}
                 </div>}
                 {worldSupervisor && user?.id === credentialAdminUserId && <Link href="/admin/credentials" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Award size={14} /> Credential Management</Link>}
-                {worldSupervisor && <Link href="/admin/world" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gamepad2 size={14} /> World administration</Link>}
+                {mayOpenWorldAdministration && <Link href="/admin/world" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gamepad2 size={14} /> World Administration Center</Link>}
                 {liveSessionHost && <Link href="/admin/live-world" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gamepad2 size={14} /> Live World rooms</Link>}
                 {liveSessionHost && <Link href="/admin/live-auction" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gavel size={14} /> Live Auction rooms</Link>}
                 {worldSupervisor && <Link href="/learn/research/admin" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><ShieldCheck size={14} /> Research Submissions</Link>}
@@ -313,6 +328,7 @@ export function Navbar() {
                   <GraduationCap size={15} /> Professor Studio
                 </Link>
               )}
+              {mayOpenWorldAdministration && <Link href="/admin/world" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--accent)]"><Gamepad2 size={15} /> World Administration Center</Link>}
               {process.env.NEXT_PUBLIC_ECONMIND_BETA_ENTRY === "true" && user && !loading && !viewerLoading && !roleLoading && !profileError && !viewerAccess && <BetaEntry key={user.id} userId={user.id} />}
               {user ? (
                 <button type="button" onClick={() => { setOpen(false); void signOut(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--red)]">

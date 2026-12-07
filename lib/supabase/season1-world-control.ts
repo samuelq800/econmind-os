@@ -6,18 +6,20 @@ export type WorldEntryControl = {
   revision: number;
   changedAt: string;
   isTester: boolean;
+  isSeasonEligible?: boolean;
 };
 
 export function readWorldEntryControl(value: unknown): WorldEntryControl {
   if (!value || typeof value !== "object") throw new Error("World entry status is unavailable.");
-  const { state, revision, changedAt, isTester } = value as Record<string, unknown>;
+  const { state, revision, changedAt, isTester, isSeasonEligible } = value as Record<string, unknown>;
   if (
     (state !== "preparing" && state !== "open" && state !== "paused") ||
     typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0 ||
     typeof changedAt !== "string" || !Number.isFinite(Date.parse(changedAt)) ||
-    typeof isTester !== "boolean"
+    typeof isTester !== "boolean" ||
+    (isSeasonEligible !== undefined && typeof isSeasonEligible !== "boolean")
   ) throw new Error("World entry status is unavailable.");
-  return { state, revision, changedAt, isTester };
+  return { state, revision, changedAt, isTester, ...(isSeasonEligible === undefined ? {} : { isSeasonEligible }) };
 }
 
 export async function findWorldTester(email: string): Promise<{ userId: string; isTester: boolean } | null> {
