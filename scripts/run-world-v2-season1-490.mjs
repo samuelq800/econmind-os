@@ -4,6 +4,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { season1BrokerIdentitySql } from "./season1-490-install-broker.mjs";
+import {
+  season1PoolOptions,
+  season1TlsOptions,
+  validateSeason1Transport,
+} from "./season1-490-transport.mjs";
 import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
 import {
   loadSeason1SimulationExecutionSource,
@@ -23,7 +28,7 @@ const os = "/repos/samuelq800/econmind-os";
 
 const envRoute = `${os}/environments/supabase-production`;
 const workflow = ".github/workflows/release-world-v2-schema.yml";
-const domain = "EconMindOS/season1-490-protected-execution/v1\n";
+const domain = "EconMindOS/season1-490-protected-execution/v2\n";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const hex = /^[a-f0-9]{64}$/u;
 const fail = (code) => {
@@ -86,14 +91,19 @@ export async function runSeason1ProtectedOperation({
     fail("SEASON1_TRANSACTION_BYTES_UNVERIFIED");
   const { canonicalSerialize, createSeason1SimulationImport } =
     await runtime(sourceRoot);
+  const transport = validateSeason1Transport(
+    registration.transport,
+    season1SimulationSource,
+  );
   const expected = {
-    schemaVersion: "season1-490-execution-authorization-v1",
+    schemaVersion: "season1-490-execution-authorization-v2",
     operation,
     manifestSha256: verified.manifestSha256,
     sourceCommit: registration.mergedCommit,
     environmentId: String(manifest.environmentId),
     runId: String(osEvidence.run.id),
     targetSha256: manifest.targetSha256,
+    transport,
     brokerSha256: authorization?.brokerSha256,
     importManifestSha256:
       operation === "import" && typeof importManifest === "string"
@@ -125,7 +135,9 @@ export async function runSeason1ProtectedOperation({
 
   const connections = [];
   const open = async (kind, role) => {
-    const c = await connect(kind, role);
+    if (role !== registration[`${kind}Role`])
+      fail("SEASON1_DATABASE_LOGIN_UNVERIFIED");
+    const c = await connect(kind, role, transport);
     connections.push(c);
     return c.database;
   };
@@ -185,6 +197,7 @@ export async function runSeason1ProtectedOperation({
       release.readerRole !== manifest.reader ||
       release.publisherRole !== registration.publisherRole ||
       release.publisherRole === manifest.installer ||
+      release.publisherRole === manifest.reader ||
       release.registeredNode !== registration.registeredNode ||
       release.buildRef !== registration.buildRef ||
       release.rollbackRef !== manifest.rollbackRef
@@ -320,6 +333,11 @@ async function main() {
     !hex.test(env.SEASON1_MANIFEST_SHA256 ?? "")
   )
     fail("SEASON1_PROTECTED_RELEASE_NOT_REGISTERED");
+  const transport = validateSeason1Transport(
+    registered.transport,
+    season1SimulationSource,
+  );
+  season1TlsOptions(transport, registered.supabaseRootCaPem);
   const get = github(env.GITHUB_TOKEN);
   const [environment, branchPolicies, mainBranch, run] = await Promise.all([
     get(envRoute),
@@ -376,21 +394,18 @@ async function main() {
       run,
       approvals,
     },
-    async connect(kind, user) {
+    async connect(kind, user, transport) {
       const { Pool, PostgresSqlDatabase } = await runtime(sourceRoot);
       const password = env[`SEASON1_${kind.toUpperCase()}_PASSWORD`];
-      if (!password) fail("SEASON1_ENROLLED_CONNECTION_UNAVAILABLE");
-      const pool = new Pool({
-        host: season1SimulationSource.tlsHost,
-        port: 5432,
-        database: season1SimulationSource.database,
-        user,
-        password,
-        ssl: { rejectUnauthorized: true },
-        max: 1,
-        connectionTimeoutMillis: 5000,
-        options: "-c lock_timeout=10000 -c statement_timeout=60000",
-      });
+      const pool = new Pool(
+        season1PoolOptions(
+          transport,
+          season1SimulationSource,
+          user,
+          password,
+          registered.supabaseRootCaPem,
+        ),
+      );
       return {
         database: new PostgresSqlDatabase(pool),
         close: () => pool.end(),

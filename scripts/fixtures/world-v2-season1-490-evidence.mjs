@@ -241,6 +241,13 @@ export function season1ReviewFixture(
     manifest,
     target: { ...target, targetReceiptSha256: manifest.targetReceiptSha256 },
     registration: {
+      transport: {
+        mode: "direct",
+        host: candidate.tlsHost,
+        port: "5432",
+        projectRef: candidate.projectRef,
+        database: candidate.database,
+      },
       mergedCommit: head,
       forwardCorrection: { pullRequest, reviewedHead, scopeSha256 },
       worldReviewId,
