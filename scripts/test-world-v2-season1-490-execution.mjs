@@ -77,6 +77,10 @@ const admin = createPool("postgres");
 const installer = "simulation_install_test";
 const reader = "simulation_reader_test";
 const publisher = "world_v2_opening_admission_simulation_ci";
+const player = "simulation_player_test";
+const firstBatch = "ISOLATED_EXACT";
+const secondBatch = "ISOLATED_SECOND_BATCH";
+const receiptFunction = "world_v2.read_season1_simulation_receipt(text)";
 const operationRoles = { installer, reader, publisher };
 const fixed = season1SimulationSource;
 // This synthetic ledger commit is only for the disposable upgrade fixture.
@@ -116,6 +120,7 @@ function evidence(
   catalogSha256,
   postInstallCatalogSha256,
   importManifest = null,
+  batch = firstBatch,
 ) {
   const e = season1ReviewFixture(root, source);
   const installing = operation === "install";
@@ -175,7 +180,7 @@ function evidence(
     targetSha256,
     brokerSha256,
     importManifestSha256: installing ? null : hash(importManifest),
-    reference: installing ? null : "ISOLATED_EXACT",
+    reference: installing ? null : batch,
     expiresAt,
   };
   const { manifest } = e;
@@ -204,6 +209,7 @@ async function createFixturePermit(
   sourceCommit,
   rollbackRef,
   enroll = true,
+  batch = firstBatch,
 ) {
   const purpose = "IMPORT_SEASON1_SIMULATION_SOURCE_ONLY";
   const importBinding = {
@@ -228,7 +234,7 @@ async function createFixturePermit(
   const authorization = canonicalSerialize({
     schemaVersion: "season1-simulation-import-authorization-v1",
     purpose,
-    reference: "ISOLATED_EXACT",
+    reference: batch,
     worldId: fixed.worldId,
     seedId: fixed.seedId,
     seedFingerprint: fixed.seedFingerprint,
@@ -249,7 +255,7 @@ async function createFixturePermit(
     await registrar.query(
       "insert into world_v2.season1_simulation_permit(reference,canonical_authorization,signature_base64url) values($1,$2,$3)",
       [
-        "ISOLATED_EXACT",
+        batch,
         authorization,
         signWithFixtureKey(
           SEASON1_SIMULATION_IMPORT_SIGNATURE_DOMAIN,
@@ -284,8 +290,8 @@ try {
       ],
     );
   }
-  await admin.query(`create role ${installer} login; create role ${reader} login; create role ${publisher} login;
-    grant usage on schema world_v2 to ${installer}, ${reader}, ${publisher};`);
+  await admin.query(`create role ${installer} login; create role ${reader} login; create role ${publisher} login; create role ${player} login;
+    grant usage on schema world_v2 to ${installer}, ${reader}, ${publisher}, ${player};`);
   {
     const seedBytes = await readFile(seedPath, "utf8");
     assert.equal(
@@ -527,6 +533,25 @@ try {
     await value(admin, "select count(*)::int from world_v2.schema_release"),
     priorCount,
   );
+  // A login bound as reader must remain read-only when the broker runs.
+  await admin.query(`grant create on schema world_v2 to ${reader}`);
+  const elevatedInstaller = createPool(installer);
+  try {
+    await assert.rejects(
+      elevatedInstaller.query(
+        "select world_v2.install_season1_simulation_schema($1,$2)",
+        [binding.manifestSha256, targetSha256],
+      ),
+      /SEASON1_RECEIPT_READER_BINDING_DENIED/u,
+    );
+  } finally {
+    await elevatedInstaller.end();
+    await admin.query(`revoke create on schema world_v2 from ${reader}`);
+  }
+  assert.equal(
+    await value(admin, `select to_regprocedure('${receiptFunction}')`),
+    null,
+  );
   assert.equal(
     (await runSeason1ProtectedOperation(install)).disposition,
     "INSTALLED",
@@ -539,13 +564,48 @@ try {
     await value(admin, "select count(*)::int from world_v2.schema_release"),
     27,
   );
+  const acl = await value(
+    admin,
+    `select json_agg(json_build_array(
+    pg_get_userbyid(a.grantee), pg_get_userbyid(a.grantor), a.is_grantable) order by a.grantee)
+    from pg_proc p cross join lateral aclexplode(p.proacl) a
+    where p.oid=to_regprocedure('${receiptFunction}') and a.privilege_type='EXECUTE'`,
+  );
+  assert.equal(acl.length, 2);
+  assert(
+    acl.some(
+      ([grantee, grantor, grantable]) =>
+        grantee === reader &&
+        grantor === "world_v2_admission_owner" &&
+        grantable === false,
+    ),
+  );
+  assert(
+    acl.some(
+      ([grantee, grantor]) =>
+        grantee === "world_v2_admission_owner" && grantor === grantee,
+    ),
+  );
+  for (const deniedRole of [player, publisher, installer]) {
+    const denied = createPool(deniedRole);
+    try {
+      await assert.rejects(
+        denied.query(
+          "select * from world_v2.read_season1_simulation_receipt($1)",
+          [fixed.worldId],
+        ),
+        { code: "42501" },
+      );
+    } finally {
+      await denied.end();
+    }
+  }
 
-  // Only the fixture registrar enrolls the operation-specific existing World
-  // functions and seeds its independently signed import permit.
+  // Provision the pre-existing permit and import entry points. The broker has
+  // already assigned the additional receipt grant without fixture enrollment.
   await admin.query(`grant execute on function world_v2.read_season1_simulation_permit(text),
     world_v2.import_season1_simulation_source(text,text,text) to ${publisher};
-    grant execute on function world_v2.read_season1_simulation_source(text),
-      world_v2.read_season1_simulation_receipt(text) to ${reader};`);
+    grant execute on function world_v2.read_season1_simulation_source(text) to ${reader};`);
   const importManifest = await createFixturePermit(
     targetSha256,
     receiptUpgradeFrom ?? revision,
@@ -662,6 +722,39 @@ try {
     }),
     nestedError(/SEASON1_SIMULATION_INDEPENDENT_BATCH_RECEIPT_MISMATCH/u),
   );
+  const secondManifest = await createFixturePermit(
+    targetSha256,
+    receiptUpgradeFrom ?? revision,
+    binding.rollbackRef,
+    true,
+    secondBatch,
+  );
+  const wrongBatch = evidence(
+    "import",
+    targetSha256,
+    catalogSha256,
+    postInstallCatalogSha256,
+    secondManifest,
+    secondBatch,
+  );
+  await assert.rejects(
+    runSeason1ProtectedOperation(wrongBatch),
+    nestedError(
+      receiptUpgradeFrom
+        ? /SEASON1_SIMULATION_INDEPENDENT_BATCH_RECEIPT_MISMATCH/u
+        : /SEASON1_SIMULATION_IMPORT_CONFLICT/u,
+    ),
+  );
+  assert.equal(
+    await value(
+      admin,
+      "select authorization_reference from world_v2.opening_seed_simulation_source",
+    ),
+    firstBatch,
+  );
+  const same = await runSeason1ProtectedOperation(write);
+  assert.equal(same.batchId, result.batchId);
+  assert.equal(same.writtenAt, result.writtenAt);
   await admin.query(
     "alter table world_v2.opening_seed_simulation_source alter column written_at drop default",
   );
@@ -672,6 +765,27 @@ try {
   await admin.query(
     "alter table world_v2.opening_seed_simulation_source alter column written_at set default clock_timestamp()",
   );
+  // Deliberate revocation in this disposable database must fail closed. A
+  // retry must not silently restore an unapproved privilege on an installed ledger.
+  await admin.query(
+    `revoke execute on function ${receiptFunction} from ${reader}`,
+  );
+  await assert.rejects(
+    runSeason1ProtectedOperation(write),
+    nestedError(/SEASON1_INSTALL_INDEPENDENT_READBACK_DENIED/u),
+  );
+  const retryInstaller = createPool(installer);
+  try {
+    await assert.rejects(
+      retryInstaller.query(
+        "select world_v2.install_season1_simulation_schema($1,$2)",
+        [binding.manifestSha256, targetSha256],
+      ),
+      /SEASON1_INSTALLED_CATALOG_CONFLICT/u,
+    );
+  } finally {
+    await retryInstaller.end();
+  }
   const expected = source.simulationJsonl
     .trimEnd()
     .split("\n")
@@ -709,6 +823,9 @@ try {
         : "IMPORTED, ALREADY_IMPORTED",
       receiptStatus: result.receiptStatus,
       batchAsserted: true,
+      receiptGrantThroughBroker: true,
+      noPublicExecute: true,
+      executionDeniedFor: ["ordinary player", "publisher", "installer"],
       writeTimePreservedOnRetry: !receiptUpgradeFrom,
       legacyPreservedNull: Boolean(receiptUpgradeFrom),
       records: expected.length,
@@ -729,6 +846,9 @@ try {
         "missing permit",
         "post-DDL mismatch rolled back",
         "independent batch mismatch",
+        "second independently signed batch",
+        "elevated receipt reader",
+        "revoked receipt execution and retry",
         "receipt catalog drift",
         ...(!receiptUpgradeFrom ? ["post-insert rollback"] : []),
       ],
