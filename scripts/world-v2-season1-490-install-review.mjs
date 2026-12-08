@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { promisify } from "node:util";
 import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
+import { validateSeason1Transport } from "./season1-490-transport.mjs";
 import { verifyRegisteredWorldSeason1Release } from "./world-v2-season1-forward-review.mjs";
 export { verifyRegisteredWorldSeason1Release };
 
@@ -287,6 +288,7 @@ export async function verifySeason1SimulationInstallEvidence({
   );
   const installing = operation === "install";
   verifyRegisteredWorldSeason1Release(registration, world);
+  const transport = validateSeason1Transport(registration.transport, fixed);
   const source = await inventory(sourceRoot, registration.mergedCommit);
   const { candidate } = source;
   const receiptUpgradeFrom = target?.transaction?.receiptUpgradeFrom;
@@ -397,7 +399,7 @@ export async function verifySeason1SimulationInstallEvidence({
     same(target, {
       projectRef: fixed.projectRef,
       database: fixed.database,
-      tlsHost: fixed.tlsHost,
+      tlsHost: transport.host,
       tlsVerified: true,
       targetSha256: manifest.targetSha256,
       catalogSha256: installing

@@ -12,6 +12,7 @@ import {
   season1ReviewFixture,
 } from "./fixtures/world-v2-season1-490-evidence.mjs";
 import { runSeason1ProtectedOperation } from "./run-world-v2-season1-490.mjs";
+import { season1PoolOptions } from "./season1-490-transport.mjs";
 import {
   renderSeason1InstallBroker,
   season1CatalogSql,
@@ -26,6 +27,7 @@ import {
 
 const root = process.env.WORLD_V2_RELEASE_SOURCE_ROOT;
 const seedPath = process.env.SEASON1_FIXTURE_SEED;
+const fixtureCa = await readFile(process.env.SEASON1_FIXTURE_TLS_CA, "utf8");
 const fixtureContainer = process.env.SEASON1_FIXTURE_CONTAINER;
 assert.match(fixtureContainer ?? "", /^econmind-os-490-entry-[a-z0-9-]+$/u);
 const inspect = (format) =>
@@ -83,6 +85,13 @@ const secondBatch = "ISOLATED_SECOND_BATCH";
 const receiptFunction = "world_v2.read_season1_simulation_receipt(text)";
 const operationRoles = { installer, reader, publisher };
 const fixed = season1SimulationSource;
+const fixtureTransport = {
+  mode: "supavisor-session",
+  host: "aws-42-us-test-1.pooler.supabase.com",
+  port: "5432",
+  projectRef: fixed.projectRef,
+  database: fixed.database,
+};
 // This synthetic ledger commit is only for the disposable upgrade fixture.
 const receiptUpgradeFrom =
   process.env.SEASON1_FIXTURE_MODE === "legacy" ? "5".repeat(40) : undefined;
@@ -97,16 +106,41 @@ const issuer = {
 };
 const now = Date.now();
 const expiresAt = new Date(now + 600_000).toISOString();
-const outerDomain = "EconMindOS/season1-490-protected-execution/v1\n";
+const outerDomain = "EconMindOS/season1-490-protected-execution/v2\n";
 const signWithFixtureKey = (domain, bytes) =>
   sign(null, Buffer.from(domain + bytes), privateKey).toString("base64url");
 const value = async (db, query) =>
   Object.values((await db.query(query)).rows[0])[0];
 const catalog = (db) => value(db, season1CatalogSql);
 const sessions = [];
-async function connect(kind, role) {
+function protectedFixturePool(
+  expectedRole,
+  actualRole = expectedRole,
+  tls = true,
+) {
+  const options = season1PoolOptions(
+    { ...fixtureTransport, mode: "direct", host: fixed.tlsHost },
+    fixed,
+    expectedRole,
+    "disposable-fixture",
+  );
+  // PostgreSQL replaces the hosted wire endpoint in this fixture. The same
+  // initializer must verify the unqualified backend login and session.
+  return new Pool({
+    ...options,
+    host: "127.0.0.1",
+    port,
+    user: actualRole,
+    ssl: tls
+      ? { ...options.ssl, ca: fixtureCa, servername: "localhost" }
+      : false,
+  });
+}
+
+async function connect(kind, role, transport = fixtureTransport) {
   assert.equal(role, operationRoles[kind]);
-  const pool = createPool(role);
+  assert.deepEqual(transport, fixtureTransport);
+  const pool = protectedFixturePool(role);
   sessions.push([kind, role]);
   return { database: new PostgresSqlDatabase(pool), close: () => pool.end() };
 }
@@ -127,6 +161,7 @@ function evidence(
   const receipt = { ...e.target };
   delete receipt.targetReceiptSha256;
   Object.assign(receipt, {
+    tlsHost: fixtureTransport.host,
     targetSha256,
     catalogSha256: installing ? catalogSha256 : postInstallCatalogSha256,
     catalogState: installing
@@ -163,6 +198,7 @@ function evidence(
   });
   const manifestSha256 = digest(e.manifest);
   Object.assign(e.registration, {
+    transport: fixtureTransport,
     authorizedManifestSha256: manifestSha256,
     issuer,
     publisherRole: publisher,
@@ -171,13 +207,14 @@ function evidence(
   });
   e.os.run.display_title = `Season 1 490 ${installing ? "installation" : "import"} ${manifestSha256}`;
   const authorization = {
-    schemaVersion: "season1-490-execution-authorization-v1",
+    schemaVersion: "season1-490-execution-authorization-v2",
     operation,
     manifestSha256,
     sourceCommit: revision,
     environmentId: String(e.manifest.environmentId),
     runId: String(e.os.run.id),
     targetSha256,
+    transport: fixtureTransport,
     brokerSha256,
     importManifestSha256: installing ? null : hash(importManifest),
     reference: installing ? null : batch,
@@ -500,6 +537,76 @@ try {
     }),
     /SEASON1_TRUSTED_EXECUTION_SIGNATURE_INVALID/u,
   );
+  assert.equal(sessions.length, 0);
+  for (const [overrides, denial] of [
+    [{ projectRef: "other-project" }, /SEASON1_DATABASE_TRANSPORT_UNVERIFIED/u],
+    [{ host: "example.invalid" }, /SEASON1_DATABASE_TRANSPORT_UNVERIFIED/u],
+    [{ port: "6543" }, /SEASON1_DATABASE_TRANSPORT_UNVERIFIED/u],
+    [
+      { mode: "supavisor-transaction" },
+      /SEASON1_DATABASE_TRANSPORT_UNVERIFIED/u,
+    ],
+    [
+      { host: "aws-43-us-test-1.pooler.supabase.com" },
+      /SEASON1_TARGET_H0_OR_TRANSACTION_EVIDENCE_UNVERIFIED/u,
+    ],
+  ]) {
+    await assert.rejects(
+      runSeason1ProtectedOperation({
+        ...install,
+        registration: {
+          ...install.registration,
+          transport: { ...fixtureTransport, ...overrides },
+        },
+      }),
+      denial,
+    );
+  }
+  await assert.rejects(
+    runSeason1ProtectedOperation({
+      ...install,
+      bundle: {
+        ...install.bundle,
+        authorization: {
+          ...install.bundle.authorization,
+          transport: {
+            ...fixtureTransport,
+            mode: "direct",
+            host: fixed.tlsHost,
+          },
+        },
+      },
+    }),
+    /SEASON1_TRUSTED_EXECUTION_SIGNATURE_INVALID/u,
+  );
+  assert.equal(sessions.length, 0);
+  const unsecuredBackend = protectedFixturePool(reader, reader, false);
+  try {
+    await assert.rejects(
+      unsecuredBackend.connect(),
+      /SEASON1_DATABASE_SESSION_UNVERIFIED/u,
+    );
+  } finally {
+    await unsecuredBackend.end();
+  }
+  const wrongSession = protectedFixturePool(reader, player);
+  try {
+    await assert.rejects(
+      runSeason1ProtectedOperation({
+        ...install,
+        connect(kind, role, transport) {
+          if (kind !== "reader") return connect(kind, role, transport);
+          return {
+            database: new PostgresSqlDatabase(wrongSession),
+            close: () => wrongSession.end(),
+          };
+        },
+      }),
+      nestedError(/SEASON1_DATABASE_SESSION_UNVERIFIED/u),
+    );
+  } finally {
+    await wrongSession.end().catch(() => {});
+  }
   assert.equal(sessions.length, 0);
   const signedWrongTarget = evidence(
     "install",
