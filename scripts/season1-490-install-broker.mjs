@@ -1,14 +1,19 @@
 /** Fixed migration program for the existing trusted database registrar. */
 import { createHash } from "node:crypto";
-import { loadSeason1SimulationExecutionSource } from "./world-v2-season1-490-install-review.mjs";
+import {
+  loadSeason1SimulationExecutionSource,
+  season1ReceiptProposal,
+  selectSeason1InstallProgram,
+} from "./world-v2-season1-490-install-review.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sha = /^[a-f0-9]{64}$/u;
 const role = /^[a-z][a-z0-9_]{0,62}$/u;
 const sql = (value) => `'${value.replaceAll("'", "''")}'`;
+const receiptRoutine = "world_v2.read_season1_simulation_receipt(text)";
 
 // This is metadata only. It exposes neither the seed nor any simulation rows.
-export const season1CatalogSql = `select encode(sha256(convert_to(jsonb_build_array(
+const season1SourceCatalogSql = `select encode(sha256(convert_to(jsonb_build_array(
   (select coalesce(jsonb_agg(jsonb_build_array(c.relname,pg_get_userbyid(c.relowner),c.relacl,c.relrowsecurity,c.relforcerowsecurity) order by c.relname),'[]')
     from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname in
     ('runtime_read_seat','runtime_opening_admission','runtime_admission_publication_permit','runtime_admission_publication_revocation',
@@ -34,6 +39,24 @@ export const season1CatalogSql = `select encode(sha256(convert_to(jsonb_build_ar
     from pg_roles r where r.rolname in ('world_v2_admission_owner','world_v2_admission_release'))
 )::text,'UTF8')),'hex')`;
 
+// Keep the signed legacy catalog hash when the overlay is absent. Once any
+// part is present, the timestamp definition and routine are attested together.
+export const season1CatalogSql = `select case when receipt_column is null and receipt_reader is null
+  then (${season1SourceCatalogSql})
+  else encode(sha256(convert_to(jsonb_build_array(
+    (${season1SourceCatalogSql}), receipt_column, receipt_reader
+  )::text,'UTF8')),'hex') end from (
+  select
+    (select jsonb_build_array(a.atttypid::regtype::text,a.attnotnull,pg_get_expr(d.adbin,d.adrelid))
+      from pg_attribute a left join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+      where a.attrelid=to_regclass('world_v2.opening_seed_simulation_source')
+        and a.attname='written_at' and not a.attisdropped) as receipt_column,
+    (select jsonb_build_array(pg_get_userbyid(p.proowner),pg_get_functiondef(p.oid),exists(
+       select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+       where a.grantee=0 and a.privilege_type='EXECUTE'))
+     from pg_proc p where p.oid=to_regprocedure('world_v2.read_season1_simulation_receipt(text)')) as receipt_reader
+) inspected`;
+
 export const season1BrokerIdentitySql = `select case when count(*)=2 and bool_and(p.prosecdef)
   then encode(sha256(convert_to(string_agg(
     pg_get_userbyid(p.proowner)||chr(10)||pg_get_functiondef(p.oid),chr(10) order by p.proname
@@ -47,16 +70,22 @@ const targetSql = `select encode(sha256(convert_to(jsonb_build_array(system_iden
   from pg_control_system() where not pg_is_in_recovery() and inet_server_addr() is not null`;
 const ledger = `select coalesce(jsonb_agg(jsonb_build_array(migration_id,artifact_sha256,source_repo_commit,release_order) order by release_order),'[]') from world_v2.schema_release`;
 
-/** Returns only the fixed program derived from the three Git-pinned proposals.
- * The registrar provisions it after its target-specific catalog and ticket are
- * approved. No grant, connection, or general execution input is provided here. */
+/** Returns the fixed migration program and its single registered reader grant.
+ * The registrar provisions it after the target-specific ticket is approved. */
 export async function renderSeason1InstallBroker({
   sourceRoot,
   revision,
   binding,
 }) {
-  const { candidate, baseline, bodies, candidateSha256 } =
-    await loadSeason1SimulationExecutionSource(sourceRoot, revision);
+  const source = await loadSeason1SimulationExecutionSource(
+    sourceRoot,
+    revision,
+  );
+  const { candidate, baseline, candidateSha256 } = source;
+  const bodies = selectSeason1InstallProgram(
+    source,
+    binding.receiptUpgradeFrom,
+  );
   if (
     binding.candidateSha256 !== candidateSha256 ||
     ![
@@ -71,7 +100,11 @@ export async function renderSeason1InstallBroker({
         ![
           "postgres",
           "supabase_admin",
+          "supabase_auth_admin",
           "service_role",
+          "anon",
+          "authenticated",
+          "public",
           "world_v2_admission_owner",
           "world_v2_admission_release",
         ].includes(v),
@@ -87,13 +120,49 @@ export async function renderSeason1InstallBroker({
     m.artifact_source_commit,
     m.release_order,
   ]);
-  const appended = candidate.steps.map((m, i) => [
-    m.id,
-    m.sourceSha256,
-    revision,
-    before.length + i + 1,
-  ]);
+  const alreadyInstalled = candidate.steps.length - bodies.length;
+  before.push(
+    ...candidate.steps
+      .slice(0, alreadyInstalled)
+      .map((m, i) => [
+        m.id,
+        m.sourceSha256,
+        binding.receiptUpgradeFrom,
+        baseline.migrations.length + i + 1,
+      ]),
+  );
+  const appended = candidate.steps
+    .slice(alreadyInstalled)
+    .map((m, i) => [m.id, m.sourceSha256, revision, before.length + i + 1]);
   const sourceSql = bodies.map((body) => `  execute ${sql(body)};`).join("\n");
+  const receiptIncluded = candidate.steps.some(
+    ({ id }) => id === season1ReceiptProposal,
+  );
+  const receiptGrant = receiptIncluded
+    ? `  grant execute on function ${receiptRoutine} to "${binding.reader}";`
+    : "";
+  const reader = sql(binding.reader);
+  const registeredReader = `exists(select from pg_roles r where r.rolname=${reader} and r.rolcanlogin
+    and not (r.rolsuper or r.rolbypassrls or r.rolcreaterole or r.rolcreatedb or r.rolreplication)
+    and has_schema_privilege(r.oid,'world_v2','USAGE') and not has_schema_privilege(r.oid,'world_v2','CREATE')
+    and not has_function_privilege(r.oid,'world_v2.install_season1_simulation_schema(text,text)','EXECUTE')
+    and not exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='world_v2' and p.proname='import_season1_simulation_source'
+      and has_function_privilege(r.oid,p.oid,'EXECUTE'))
+    and not exists(select from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='world_v2' and c.relkind in ('r','p','v','m','f')
+      and (has_table_privilege(r.oid,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+        or has_any_column_privilege(r.oid,c.oid,'INSERT,UPDATE')))
+    and not exists(select from pg_auth_members m where m.member=r.oid))`;
+  const receiptAcl = receiptIncluded
+    ? `exists(select from pg_proc p cross join pg_roles r
+      where p.oid=to_regprocedure('${receiptRoutine}') and r.rolname=${reader}
+      and p.prosecdef and pg_get_userbyid(p.proowner)='world_v2_admission_owner'
+      and (select count(*) filter(where a.grantee=r.oid)=1
+        and bool_and(a.privilege_type='EXECUTE' and a.grantor=p.proowner
+          and (a.grantee=p.proowner or (a.grantee=r.oid and not a.is_grantable)))
+        from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a))`
+    : "true";
   const world = sql(candidate.worldId);
   const identity = (
     name,
@@ -127,16 +196,18 @@ begin
   lock table world_v2.schema_release in share row exclusive mode;
   perform 1 from world_v2.world_head where world_id=${world} for update;
   if not (${h0}) or ${deadline} then raise exception 'SEASON1_INSTALL_H0_REQUIRED'; end if;
+  if not (${registeredReader}) then raise exception 'SEASON1_RECEIPT_READER_BINDING_DENIED'; end if;
   prior := (${ledger});
   if prior = ${done}::jsonb then
-    if (${season1CatalogSql}) is distinct from ${afterHash} or not (${verifyClosed})
+    if (${season1CatalogSql}) is distinct from ${afterHash} or not (${verifyClosed}) or not (${receiptAcl})
       then raise exception 'SEASON1_INSTALLED_CATALOG_CONFLICT'; end if;
     return 'ALREADY_INSTALLED';
   end if;
   if prior is distinct from ${initial}::jsonb or (${season1CatalogSql}) is distinct from ${sql(binding.catalogSha256)}
     then raise exception 'SEASON1_INSTALL_CATALOG_CONFLICT'; end if;
 ${sourceSql}
-  if (${season1CatalogSql}) is distinct from ${afterHash} or not (${verifyClosed}) or ${deadline}
+${receiptGrant}
+  if (${season1CatalogSql}) is distinct from ${afterHash} or not (${verifyClosed}) or not (${receiptAcl}) or ${deadline}
     then raise exception 'SEASON1_POST_INSTALL_CATALOG_CONFLICT'; end if;
   insert into world_v2.schema_release(migration_id,artifact_sha256,source_repo_commit,release_order) values
     ${appended.map(([id, sha, commit, order]) => `(${sql(id)},${sql(sha)},${sql(commit)},${order})`).join(",\n    ")};
@@ -148,21 +219,13 @@ language plpgsql security definer set search_path=pg_catalog as $season1_audit$
 declare prior jsonb; observed text;
 begin
   if not (${identity(binding.reader)}) or current_setting('transaction_read_only') <> 'on'
-    or has_function_privilege(session_user,'world_v2.install_season1_simulation_schema(text,text)','EXECUTE')
-    or exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-      where n.nspname='world_v2' and p.proname='import_season1_simulation_source'
-      and has_function_privilege(session_user,p.oid,'EXECUTE'))
-    or has_schema_privilege(session_user,'world_v2','CREATE')
-    or exists(select from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where n.nspname='world_v2' and c.relkind in ('r','p','v','m','f')
-      and has_table_privilege(session_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER'))
-    or exists(select from pg_auth_members m join pg_roles r on r.oid=m.member where r.rolname=session_user)
+    or not (${registeredReader})
     or (${targetSql}) is distinct from ${target} or not (${h0})
     then raise exception 'SEASON1_INSTALL_INDEPENDENT_READBACK_DENIED'; end if;
   prior := (${ledger});
   observed := (${season1CatalogSql});
   if prior = ${initial}::jsonb and observed = ${sql(binding.catalogSha256)} then return observed; end if;
-  if prior = ${done}::jsonb and observed = ${afterHash} and (${verifyClosed}) then return observed; end if;
+  if prior = ${done}::jsonb and observed = ${afterHash} and (${verifyClosed}) and (${receiptAcl}) then return observed; end if;
   raise exception 'SEASON1_INSTALL_INDEPENDENT_READBACK_DENIED';
 end $season1_audit$;
 revoke all on function world_v2.install_season1_simulation_schema(text,text),world_v2.audit_season1_simulation_schema() from public;

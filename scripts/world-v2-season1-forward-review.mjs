@@ -4,7 +4,10 @@ import { createHash } from "node:crypto";
 const world = "/repos/samuelq800/econmind-os-world-simulation";
 const worldRepoId = 1360383200;
 const ownerId = 258837680;
-const reviewer = { id: 134145263, login: "Lagesan" };
+const reviewers = new Map([
+  [134145263, { id: 134145263, login: "Lagesan" }],
+  [ownerId, { id: ownerId, login: "samuelq800" }],
+]);
 const policyMerge = "6769c1e00e8afb58825cff0c5e5a447e40091aa9";
 const historicalPull = 222;
 const historicalMerge = "86d258f14aa0da1b6c1237ebcc19f2ac926902ef";
@@ -42,13 +45,14 @@ export function requireForwardRegistration(registration) {
     !id(worldReviewId)
   )
     fail("FINAL_WORLD_INSTALL_REGISTRATION_MISSING");
-  if (registration.worldReviewerId !== reviewer.id)
+  if (!reviewers.has(registration.worldReviewerId))
     fail("FINAL_WORLD_REVIEWER_UNVERIFIED");
   return binding;
 }
 
 export async function fetchSeason1ForwardReview(get, registration) {
   const binding = requireForwardRegistration(registration);
+  const reviewer = reviewers.get(registration.worldReviewerId);
   const pr = `${world}/pulls/${binding.pullRequest}`;
   const merged = registration.mergedCommit;
   const [
@@ -109,6 +113,7 @@ function ancestors(evidence, ancestor) {
 
 export function verifyRegisteredWorldSeason1Release(registration, evidence) {
   const binding = requireForwardRegistration(registration);
+  const reviewer = reviewers.get(registration.worldReviewerId);
   const {
     pull,
     reviews,
@@ -180,8 +185,9 @@ export function verifyRegisteredWorldSeason1Release(registration, evidence) {
       )
       .at(-1);
   if (
-    nomination?.event !== "review_requested" ||
-    nomination.actor?.id !== ownerId ||
+    (reviewer.id !== ownerId &&
+      (nomination?.event !== "review_requested" ||
+        nomination.actor?.id !== ownerId)) ||
     reviewerPermission?.user?.id !== reviewer.id ||
     reviewerPermission.user.login !== reviewer.login ||
     !["write", "maintain", "admin"].includes(reviewerPermission.permission)

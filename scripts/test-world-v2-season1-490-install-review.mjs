@@ -383,3 +383,21 @@ test("preflight fetches only the registered successor for approval, and #222 for
     /FINAL_WORLD_INSTALL_REGISTRATION_MISSING/u,
   );
 });
+
+test("Samuel can independently review a World PR authored by Lagesan without self-nomination", async () => {
+  const { registration, world } = await fixture();
+  const owner = { id: 258837680, login: "samuelq800" };
+  registration.worldReviewerId = owner.id;
+  world.pull.user = { id: 134145263, login: "Lagesan" };
+  world.reviews[0].user = owner;
+  world.reviewerPermission = { permission: "admin", user: owner };
+  world.timeline = [];
+  assert.doesNotThrow(() =>
+    verifyRegisteredWorldSeason1Release(registration, world),
+  );
+  world.pull.user = owner;
+  assert.throws(
+    () => verifyRegisteredWorldSeason1Release(registration, world),
+    /FINAL_WORLD_MERGE_OR_REVIEW_UNVERIFIED/u,
+  );
+});
