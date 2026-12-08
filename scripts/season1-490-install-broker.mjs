@@ -1,6 +1,9 @@
 /** Fixed migration program for the existing trusted database registrar. */
 import { createHash } from "node:crypto";
-import { loadSeason1SimulationExecutionSource } from "./world-v2-season1-490-install-review.mjs";
+import {
+  loadSeason1SimulationExecutionSource,
+  selectSeason1InstallProgram,
+} from "./world-v2-season1-490-install-review.mjs";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sha = /^[a-f0-9]{64}$/u;
@@ -8,7 +11,7 @@ const role = /^[a-z][a-z0-9_]{0,62}$/u;
 const sql = (value) => `'${value.replaceAll("'", "''")}'`;
 
 // This is metadata only. It exposes neither the seed nor any simulation rows.
-export const season1CatalogSql = `select encode(sha256(convert_to(jsonb_build_array(
+const season1SourceCatalogSql = `select encode(sha256(convert_to(jsonb_build_array(
   (select coalesce(jsonb_agg(jsonb_build_array(c.relname,pg_get_userbyid(c.relowner),c.relacl,c.relrowsecurity,c.relforcerowsecurity) order by c.relname),'[]')
     from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname in
     ('runtime_read_seat','runtime_opening_admission','runtime_admission_publication_permit','runtime_admission_publication_revocation',
@@ -34,6 +37,24 @@ export const season1CatalogSql = `select encode(sha256(convert_to(jsonb_build_ar
     from pg_roles r where r.rolname in ('world_v2_admission_owner','world_v2_admission_release'))
 )::text,'UTF8')),'hex')`;
 
+// Keep the signed legacy catalog hash when the overlay is absent. Once any
+// part is present, the timestamp definition and routine are attested together.
+export const season1CatalogSql = `select case when receipt_column is null and receipt_reader is null
+  then (${season1SourceCatalogSql})
+  else encode(sha256(convert_to(jsonb_build_array(
+    (${season1SourceCatalogSql}), receipt_column, receipt_reader
+  )::text,'UTF8')),'hex') end from (
+  select
+    (select jsonb_build_array(a.atttypid::regtype::text,a.attnotnull,pg_get_expr(d.adbin,d.adrelid))
+      from pg_attribute a left join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+      where a.attrelid=to_regclass('world_v2.opening_seed_simulation_source')
+        and a.attname='written_at' and not a.attisdropped) as receipt_column,
+    (select jsonb_build_array(pg_get_userbyid(p.proowner),pg_get_functiondef(p.oid),exists(
+       select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+       where a.grantee=0 and a.privilege_type='EXECUTE'))
+     from pg_proc p where p.oid=to_regprocedure('world_v2.read_season1_simulation_receipt(text)')) as receipt_reader
+) inspected`;
+
 export const season1BrokerIdentitySql = `select case when count(*)=2 and bool_and(p.prosecdef)
   then encode(sha256(convert_to(string_agg(
     pg_get_userbyid(p.proowner)||chr(10)||pg_get_functiondef(p.oid),chr(10) order by p.proname
@@ -47,7 +68,7 @@ const targetSql = `select encode(sha256(convert_to(jsonb_build_array(system_iden
   from pg_control_system() where not pg_is_in_recovery() and inet_server_addr() is not null`;
 const ledger = `select coalesce(jsonb_agg(jsonb_build_array(migration_id,artifact_sha256,source_repo_commit,release_order) order by release_order),'[]') from world_v2.schema_release`;
 
-/** Returns only the fixed program derived from the three Git-pinned proposals.
+/** Returns only the fixed program derived from the Git-pinned proposals.
  * The registrar provisions it after its target-specific catalog and ticket are
  * approved. No grant, connection, or general execution input is provided here. */
 export async function renderSeason1InstallBroker({
@@ -55,8 +76,15 @@ export async function renderSeason1InstallBroker({
   revision,
   binding,
 }) {
-  const { candidate, baseline, bodies, candidateSha256 } =
-    await loadSeason1SimulationExecutionSource(sourceRoot, revision);
+  const source = await loadSeason1SimulationExecutionSource(
+    sourceRoot,
+    revision,
+  );
+  const { candidate, baseline, candidateSha256 } = source;
+  const bodies = selectSeason1InstallProgram(
+    source,
+    binding.receiptUpgradeFrom,
+  );
   if (
     binding.candidateSha256 !== candidateSha256 ||
     ![
@@ -87,12 +115,20 @@ export async function renderSeason1InstallBroker({
     m.artifact_source_commit,
     m.release_order,
   ]);
-  const appended = candidate.steps.map((m, i) => [
-    m.id,
-    m.sourceSha256,
-    revision,
-    before.length + i + 1,
-  ]);
+  const alreadyInstalled = candidate.steps.length - bodies.length;
+  before.push(
+    ...candidate.steps
+      .slice(0, alreadyInstalled)
+      .map((m, i) => [
+        m.id,
+        m.sourceSha256,
+        binding.receiptUpgradeFrom,
+        baseline.migrations.length + i + 1,
+      ]),
+  );
+  const appended = candidate.steps
+    .slice(alreadyInstalled)
+    .map((m, i) => [m.id, m.sourceSha256, revision, before.length + i + 1]);
   const sourceSql = bodies.map((body) => `  execute ${sql(body)};`).join("\n");
   const world = sql(candidate.worldId);
   const identity = (

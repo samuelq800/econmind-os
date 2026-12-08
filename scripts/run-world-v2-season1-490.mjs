@@ -9,6 +9,8 @@ import {
   loadSeason1SimulationExecutionSource,
   season1SimulationInstallRegistration,
   season1SimulationSource,
+  season1ReceiptProposal,
+  selectSeason1InstallProgram,
   verifySeason1SimulationInstallEvidence,
 } from "./world-v2-season1-490-install-review.mjs";
 
@@ -76,7 +78,11 @@ export async function runSeason1ProtectedOperation({
     sourceRoot,
     registration.mergedCommit,
   );
-  if (hash(source.bodies.join("\n")) !== manifest.renderedTransactionSha256)
+  const installProgram = selectSeason1InstallProgram(
+    source,
+    target.transaction.receiptUpgradeFrom,
+  );
+  if (hash(installProgram.join("\n")) !== manifest.renderedTransactionSha256)
     fail("SEASON1_TRANSACTION_BYTES_UNVERIFIED");
   const { canonicalSerialize, createSeason1SimulationImport } =
     await runtime(sourceRoot);
@@ -166,9 +172,14 @@ export async function runSeason1ProtectedOperation({
       };
     }
 
+    if (!source.candidate.steps.some(({ id }) => id === season1ReceiptProposal))
+      fail("SEASON1_PROTECTED_BATCH_RECEIPT_NOT_INSTALLED");
     const release = JSON.parse(importManifest);
+    const legacyReadback =
+      release.commit === target.transaction.receiptUpgradeFrom &&
+      target.transaction.receiptUpgradeFrom !== undefined;
     if (
-      release.commit !== registration.mergedCommit ||
+      (!legacyReadback && release.commit !== registration.mergedCommit) ||
       release.projectRef !== season1SimulationSource.projectRef ||
       release.targetSha256 !== manifest.targetSha256 ||
       release.readerRole !== manifest.reader ||
@@ -180,26 +191,30 @@ export async function runSeason1ProtectedOperation({
     )
       fail("SEASON1_PROTECTED_IMPORT_BINDING_MISMATCH");
     await audit(manifest.postInstallCatalogSha256);
-    const publisher = await open("publisher", release.publisherRole);
-    // The fixed World permit can be revoked, but its signed bytes cannot be
-    // replaced. The World write function rechecks its deadline under the H0 lock.
-    await publisher.transaction(async (tx) => {
-      const { rows } = await tx.query(
-        "select * from world_v2.read_season1_simulation_permit($1)",
-        [expected.reference],
-      );
-      const permitDeadline =
-        rows.length === 1
-          ? Date.parse(
-              JSON.parse(rows[0].canonical_authorization).expiresAtReal,
-            )
-          : NaN;
-      if (
-        !Number.isFinite(permitDeadline) ||
-        permitDeadline > Date.parse(manifest.expiresAt)
-      )
-        fail("SEASON1_IMPORT_PERMIT_DEADLINE_UNBOUND");
-    });
+    const publisher = legacyReadback
+      ? undefined
+      : await open("publisher", release.publisherRole);
+    if (publisher) {
+      // The fixed World permit can be revoked, but its signed bytes cannot
+      // be replaced. Its deadline is rechecked under the World H0 lock.
+      await publisher.transaction(async (tx) => {
+        const { rows } = await tx.query(
+          "select * from world_v2.read_season1_simulation_permit($1)",
+          [expected.reference],
+        );
+        const permitDeadline =
+          rows.length === 1
+            ? Date.parse(
+                JSON.parse(rows[0].canonical_authorization).expiresAtReal,
+              )
+            : NaN;
+        if (
+          !Number.isFinite(permitDeadline) ||
+          permitDeadline > Date.parse(manifest.expiresAt)
+        )
+          fail("SEASON1_IMPORT_PERMIT_DEADLINE_UNBOUND");
+      });
+    }
     const integration = createSeason1SimulationImport({
       publisher,
       reader,
@@ -216,8 +231,10 @@ export async function runSeason1ProtectedOperation({
       conversionManifest: source.conversionManifest,
       simulationJsonl: source.simulationJsonl,
     });
-    const disposition = await integration.importSource(expected.reference);
-    const readback = await integration.readback();
+    const disposition = legacyReadback
+      ? "ALREADY_IMPORTED"
+      : await integration.importSource(expected.reference);
+    const readback = await integration.readback(expected.reference);
     await audit(manifest.postInstallCatalogSha256);
     if (
       readback.worldVersion !== "0" ||
@@ -226,10 +243,27 @@ export async function runSeason1ProtectedOperation({
       readback.records.length !== 490
     )
       fail("SEASON1_PROTECTED_IMPORT_H0_READBACK_MISMATCH");
+    if (
+      readback.batchId !== expected.reference ||
+      (readback.writtenAt === null && disposition !== "ALREADY_IMPORTED") ||
+      (readback.writtenAt !== null && typeof readback.writtenAt !== "string")
+    )
+      fail("SEASON1_PROTECTED_BATCH_RECEIPT_MISMATCH");
     return {
       operation,
       disposition,
       manifestSha256: verified.manifestSha256,
+      worldReleaseManifestSha256: readback.releaseManifestSha256,
+      sourceCommit: release.commit,
+      projectRef: release.projectRef,
+      registeredNode: release.registeredNode,
+      buildRef: release.buildRef,
+      batchId: readback.batchId,
+      writtenAt: readback.writtenAt,
+      receiptStatus:
+        readback.writtenAt === null
+          ? "LEGACY_WRITE_TIME_UNAVAILABLE"
+          : "RECORDED",
       targetSha256: readback.targetSha256,
       dataSha256: source.candidate.dataSha256,
       records: readback.records,

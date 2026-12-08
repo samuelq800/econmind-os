@@ -19,7 +19,9 @@ import {
 } from "./season1-490-install-broker.mjs";
 import {
   loadSeason1SimulationExecutionSource,
+  season1ReceiptProposal,
   season1SimulationSource,
+  selectSeason1InstallProgram,
 } from "./world-v2-season1-490-install-review.mjs";
 
 const root = process.env.WORLD_V2_RELEASE_SOURCE_ROOT;
@@ -46,14 +48,18 @@ const endpoint = execFileSync(
 assert.match(endpoint, /^127\.0\.0\.1:[0-9]+$/u);
 const port = Number(endpoint.split(":")[1]);
 
-const revision = "e7e213541643879f47a9b87c5e81d180140521fc";
+const revision = process.env.SEASON1_FIXTURE_REVISION;
+assert.match(revision ?? "", /^[a-f0-9]{40}$/u);
 const source = await loadSeason1SimulationExecutionSource(root, revision);
 const load = (file) => import(pathToFileURL(path.join(root, file)).href);
 const { canonicalSerialize } = await load("packages/core/dist/index.js");
 const { PostgresSqlDatabase } = await load(
   "apps/world-worker/dist/persistence/postgres-sql-database.js",
 );
-const { SEASON1_SIMULATION_IMPORT_SIGNATURE_DOMAIN } = await load(
+const {
+  SEASON1_SIMULATION_IMPORT_SIGNATURE_DOMAIN,
+  createSeason1SimulationImport,
+} = await load(
   "apps/world-worker/dist/admission/season1-opening-simulation-import.js",
 );
 const { Pool } = createRequire(path.join(root, "package.json"))("pg");
@@ -73,6 +79,12 @@ const reader = "simulation_reader_test";
 const publisher = "world_v2_opening_admission_simulation_ci";
 const operationRoles = { installer, reader, publisher };
 const fixed = season1SimulationSource;
+// This synthetic ledger commit is only for the disposable upgrade fixture.
+const receiptUpgradeFrom =
+  process.env.SEASON1_FIXTURE_MODE === "legacy" ? "5".repeat(40) : undefined;
+const priorCount =
+  source.baseline.migrations.length +
+  (receiptUpgradeFrom ? source.candidate.steps.length - 1 : 0);
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const issuer = {
   keyId: "ISOLATED_KEY",
@@ -113,14 +125,23 @@ function evidence(
     targetSha256,
     catalogSha256: installing ? catalogSha256 : postInstallCatalogSha256,
     catalogState: installing
-      ? "EXACT_READY_FOR_ORDERED_INSTALL"
+      ? receiptUpgradeFrom
+        ? "EXACT_READY_FOR_RECEIPT_UPGRADE"
+        : "EXACT_READY_FOR_ORDERED_INSTALL"
       : "EXACT_INSTALLED_FOR_IMPORT",
     proposals: source.candidate.steps.map(({ id }) => ({
       id,
-      state: installing ? "ABSENT" : "INSTALLED_EXACT",
+      state:
+        installing && (!receiptUpgradeFrom || id === season1ReceiptProposal)
+          ? "ABSENT"
+          : "INSTALLED_EXACT",
     })),
   });
-  receipt.transaction.sha256 = hash(source.bodies.join("\n"));
+  if (receiptUpgradeFrom)
+    receipt.transaction.receiptUpgradeFrom = receiptUpgradeFrom;
+  receipt.transaction.sha256 = hash(
+    selectSeason1InstallProgram(source, receiptUpgradeFrom).join("\n"),
+  );
   receipt.transaction.expectedPostInstallCatalogSha256 =
     postInstallCatalogSha256;
   const targetReceiptSha256 = digest(receipt);
@@ -176,6 +197,71 @@ function evidence(
       importManifest,
     },
   };
+}
+
+async function createFixturePermit(
+  targetSha256,
+  sourceCommit,
+  rollbackRef,
+  enroll = true,
+) {
+  const purpose = "IMPORT_SEASON1_SIMULATION_SOURCE_ONLY";
+  const importBinding = {
+    schemaVersion: "season1-simulation-release-v1",
+    purpose,
+    worldId: fixed.worldId,
+    seedId: fixed.seedId,
+    seedFingerprint: fixed.seedFingerprint,
+    conversionManifestSha256: fixed.conversionManifestSha256,
+    dataSha256: fixed.dataSha256,
+    targetSha256,
+    publisherRole: publisher,
+    readerRole: reader,
+    commit: sourceCommit,
+    projectRef: fixed.projectRef,
+    registeredNode: "ISOLATED_NODE",
+    buildRef: "ISOLATED_BUILD",
+    rollbackRef,
+  };
+  const importManifest = canonicalSerialize(importBinding);
+  if (!enroll) return importManifest;
+  const authorization = canonicalSerialize({
+    schemaVersion: "season1-simulation-import-authorization-v1",
+    purpose,
+    reference: "ISOLATED_EXACT",
+    worldId: fixed.worldId,
+    seedId: fixed.seedId,
+    seedFingerprint: fixed.seedFingerprint,
+    conversionManifestSha256: fixed.conversionManifestSha256,
+    dataSha256: fixed.dataSha256,
+    releaseManifestSha256: hash(importManifest),
+    targetSha256,
+    readerRole: reader,
+    publisherRole: publisher,
+    keyId: issuer.keyId,
+    ownerIdentity: issuer.ownerIdentity,
+    issuedAtReal: new Date(now - 5_000).toISOString(),
+    expiresAtReal: expiresAt,
+  });
+  const registrar = await admin.connect();
+  try {
+    await registrar.query("begin; set local role world_v2_admission_release");
+    await registrar.query(
+      "insert into world_v2.season1_simulation_permit(reference,canonical_authorization,signature_base64url) values($1,$2,$3)",
+      [
+        "ISOLATED_EXACT",
+        authorization,
+        signWithFixtureKey(
+          SEASON1_SIMULATION_IMPORT_SIGNATURE_DOMAIN,
+          authorization,
+        ),
+      ],
+    );
+    await registrar.query("commit");
+  } finally {
+    registrar.release();
+  }
+  return importManifest;
 }
 
 try {
@@ -243,17 +329,86 @@ try {
     await calc.query("begin");
     await calc.query("set local search_path=pg_catalog");
     catalogSha256 = await catalog(calc);
-    for (const body of source.bodies) await calc.query(body);
+    for (const body of source.bodies.slice(0, -1)) await calc.query(body);
+    assert.equal(
+      await value(
+        calc,
+        "select to_regprocedure('world_v2.read_season1_simulation_receipt(text)')",
+      ),
+      null,
+    );
+    await calc.query(
+      "insert into world_v2.season1_simulation_permit values('LEGACY_TEST','{}',repeat('A',86),null)",
+    );
+    await calc.query(
+      "insert into world_v2.opening_seed_simulation_source values($1,$2,'LEGACY_TEST',$3)",
+      [fixed.worldId, fixed.seedFingerprint, source.simulationJsonl],
+    );
+    await calc.query(source.bodies.at(-1));
+    assert.equal(
+      await value(
+        calc,
+        "select written_at from world_v2.opening_seed_simulation_source where authorization_reference='LEGACY_TEST'",
+      ),
+      null,
+    );
     postInstallCatalogSha256 = await catalog(calc);
   } finally {
     await calc.query("rollback");
     calc.release();
   }
+  if (receiptUpgradeFrom) {
+    for (const [index, body] of source.bodies.slice(0, -1).entries()) {
+      await admin.query(body);
+      const step = source.candidate.steps[index];
+      await admin.query(
+        "insert into world_v2.schema_release(migration_id,artifact_sha256,source_repo_commit,release_order) values($1,$2,$3,$4)",
+        [
+          step.id,
+          step.sourceSha256,
+          receiptUpgradeFrom,
+          source.baseline.migrations.length + index + 1,
+        ],
+      );
+    }
+    catalogSha256 = await catalog(admin);
+    const rollbackRef = evidence(
+      "install",
+      targetSha256,
+      catalogSha256,
+      postInstallCatalogSha256,
+    ).bundle.manifest.rollbackRef;
+    const originalManifest = await createFixturePermit(
+      targetSha256,
+      receiptUpgradeFrom,
+      rollbackRef,
+    );
+    await admin.query(`grant execute on function world_v2.read_season1_simulation_permit(text),
+      world_v2.import_season1_simulation_source(text,text,text) to ${publisher};
+      grant execute on function world_v2.read_season1_simulation_source(text) to ${reader};`);
+    const oldPublisher = createPool(publisher);
+    const oldReader = createPool(reader);
+    try {
+      const oldRuntime = createSeason1SimulationImport({
+        publisher: new PostgresSqlDatabase(oldPublisher),
+        reader: new PostgresSqlDatabase(oldReader),
+        trustedKeys: new Map([
+          [issuer.keyId, { ownerIdentity: issuer.ownerIdentity, publicKey }],
+        ]),
+        releaseManifest: originalManifest,
+        conversionManifest: source.conversionManifest,
+        simulationJsonl: source.simulationJsonl,
+      });
+      assert.equal(await oldRuntime.importSource("ISOLATED_EXACT"), "IMPORTED");
+    } finally {
+      await Promise.all([oldPublisher.end(), oldReader.end()]);
+    }
+  }
   assert.notEqual(catalogSha256, postInstallCatalogSha256);
   assert.equal(
     await value(
       admin,
-      "select to_regclass('world_v2.opening_seed_simulation_source')",
+      "select to_regprocedure('world_v2.read_season1_simulation_receipt(text)')",
     ),
     null,
   );
@@ -266,6 +421,7 @@ try {
   const binding = {
     ...install.bundle.manifest,
     manifestSha256: install.registration.authorizedManifestSha256,
+    receiptUpgradeFrom,
   };
 
   // Force a post-DDL failure first. No proposal or ledger rows may survive.
@@ -292,18 +448,18 @@ try {
   }
   assert.equal(
     await value(admin, "select count(*)::int from world_v2.schema_release"),
-    23,
+    priorCount,
   );
   assert.equal(
     await value(
       admin,
-      "select to_regclass('world_v2.opening_seed_simulation_source')",
+      "select to_regprocedure('world_v2.read_season1_simulation_receipt(text)')",
     ),
     null,
   );
   assert.equal(
     await value(admin, "select to_regrole('world_v2_admission_owner')"),
-    null,
+    receiptUpgradeFrom ? "world_v2_admission_owner" : null,
   );
   await admin.query(
     "drop function world_v2.install_season1_simulation_schema(text,text),world_v2.audit_season1_simulation_schema()",
@@ -352,7 +508,7 @@ try {
   assert.equal(sessions.filter(([kind]) => kind === "publisher").length, 0);
   assert.equal(
     await value(admin, "select count(*)::int from world_v2.schema_release"),
-    23,
+    priorCount,
   );
   const pretendReader = await connect("installer", installer);
   try {
@@ -369,7 +525,7 @@ try {
   }
   assert.equal(
     await value(admin, "select count(*)::int from world_v2.schema_release"),
-    23,
+    priorCount,
   );
   assert.equal(
     (await runSeason1ProtectedOperation(install)).disposition,
@@ -381,33 +537,21 @@ try {
   );
   assert.equal(
     await value(admin, "select count(*)::int from world_v2.schema_release"),
-    26,
+    27,
   );
 
   // Only the fixture registrar enrolls the operation-specific existing World
   // functions and seeds its independently signed import permit.
   await admin.query(`grant execute on function world_v2.read_season1_simulation_permit(text),
     world_v2.import_season1_simulation_source(text,text,text) to ${publisher};
-    grant execute on function world_v2.read_season1_simulation_source(text) to ${reader};`);
-  const purpose = "IMPORT_SEASON1_SIMULATION_SOURCE_ONLY";
-  const importBinding = {
-    schemaVersion: "season1-simulation-release-v1",
-    purpose,
-    worldId: fixed.worldId,
-    seedId: fixed.seedId,
-    seedFingerprint: fixed.seedFingerprint,
-    conversionManifestSha256: fixed.conversionManifestSha256,
-    dataSha256: fixed.dataSha256,
+    grant execute on function world_v2.read_season1_simulation_source(text),
+      world_v2.read_season1_simulation_receipt(text) to ${reader};`);
+  const importManifest = await createFixturePermit(
     targetSha256,
-    publisherRole: publisher,
-    readerRole: reader,
-    commit: revision,
-    projectRef: fixed.projectRef,
-    registeredNode: "ISOLATED_NODE",
-    buildRef: "ISOLATED_BUILD",
-    rollbackRef: binding.rollbackRef,
-  };
-  const importManifest = canonicalSerialize(importBinding);
+    receiptUpgradeFrom ?? revision,
+    binding.rollbackRef,
+    false,
+  );
   const write = evidence(
     "import",
     targetSha256,
@@ -415,51 +559,118 @@ try {
     postInstallCatalogSha256,
     importManifest,
   );
+  if (!receiptUpgradeFrom) {
+    await assert.rejects(
+      runSeason1ProtectedOperation(write),
+      nestedError(/PERMIT_REQUIRED/u),
+    );
+    await createFixturePermit(targetSha256, revision, binding.rollbackRef);
+  }
+  async function intercept(kind, role, operation, pattern, perturb) {
+    const connection = await connect(kind, role);
+    if (kind !== operation) return connection;
+    return {
+      ...connection,
+      database: {
+        transaction: (work) =>
+          connection.database.transaction((tx) =>
+            work({
+              query: async (query, params) => {
+                const result = await tx.query(query, params);
+                return pattern.test(query) ? perturb(result) : result;
+              },
+            }),
+          ),
+      },
+    };
+  }
+  let result;
+  if (receiptUpgradeFrom) {
+    const publishersBefore = sessions.filter(
+      ([kind]) => kind === "publisher",
+    ).length;
+    result = await runSeason1ProtectedOperation(write);
+    assert.equal(result.disposition, "ALREADY_IMPORTED");
+    assert.equal(result.receiptStatus, "LEGACY_WRITE_TIME_UNAVAILABLE");
+    assert.equal(result.batchId, "ISOLATED_EXACT");
+    assert.equal(result.writtenAt, null);
+    assert.equal(result.sourceCommit, receiptUpgradeFrom);
+    assert.equal(result.worldReleaseManifestSha256, hash(importManifest));
+    assert.equal(
+      sessions.filter(([kind]) => kind === "publisher").length,
+      publishersBefore,
+    );
+  } else {
+    await assert.rejects(
+      runSeason1ProtectedOperation({
+        ...write,
+        connect: (kind, role) =>
+          intercept(
+            kind,
+            role,
+            "publisher",
+            /import_season1_simulation_source\(/u,
+            () => {
+              throw Error("ISOLATED_ABORT_AFTER_INSERT");
+            },
+          ),
+      }),
+      nestedError(/ISOLATED_ABORT_AFTER_INSERT/u),
+    );
+    assert.equal(
+      await value(
+        admin,
+        "select count(*)::int from world_v2.opening_seed_simulation_source",
+      ),
+      0,
+    );
+    const earliest = await value(admin, "select clock_timestamp()");
+    result = await runSeason1ProtectedOperation(write);
+    assert.equal(result.disposition, "IMPORTED");
+    assert.equal(result.receiptStatus, "RECORDED");
+    assert.equal(result.batchId, "ISOLATED_EXACT");
+    assert.equal(result.sourceCommit, revision);
+    assert.equal(result.worldReleaseManifestSha256, hash(importManifest));
+    assert.equal(
+      result.writtenAt,
+      await value(
+        admin,
+        `select to_char(written_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+     from world_v2.opening_seed_simulation_source`,
+      ),
+    );
+    assert(Date.parse(result.writtenAt) >= earliest.getTime());
+    const retry = await runSeason1ProtectedOperation(write);
+    assert.equal(retry.disposition, "ALREADY_IMPORTED");
+    assert.equal(retry.batchId, result.batchId);
+    assert.equal(retry.writtenAt, result.writtenAt);
+  }
+  await assert.rejects(
+    runSeason1ProtectedOperation({
+      ...write,
+      connect: (kind, role) =>
+        intercept(
+          kind,
+          role,
+          "reader",
+          /read_season1_simulation_receipt\(/u,
+          (actual) => ({
+            ...actual,
+            rows: [{ ...actual.rows[0], batch_id: "ISOLATED_DIFFERENT_BATCH" }],
+          }),
+        ),
+    }),
+    nestedError(/SEASON1_SIMULATION_INDEPENDENT_BATCH_RECEIPT_MISMATCH/u),
+  );
+  await admin.query(
+    "alter table world_v2.opening_seed_simulation_source alter column written_at drop default",
+  );
   await assert.rejects(
     runSeason1ProtectedOperation(write),
-    nestedError(/PERMIT_REQUIRED/u),
+    nestedError(/SEASON1_INSTALL_INDEPENDENT_READBACK_DENIED/u),
   );
-  const authorization = canonicalSerialize({
-    schemaVersion: "season1-simulation-import-authorization-v1",
-    purpose,
-    reference: "ISOLATED_EXACT",
-    worldId: fixed.worldId,
-    seedId: fixed.seedId,
-    seedFingerprint: fixed.seedFingerprint,
-    conversionManifestSha256: fixed.conversionManifestSha256,
-    dataSha256: fixed.dataSha256,
-    releaseManifestSha256: hash(importManifest),
-    targetSha256,
-    readerRole: reader,
-    publisherRole: publisher,
-    keyId: issuer.keyId,
-    ownerIdentity: issuer.ownerIdentity,
-    issuedAtReal: new Date(now - 5_000).toISOString(),
-    expiresAtReal: expiresAt,
-  });
-  const registrar = await admin.connect();
-  try {
-    await registrar.query("begin; set local role world_v2_admission_release");
-    await registrar.query(
-      "insert into world_v2.season1_simulation_permit(reference,canonical_authorization,signature_base64url) values($1,$2,$3)",
-      [
-        "ISOLATED_EXACT",
-        authorization,
-        signWithFixtureKey(
-          SEASON1_SIMULATION_IMPORT_SIGNATURE_DOMAIN,
-          authorization,
-        ),
-      ],
-    );
-    await registrar.query("commit");
-  } finally {
-    registrar.release();
-  }
-  const result = await runSeason1ProtectedOperation(write);
-  assert.equal(result.disposition, "IMPORTED");
-  assert.equal(
-    (await runSeason1ProtectedOperation(write)).disposition,
-    "ALREADY_IMPORTED",
+  await admin.query(
+    "alter table world_v2.opening_seed_simulation_source alter column written_at set default clock_timestamp()",
   );
   const expected = source.simulationJsonl
     .trimEnd()
@@ -493,7 +704,13 @@ try {
       isolatedDatabase: true,
       productionCredentials: false,
       install: "INSTALLED, ALREADY_INSTALLED",
-      import: "IMPORTED, ALREADY_IMPORTED",
+      import: receiptUpgradeFrom
+        ? "LEGACY_READ_ONLY"
+        : "IMPORTED, ALREADY_IMPORTED",
+      receiptStatus: result.receiptStatus,
+      batchAsserted: true,
+      writeTimePreservedOnRetry: !receiptUpgradeFrom,
+      legacyPreservedNull: Boolean(receiptUpgradeFrom),
       records: expected.length,
       countries: 70,
       readbackSha256: hash(canonicalSerialize(result.records)),
@@ -511,6 +728,9 @@ try {
         "wrong audit identity",
         "missing permit",
         "post-DDL mismatch rolled back",
+        "independent batch mismatch",
+        "receipt catalog drift",
+        ...(!receiptUpgradeFrom ? ["post-insert rollback"] : []),
       ],
     }),
   );

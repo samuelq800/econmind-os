@@ -73,6 +73,14 @@ const proposals = [
     wrapsTransaction: true,
   },
 ];
+export const season1ReceiptProposal = "season1-opening-simulation-receipt";
+const receiptProposal = {
+  id: season1ReceiptProposal,
+  sha256: "9d324f142d3b0f7abc2583162c758af033ddee858950d3cc777699179862fc6e",
+  baseline: ["0016_world_v2_opening_seed"],
+  dependencies: ["season1-opening-simulation-source"],
+  wrapsTransaction: true,
+};
 const packageRoot =
   "docs/reports/world-connection/season1-adr21-conversion/review-package";
 
@@ -172,7 +180,12 @@ async function inventory(sourceRoot, revision) {
   const seen = new Set();
   const steps = [];
   const bodies = [];
-  for (const proposal of proposals) {
+  const receiptPath = `database/proposals/${season1ReceiptProposal}.sql`;
+  const receiptInRevision = await git("ls-tree", revision, "--", receiptPath);
+  const orderedProposals = receiptInRevision.length
+    ? [...proposals, receiptProposal]
+    : proposals;
+  for (const proposal of orderedProposals) {
     const relative = `database/proposals/${proposal.id}.sql`;
     check(
       !baseline.migrations.some((item) => item.path === relative) &&
@@ -232,6 +245,18 @@ export async function loadSeason1SimulationExecutionSource(
   return { ...source, candidateSha256: hash(canonical(source.candidate)) };
 }
 
+export function selectSeason1InstallProgram(source, receiptUpgradeFrom) {
+  if (receiptUpgradeFrom === undefined) return source.bodies;
+  check(
+    typeof receiptUpgradeFrom === "string" &&
+      commit.test(receiptUpgradeFrom) &&
+      receiptUpgradeFrom !== source.candidate.sourceCommit &&
+      source.candidate.steps.at(-1)?.id === season1ReceiptProposal,
+    "SEASON1_RECEIPT_UPGRADE_BINDING_INVALID",
+  );
+  return source.bodies.slice(-1);
+}
+
 export async function reviewSeason1SimulationInstall(sourceRoot) {
   const { candidate } = await inventory(sourceRoot, fixed.reviewedHead);
   return {
@@ -262,7 +287,10 @@ export async function verifySeason1SimulationInstallEvidence({
   );
   const installing = operation === "install";
   verifyRegisteredWorldSeason1Release(registration, world);
-  const { candidate } = await inventory(sourceRoot, registration.mergedCommit);
+  const source = await inventory(sourceRoot, registration.mergedCommit);
+  const { candidate } = source;
+  const receiptUpgradeFrom = target?.transaction?.receiptUpgradeFrom;
+  selectSeason1InstallProgram(source, receiptUpgradeFrom);
   const candidateSha256 = hash(canonical(candidate));
 
   const protection = validateProtection(os?.environment, os?.branchPolicies, {
@@ -383,7 +411,9 @@ export async function verifySeason1SimulationInstallEvidence({
       admitted: false,
       clockStarted: false,
       catalogState: installing
-        ? "EXACT_READY_FOR_ORDERED_INSTALL"
+        ? receiptUpgradeFrom === undefined
+          ? "EXACT_READY_FOR_ORDERED_INSTALL"
+          : "EXACT_READY_FOR_RECEIPT_UPGRADE"
         : "EXACT_INSTALLED_FOR_IMPORT",
     }) &&
       targetReceiptSha256 === manifest.targetReceiptSha256 &&
@@ -392,7 +422,12 @@ export async function verifySeason1SimulationInstallEvidence({
         canonical(
           candidate.steps.map(({ id }) => ({
             id,
-            state: installing ? "ABSENT" : "INSTALLED_EXACT",
+            state:
+              installing &&
+              (receiptUpgradeFrom === undefined ||
+                id === season1ReceiptProposal)
+                ? "ABSENT"
+                : "INSTALLED_EXACT",
           })),
         ) &&
       same(target.transaction, {
