@@ -18,6 +18,9 @@ const prohibitedLogin = new Set([
   "world_v2_api_login",
   "world_v2_admission_owner",
   "world_v2_admission_release",
+  "world_v2_season1_490_owner",
+  "world_v2_season1_490_release",
+  "world_v2_season1_490_bootstrap",
 ]);
 
 export function validateSeason1Transport(route, fixed) {

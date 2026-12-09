@@ -1,11 +1,11 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
+        description: RELEASE_WORLD_V2, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
         required: true
         type: string
       season1_manifest_sha256:
@@ -91,7 +91,7 @@ jobs:
         run: exit 1
 
   season1-preflight:
-    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0')
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -102,6 +102,7 @@ jobs:
       environment: ${{ steps.verify.outputs.environment }}
       protection: ${{ steps.verify.outputs.protection }}
       world_commit: ${{ steps.verify.outputs.world_commit }}
+      profile: ${{ steps.verify.outputs.profile }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,12 +116,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
-          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 'initialize-h0' || 'import' }}
+          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 'initialize-h0' || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && 'enroll-h0' || 'import' }}
         run: node scripts/run-world-v2-season1-490.mjs preflight "$SEASON1_OPERATION"
 
   season1-protected:
     needs: season1-preflight
-    if: success() && needs.season1-preflight.outputs.environment == 'supabase-production' && needs.season1-preflight.outputs.protection != '' && needs.season1-preflight.outputs.world_commit != ''
+    if: success() && needs.season1-preflight.outputs.environment == 'supabase-production' && needs.season1-preflight.outputs.protection != '' && needs.season1-preflight.outputs.world_commit != '' && (needs.season1-preflight.outputs.profile == 'existing' || needs.season1-preflight.outputs.profile == 'forward-managed-install-v1' || needs.season1-preflight.outputs.profile == 'h0-managed-enrollment-v1')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 35 || 15 }}
     environment: ${{ needs.season1-preflight.outputs.environment }}
@@ -140,6 +141,7 @@ jobs:
           git clone --no-checkout https://github.com/samuelq800/econmind-os-world-simulation.git season1-world-source
           git -C season1-world-source checkout --detach "$WORLD_SEASON1_COMMIT"
       - uses: pnpm/action-setup@v4
+        if: needs.season1-preflight.outputs.profile != 'h0-managed-enrollment-v1'
         with:
           version: 12.3.4
           package_json_file: season1-world-source/package.json
@@ -148,6 +150,7 @@ jobs:
         with:
           node-version-file: season1-world-source/.node-version
       - name: Build the pinned World release modules without release credentials
+        if: needs.season1-preflight.outputs.profile != 'h0-managed-enrollment-v1'
         working-directory: season1-world-source
         run: |
           pnpm install --frozen-lockfile
@@ -157,10 +160,12 @@ jobs:
         if: inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0'
         run: bash scripts/reconstruct-season1-fixed-h0.sh
       - name: Execute the exact signed operation and verify independent readback
+        if: needs.season1-preflight.outputs.profile == 'existing'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
           SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 'initialize-h0' || 'import' }}
+          SEASON1_PREFLIGHT_PROFILE: ${{ needs.season1-preflight.outputs.profile }}
           SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
           SEASON1_PROTECTED_RELEASE_BUNDLE: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_H0_SIGNED_BUNDLE || inputs.confirmation != 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_490_SIGNED_BUNDLE || '' }}
@@ -171,6 +176,33 @@ jobs:
         run: |
           set -o pipefail
           node --max-old-space-size=5500 scripts/run-world-v2-season1-490.mjs execute "$SEASON1_OPERATION" | tee "$RUNNER_TEMP/season1-independent-receipt.json"
+      - name: Execute the registered forward installation and verify independent readback
+        if: needs.season1-preflight.outputs.profile == 'forward-managed-install-v1' && inputs.confirmation == 'INSTALL_WORLD_SEASON1_490'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
+          SEASON1_PREFLIGHT_PROFILE: ${{ needs.season1-preflight.outputs.profile }}
+          SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_FORWARD_INSTALL_BUNDLE: ${{ secrets.WORLD_SEASON1_490_FORWARD_INSTALL_BUNDLE }}
+          SEASON1_FORWARD_REGISTRAR_CREDENTIAL: ${{ secrets.WORLD_SEASON1_490_FORWARD_REGISTRAR_CREDENTIAL }}
+          SEASON1_FORWARD_AUDIT_READER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_FORWARD_AUDIT_READER_PASSWORD }}
+        run: |
+          set -o pipefail
+          node --max-old-space-size=5500 scripts/run-world-v2-season1-490.mjs execute install | tee "$RUNNER_TEMP/season1-independent-receipt.json"
+      - name: Enroll the H0 companion through the registered registrar
+        if: needs.season1-preflight.outputs.profile == 'h0-managed-enrollment-v1' && inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
+          SEASON1_PREFLIGHT_PROFILE: ${{ needs.season1-preflight.outputs.profile }}
+          SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_H0_ENROLLMENT_BUNDLE: ${{ secrets.WORLD_SEASON1_H0_ENROLLMENT_BUNDLE }}
+          SEASON1_H0_ENROLLMENT_REGISTRAR_CREDENTIAL: ${{ secrets.WORLD_SEASON1_H0_ENROLLMENT_REGISTRAR_CREDENTIAL }}
+        run: |
+          set -o pipefail
+          node scripts/run-world-v2-season1-490.mjs execute enroll-h0 | tee "$RUNNER_TEMP/season1-independent-receipt.json"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
