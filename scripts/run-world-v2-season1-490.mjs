@@ -45,6 +45,14 @@ import {
   runForward490ManagedInstallation,
 } from "./run-world-v2-season1-490-managed-install.mjs";
 
+import {
+  h0ManagedEnrollment,
+  h0ManagedProfile,
+  preflightH0ManagedEnrollment,
+  requireH0EnrollmentRegistration,
+  runH0ManagedEnrollment,
+} from "./run-world-v2-season1-h0-managed-enrollment.mjs";
+
 const forwardManagedProfile = "forward-managed-install-v1";
 export const season1ForwardManagedRelease = null;
 
@@ -395,6 +403,8 @@ export async function runSeason1ReleaseCli({
   args = process.argv.slice(2),
   env = process.env,
   forwardRelease = season1ForwardManagedRelease,
+  h0EnrollmentRelease = h0ManagedEnrollment,
+  openH0EnrollmentObserver = null,
   createProvider = github,
   openConnection = protectedConnection,
   managedRequest = globalThis.fetch,
@@ -406,17 +416,24 @@ export async function runSeason1ReleaseCli({
 } = {}) {
   const [mode, operation] = args;
   const h0 = operation === "initialize-h0";
+  const enrollH0 = operation === "enroll-h0";
   const managed = operation === "install" ? forwardRelease : null;
   const forward = operation === "import" && forward490ImportRegistration;
-  const registered = h0
-    ? season1H0Registration && {
-        ...season1H0Registration,
-        ...season1H0WorldProposal,
-      }
+  const registered = enrollH0
+    ? h0EnrollmentRelease?.registration
+    : h0
+      ? season1H0Registration && {
+          ...season1H0Registration,
+          ...season1H0WorldProposal,
+        }
+      : managed
+        ? managed.registration
+        : forward || season1SimulationInstallRegistration;
+  const profile = enrollH0
+    ? h0ManagedProfile
     : managed
-      ? managed.registration
-      : forward || season1SimulationInstallRegistration;
-  const profile = managed ? forwardManagedProfile : "existing";
+      ? forwardManagedProfile
+      : "existing";
   const runId = Number(env.GITHUB_RUN_ID);
   if (
     !registered ||
@@ -432,7 +449,7 @@ export async function runSeason1ReleaseCli({
         !hex.test(registered.readerBindingSha256 ?? "") ||
         !hex.test(registered.executorPolicySha256 ?? ""))) ||
     !["preflight", "execute"].includes(mode) ||
-    !["install", "import", "initialize-h0"].includes(operation) ||
+    !["install", "import", "initialize-h0", "enroll-h0"].includes(operation) ||
     env.GITHUB_REPOSITORY !== "samuelq800/econmind-os" ||
     env.GITHUB_REF !== "refs/heads/main" ||
     env.GITHUB_EVENT_NAME !== "workflow_dispatch" ||
@@ -446,11 +463,15 @@ export async function runSeason1ReleaseCli({
     fail("SEASON1_PROTECTED_RELEASE_NOT_REGISTERED");
   if (forward) requireForward490ImportRegistration(registered);
   if (managed) requireForward490ManagedPolicy(managed.managed, registered);
-  const transport = validateSeason1Transport(
-    registered.transport,
-    season1SimulationSource,
-  );
-  season1TlsOptions(transport, registered.supabaseRootCaPem);
+  if (enrollH0)
+    requireH0EnrollmentRegistration(
+      h0EnrollmentRelease,
+      openH0EnrollmentObserver,
+    );
+  const transport = enrollH0
+    ? null
+    : validateSeason1Transport(registered.transport, season1SimulationSource);
+  if (!enrollH0) season1TlsOptions(transport, registered.supabaseRootCaPem);
   if (h0 && transport.mode !== "supavisor-session")
     fail("SEASON1_H0_DATABASE_TRANSPORT_UNVERIFIED");
   if (mode === "execute" && env.SEASON1_PREFLIGHT_PROFILE !== profile)
@@ -498,16 +519,52 @@ export async function runSeason1ReleaseCli({
   const worldEvidence = await fetchSeason1ForwardReview(get, registered);
   verifyRegisteredWorldSeason1Release(registered, worldEvidence);
   if (h0) await verifySeason1H0Proposal(get, registered);
+  if (enrollH0 && mode === "preflight")
+    await preflightH0ManagedEnrollment({
+      get,
+      registration,
+      os: { run, mainCommit: env.GITHUB_SHA },
+    });
   if (mode === "preflight") {
     await appendOutput(
       env.GITHUB_OUTPUT,
-      `environment=supabase-production\nprotection=${protection}\nworld_commit=${registered.mergedCommit}\nprofile=${profile}\n`,
+      `environment=supabase-production\nprotection=${protection}\nworld_commit=${enrollH0 ? registered.companion.merge : registered.mergedCommit}\nprofile=${profile}\n`,
     );
     return;
   }
   if (env.SEASON1_PREFLIGHT_PROTECTION !== protection)
     fail("SEASON1_ENVIRONMENT_CHANGED_SINCE_PREFLIGHT");
   const approvals = await get(`${os}/actions/runs/${runId}/approvals`);
+  if (enrollH0) {
+    const result = await runH0ManagedEnrollment({
+      release: h0EnrollmentRelease,
+      registration,
+      get,
+      os: {
+        environment,
+        branchPolicies,
+        mainCommit: env.GITHUB_SHA,
+        run,
+        approvals,
+      },
+      sourceRoot: env.WORLD_V2_RELEASE_SOURCE_ROOT,
+      bundle: protectedJson(
+        env.SEASON1_H0_ENROLLMENT_BUNDLE,
+        65536,
+        "SEASON1_SIGNED_RELEASE_BUNDLE_MISSING",
+      ),
+      openObserver: openH0EnrollmentObserver,
+      request: managedRequest,
+      acquireCredential: () =>
+        protectedJson(
+          env.SEASON1_H0_ENROLLMENT_REGISTRAR_CREDENTIAL,
+          16384,
+          "SEASON1_H0_MANAGED_CREDENTIAL_UNAVAILABLE",
+        ),
+    });
+    writeReceipt(JSON.stringify(result) + "\n");
+    return;
+  }
   const bundle = protectedJson(
     managed
       ? env.SEASON1_FORWARD_INSTALL_BUNDLE
