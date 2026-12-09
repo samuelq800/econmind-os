@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "mode": "planning-only",
+  "transferEnabled": false,
+  "earliestCutover": "after-season-1-ends",
+  "targetOrganization": "EconMind",
+  "repositories": {
+    "os": {
+      "githubRepositoryId": 1308370230,
+      "from": "samuelq800/econmind-os",
+      "to": "EconMind/econmind-os",
+      "defaultBranch": "main"
+    },
+    "world": {
+      "githubRepositoryId": 1360383200,
+      "from": "samuelq800/econmind-os-world-simulation",
+      "to": "EconMind/econmind-os-world-simulation",
+      "scope": "cross-repository dependency; separate transfer decision"
+    }
+  },
+  "gates": [
+    "season-1-closed",
+    "source-admin-and-target-org-permissions-verified",
+    "new-name-read-only-rehearsal-passed",
+    "deployment-and-pages-bindings-inventoried",
+    "previous-live-deployment-retained",
+    "post-transfer-main-protection-and-repo-id-verified",
+    "post-transfer-ci-and-service-smoke-passed"
+  ]
+}
