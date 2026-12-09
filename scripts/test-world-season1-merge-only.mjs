@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { manifestPath, repository, verifyMerge } from "./check-world-season1-merge-only.mjs";
+import { manifestPath, repository, verifyMerge, verifyMergeOnlyAuthorization } from "./check-world-season1-merge-only.mjs";
 
 const fixture = () => {
   const sha = "a".repeat(40), head = "b".repeat(40);
@@ -43,5 +43,48 @@ for (const [label, mutate] of [
     const input = fixture();
     mutate(input);
     assert.throws(() => verifyMerge(...input));
+  });
+}
+
+const policyFixture = () => {
+  const data = fixture();
+  data[4].runId = 20;
+  const registration = { ...data[3], enabled: true, environmentId: 73, expiresAt: "2026-12-31T00:00:00Z" };
+  const environment = {
+    name: "world-season1-merge-only", id: 73, can_admins_bypass: false,
+    deployment_branch_policy: { custom_branch_policies: true, protected_branches: false },
+    protection_rules: [{ id: 3, type: "branch_policy" }],
+  };
+  const policies = { total_count: 1, branch_policies: [{ id: 4, name: "main", type: "branch" }] };
+  const run = {
+    id: 20, run_attempt: 1, event: "pull_request", head_sha: data[4].sha,
+    actor: { id: 134145263 }, triggering_actor: { id: 134145263 },
+    repository: { full_name: repository },
+    path: ".github/workflows/release-world-season1-merge-only.yml",
+  };
+  return [...data, registration, environment, policies, run, Date.parse("2026-12-09T00:00:00Z")];
+};
+
+test("accepts an exact enrolled merge without requiring human approval", () => {
+  assert.equal(verifyMergeOnlyAuthorization(...policyFixture()).mode, "MERGE_EVIDENCE_VERIFIED");
+});
+
+for (const [label, mutate] of [
+  ["no registration", (a) => { a[5] = null; }],
+  ["target mismatch", (a) => { a[5].targetSha256 = "e".repeat(64); }],
+  ["expired registration", (a) => { a[5].expiresAt = "2026-12-08T00:00:00Z"; }],
+  ["legacy environment", (a) => { a[6].name = "supabase-production"; }],
+  ["human-approval rule on dedicated environment", (a) => {
+    a[6].protection_rules.push({ id: 5, type: "required_reviewers" });
+  }],
+  ["environment branch widened", (a) => { a[7].branch_policies[0].name = "*"; }],
+  ["wrong runtime", (a) => { a[8].path = ".github/workflows/check-world-season1-merge-only.yml"; }],
+  ["run replay", (a) => { a[8].run_attempt = 2; }],
+  ["triggerer mismatch", (a) => { a[8].triggering_actor.id = 258837680; }],
+]) {
+  test("merge-only policy rejects " + label, () => {
+    const args = policyFixture();
+    mutate(args);
+    assert.throws(() => verifyMergeOnlyAuthorization(...args));
   });
 }
