@@ -4,10 +4,10 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, closed]
     paths:
-      - 'release/world-season1/production.json'
-      - '.github/workflows/check-world-season1-merge-only.yml'
-      - 'scripts/check-world-season1-merge-only.mjs'
-      - 'scripts/test-world-season1-merge-only.mjs'
+      - "release/world-season1/production.json"
+      - ".github/workflows/check-world-season1-merge-only.yml"
+      - "scripts/check-world-season1-merge-only.mjs"
+      - "scripts/test-world-season1-merge-only.mjs"
 permissions:
   contents: read
 jobs:
