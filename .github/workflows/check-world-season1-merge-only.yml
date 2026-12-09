@@ -1,0 +1,45 @@
+name: Season 1 merge-only preflight
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'release/world-season1/production.json'
+      - '.github/workflows/check-world-season1-merge-only.yml'
+      - 'scripts/check-world-season1-merge-only.mjs'
+      - 'scripts/test-world-season1-merge-only.mjs'
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node --test scripts/test-world-season1-merge-only.mjs
+  evidence:
+    if: github.event.action == 'closed' && github.event.pull_request.merged == true && github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Read merge evidence and validate release manifest
+        if: github.event.pull_request.changed_files == 1 && hashFiles('release/world-season1/production.json') != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/check-world-season1-merge-only.mjs
