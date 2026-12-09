@@ -39,7 +39,6 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Read merge evidence and validate release manifest
-        if: github.event.pull_request.changed_files == 1 && hashFiles('release/world-season1/production.json') != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-world-season1-merge-only.mjs
