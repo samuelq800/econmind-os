@@ -27,7 +27,7 @@ const pack = Object.freeze({
   seedFingerprint: fixed.seedFingerprint,
   proposalPath: "database/proposals/season1-fixed-h0-initialization.sql",
   proposalSha256:
-    "b0f01897d5227659bea1885ead049f77e7d18ea667484f37b8d326dc7865b08c",
+    "e92e1e00215d0470260fa53b7b460a655ee7503d2f7f72822ce421ebf2dda4e7",
 });
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const hex = /^[0-9a-f]{64}$/u;
@@ -142,19 +142,43 @@ export async function verifySeason1H0Proposal(get, registered) {
   );
 }
 
-export const h0BrokerIdentitySql = `select
-  case when count(*) = 3 and bool_and(pg_catalog.pg_get_userbyid(p.proowner) = 'world_v2_season1_h0_owner')
+// Hash the registrar-owned target helper together with the NOLOGIN H0 routines.
+// Its exact definition and only permitted grantee are checked by the independent reader.
+export const h0BrokerIdentitySql = `with helper as (
+  select jsonb_build_array(pg_get_userbyid(p.proowner), pg_get_functiondef(p.oid),
+    (select jsonb_agg(jsonb_build_array(pg_get_userbyid(a.grantor), pg_get_userbyid(a.grantee),
+      a.privilege_type, a.is_grantable) order by pg_get_userbyid(a.grantee))
+      from aclexplode(p.proacl) a)) as identity
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_language lang on lang.oid = p.prolang
+  join pg_catalog.pg_roles grantee on grantee.rolname = 'world_v2_season1_h0_owner'
+  where p.oid = to_regprocedure('world_v2.season1_h0_target_sha256()')
+    and pg_get_userbyid(p.proowner) = 'postgres'
+    and p.prosecdef and p.pronargs = 0 and not p.proretset and p.prorettype = 'pg_catalog.text'::regtype
+    and lang.lanname = 'sql' and p.provolatile = 's'
+    and p.proconfig = array['search_path=pg_catalog, pg_temp']
+    and (select count(*) = 2 and count(*) filter (where a.grantee = grantee.oid) = 1
+      and bool_and(a.grantor = p.proowner and a.privilege_type = 'EXECUTE'
+        and (a.grantee = p.proowner or (a.grantee = grantee.oid and not a.is_grantable)))
+      from aclexplode(p.proacl) a)
+)
+select
+  case when (select count(*) from helper) = 1 and count(*) = 3
+    and to_regrole('world_v2_h0_bootstrap') is null and bool_and(pg_catalog.pg_get_userbyid(p.proowner) = 'world_v2_season1_h0_owner')
     and bool_and(p.prosecdef = (p.proname <> 'season1_h0_state'))
     and bool_and(not exists (
       select from pg_catalog.pg_roles owner where owner.oid = p.proowner and
-      (rolcanlogin or rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication
+      (rolcanlogin or rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication or rolinherit
+         or has_schema_privilege(owner.oid, 'world_v2', 'CREATE')
          or exists (select from pg_catalog.pg_auth_members m where m.member = owner.oid or m.roleid = owner.oid))
     ))
     and bool_and(not exists (
       select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
       where a.grantee = 0 and a.privilege_type = 'EXECUTE'
     ))
-  then encode(sha256(convert_to(jsonb_agg(pg_get_functiondef(p.oid) order by p.proname)::text,'UTF8')),'hex')
+  then encode(sha256(convert_to(jsonb_build_array(
+    (select identity from helper), jsonb_agg(pg_get_functiondef(p.oid) order by p.proname)
+  )::text,'UTF8')),'hex')
   end as digest
   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'world_v2' and p.oid in (
