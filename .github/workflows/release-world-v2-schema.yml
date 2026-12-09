@@ -141,7 +141,6 @@ jobs:
           git clone --no-checkout https://github.com/samuelq800/econmind-os-world-simulation.git season1-world-source
           git -C season1-world-source checkout --detach "$WORLD_SEASON1_COMMIT"
       - uses: pnpm/action-setup@v4
-        if: needs.season1-preflight.outputs.profile != 'h0-managed-enrollment-v1'
         with:
           version: 12.3.4
           package_json_file: season1-world-source/package.json
@@ -150,7 +149,6 @@ jobs:
         with:
           node-version-file: season1-world-source/.node-version
       - name: Build the pinned World release modules without release credentials
-        if: needs.season1-preflight.outputs.profile != 'h0-managed-enrollment-v1'
         working-directory: season1-world-source
         run: |
           pnpm install --frozen-lockfile
@@ -199,6 +197,7 @@ jobs:
           SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
           SEASON1_H0_ENROLLMENT_BUNDLE: ${{ secrets.WORLD_SEASON1_H0_ENROLLMENT_BUNDLE }}
+          SEASON1_H0_ENROLLMENT_OBSERVER_PASSWORD: ${{ secrets.WORLD_SEASON1_H0_ENROLLMENT_OBSERVER_PASSWORD }}
           SEASON1_H0_ENROLLMENT_REGISTRAR_CREDENTIAL: ${{ secrets.WORLD_SEASON1_H0_ENROLLMENT_REGISTRAR_CREDENTIAL }}
         run: |
           set -o pipefail

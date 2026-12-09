@@ -20,6 +20,10 @@ import {
 } from "./season1-490-transport.mjs";
 import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
 import {
+  createH0Observer,
+  h0ObserverConnectionOptions,
+} from "./season1-h0-observer-transport.mjs";
+import {
   loadSeason1SimulationExecutionSource,
   season1SimulationInstallRegistration,
   season1SimulationSource,
@@ -56,7 +60,7 @@ import {
 import {
   bindVerifiedWorldSource,
   season1Forward490WorldSource,
-  season1H0CompanionWorldSource,
+  bindH0EnrollmentWorldSources,
 } from "./season1-490-verified-world-source.mjs";
 
 const forwardManagedProfile = "forward-managed-install-v1";
@@ -417,9 +421,8 @@ export async function runSeason1ReleaseCli({
   },
   h0EnrollmentRelease = h0ManagedEnrollment && {
     ...h0ManagedEnrollment,
-    registration: bindVerifiedWorldSource(
+    registration: bindH0EnrollmentWorldSources(
       h0ManagedEnrollment.registration,
-      season1H0CompanionWorldSource,
     ),
   },
   openH0EnrollmentObserver = null,
@@ -486,11 +489,21 @@ export async function runSeason1ReleaseCli({
     fail("SEASON1_PROTECTED_RELEASE_NOT_REGISTERED");
   if (forward) requireForward490ImportRegistration(registered);
   if (managed) requireForward490ManagedPolicy(managed.managed, registered);
-  if (enrollH0)
-    requireH0EnrollmentRegistration(
-      h0EnrollmentRelease,
-      openH0EnrollmentObserver,
-    );
+  let openObserver = openH0EnrollmentObserver;
+  if (enrollH0) {
+    if (!openObserver && registered.observer) {
+      const connectionOptions = h0ObserverConnectionOptions(registered);
+      openObserver = async () =>
+        createH0Observer(
+          await openConnection(env.WORLD_V2_RELEASE_SOURCE_ROOT, {
+            ...connectionOptions,
+            password: env.SEASON1_H0_ENROLLMENT_OBSERVER_PASSWORD,
+          }),
+          registered,
+        );
+    }
+    requireH0EnrollmentRegistration(h0EnrollmentRelease, openObserver);
+  }
   const transport = enrollH0
     ? null
     : validateSeason1Transport(registered.transport, season1SimulationSource);
@@ -576,7 +589,7 @@ export async function runSeason1ReleaseCli({
         65536,
         "SEASON1_SIGNED_RELEASE_BUNDLE_MISSING",
       ),
-      openObserver: openH0EnrollmentObserver,
+      openObserver,
       request: managedRequest,
       acquireCredential: () =>
         protectedJson(

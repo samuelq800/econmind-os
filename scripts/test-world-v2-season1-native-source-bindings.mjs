@@ -4,10 +4,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   bindVerifiedWorldSource,
+  bindH0EnrollmentWorldSources,
+  season1H0ObserverWorldSource as observer,
   season1Forward490WorldSource as forward,
   season1H0CompanionWorldSource as h0,
 } from "./season1-490-verified-world-source.mjs";
-import { loadForward490Source } from "./season1-490-forward.mjs";
+import {
+  forward490Canonical as canonical,
+  loadForward490Source,
+} from "./season1-490-forward.mjs";
 
 const root = process.argv[2];
 assert(root, "A checkout of the two verified World commits is required");
@@ -87,6 +92,58 @@ const companionPins = [
 for (const [index, file] of companionPaths.entries())
   assert.equal(hash(read(h0.companion.merge, file)), companionPins[index]);
 
+// Inspect the actual merge object even when CI fetched only shallow revisions.
+const commitHeaders = execFileSync(
+  "git",
+  ["-C", root, "cat-file", "commit", observer.merge],
+  { encoding: "utf8" },
+)
+  .split("\n\n", 1)[0]
+  .split("\n");
+assert.deepEqual(
+  commitHeaders.filter((line) => line.startsWith("parent ")),
+  ["parent " + h0.companion.merge, "parent " + observer.head],
+);
+assert.ok(commitHeaders.includes("tree " + observer.tree));
+assert.equal(bindH0EnrollmentWorldSources(null), null);
+assert.throws(
+  () => bindH0EnrollmentWorldSources({}),
+  /WORLD_SOURCE_BINDING_UNVERIFIED/u,
+);
+const observerRoleSettings = { name: "fixture-observer" };
+const bound = bindH0EnrollmentWorldSources({ observer: observerRoleSettings });
+assert.deepEqual(bound.observer, { ...observerRoleSettings, source: observer });
+assert.equal(bound.companion, h0.companion);
+for (const override of [
+  { merge: observer.head },
+  { merge: h0.companion.merge },
+  { reviewId: h0.companion.reviewId },
+  { checks: observer.checks.slice(1) },
+  { scopeSha256: "0".repeat(64) },
+]) {
+  assert.throws(
+    () =>
+      bindH0EnrollmentWorldSources({
+        observer: { source: { ...observer, ...override } },
+      }),
+    /WORLD_SOURCE_BINDING_UNVERIFIED/u,
+  );
+}
+const observerFiles = [
+  ".github/workflows/season1-fixed-h0-review.yml",
+  "database/proposals/season1-h0-observer/install.sql",
+  "tests/support/season1-fixed-h0-companion-fixture.mjs",
+  "tests/support/season1-fixed-h0-observer-fixture.mjs",
+  "tests/support/season1-fixed-h0-postgres.mjs",
+];
+const files = Object.fromEntries(
+  observerFiles.map((file) => [file, hash(read(observer.merge, file))]),
+);
+assert.equal(
+  hash(canonical({ head: observer.head, files, checks: observer.checks })),
+  observer.scopeSha256,
+);
+
 const env = {
   PATH: process.env.PATH,
   GITHUB_REPOSITORY: "samuelq800/econmind-os",
@@ -121,9 +178,9 @@ for (const operation of ["enroll-h0", "initialize-h0", "install", "import"]) {
 }
 console.log(
   JSON.stringify({
-    verifiedWorldSources: 2,
+    verifiedWorldSources: 3,
     verifiedRows: 490,
-    rejectedMismatchedSourceBindings: 5,
+    rejectedMismatchedSourceBindings: 10,
     unregisteredModesStoppedBeforeNetwork: 4,
   }),
 );
