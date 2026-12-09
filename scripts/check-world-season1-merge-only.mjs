@@ -116,14 +116,32 @@ async function run() {
     requireEvidence(response.ok, "GitHub readback failed: " + response.status);
     return response.json();
   };
-  const [pr, files] = await Promise.all([
-    get("/pulls/" + id),
-    get("/pulls/" + id + "/files?per_page=2"),
-  ]);
-  // The workflow also runs when its own source is merged; only a manifest
-  // change is release-shaped. Never treat an omitted or partial list as valid.
-  requireEvidence(Array.isArray(files), "Invalid changed-file evidence");
-  if (pr.changed_files === files.length && !files.some((file) => file.filename === manifestPath)) {
+  const pr = await get("/pulls/" + id);
+  const total = pr?.changed_files;
+  requireEvidence(
+    Number.isSafeInteger(total) && total > 0 && total <= 3000,
+    "Invalid changed-file count",
+  );
+  const files = [];
+  const names = new Set();
+  for (let page = 1; files.length < total; page += 1) {
+    const batch = await get("/pulls/" + id + "/files?per_page=100&page=" + page);
+    requireEvidence(
+      Array.isArray(batch) && batch.length === Math.min(100, total - files.length),
+      "Incomplete changed-file evidence",
+    );
+    for (const file of batch) {
+      requireEvidence(
+        typeof file?.filename === "string" && file.filename.length > 0 &&
+          !names.has(file.filename),
+        "Invalid changed-file evidence",
+      );
+      names.add(file.filename);
+      files.push(file);
+    }
+  }
+  // The workflow also runs when its own source is merged.
+  if (!names.has(manifestPath)) {
     console.log("Not a Season 1 release manifest merge");
     return;
   }
