@@ -64,11 +64,18 @@ async function run() {
     requireEvidence(response.ok, "GitHub readback failed: " + response.status);
     return response.json();
   };
-  const [pr, files, manifest] = await Promise.all([
+  const [pr, files] = await Promise.all([
     get("/pulls/" + id),
     get("/pulls/" + id + "/files?per_page=2"),
-    readFile(manifestPath, "utf-8").then(JSON.parse),
   ]);
+  // The workflow also runs when its own source is merged; only a manifest
+  // change is release-shaped. Never treat an omitted or partial list as valid.
+  requireEvidence(Array.isArray(files), "Invalid changed-file evidence");
+  if (pr.changed_files === files.length && !files.some((file) => file.filename === manifestPath)) {
+    console.log("Not a Season 1 release manifest merge");
+    return;
+  }
+  const manifest = JSON.parse(await readFile(manifestPath, "utf-8"));
   console.log(JSON.stringify(verifyMerge(event, pr, files, manifest, {
     ref: process.env.GITHUB_REF,
     sha: process.env.GITHUB_SHA,
