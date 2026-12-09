@@ -57,6 +57,20 @@ const verifySession = `select
       )
   ) as matched`;
 
+export async function verifySeason1BoundSession(
+  client,
+  { user, database, nonce, pid },
+) {
+  const { rows } = await client.query(verifySession, [
+    user,
+    database,
+    nonce,
+    pid,
+  ]);
+  if (rows.length !== 1 || rows[0]?.matched !== true)
+    throw Error("SEASON1_DATABASE_SESSION_UNVERIFIED");
+}
+
 export function season1TlsOptions(transport, supabaseRootCaPem) {
   const ssl = { rejectUnauthorized: true, servername: transport.host };
   if (transport.mode === "direct") return ssl;
@@ -83,7 +97,14 @@ export function season1TlsOptions(transport, supabaseRootCaPem) {
   return { ...ssl, ca: certificate.toString() };
 }
 
-export function season1PoolOptions(route, fixed, user, password, rootCaPem) {
+export function season1PoolOptions(
+  route,
+  fixed,
+  user,
+  password,
+  rootCaPem,
+  onVerifiedSession,
+) {
   const { mode, host, port, projectRef, database } = validateSeason1Transport(
     route,
     fixed,
@@ -115,14 +136,9 @@ export function season1PoolOptions(route, fixed, user, password, rootCaPem) {
         "select pg_catalog.set_config('econmind.season1_transport_nonce', $1, false), pg_catalog.pg_backend_pid() as pid",
         [nonce],
       );
-      const { rows } = await client.query(verifySession, [
-        user,
-        database,
-        nonce,
-        probe.rows[0]?.pid,
-      ]);
-      if (rows.length !== 1 || rows[0]?.matched !== true)
-        throw Error("SEASON1_DATABASE_SESSION_UNVERIFIED");
+      const session = { user, database, nonce, pid: probe.rows[0]?.pid };
+      await verifySeason1BoundSession(client, session);
+      onVerifiedSession?.(session);
     },
   };
 }

@@ -270,6 +270,52 @@ export async function reviewSeason1SimulationInstall(sourceRoot) {
   };
 }
 
+export function verifySeason1NativeRun(registration, os) {
+  const { run } = os ?? {};
+  check(
+    commit.test(registration.osCommit ?? "") &&
+      registration.osCommit === os.mainCommit &&
+      id(registration.dispatcherId) &&
+      registration.dispatcherId !== ownerId &&
+      id(run?.id) &&
+      run.status === "in_progress" &&
+      run.run_attempt === 1 &&
+      run.repository?.id === osRepoId &&
+      run.head_repository?.id === osRepoId &&
+      run.head_sha === registration.osCommit &&
+      run.head_branch === "main" &&
+      run.event === "workflow_dispatch" &&
+      registration.workflowPath ===
+        ".github/workflows/release-world-v2-schema.yml" &&
+      run.path === registration.workflowPath &&
+      run.actor?.id === registration.dispatcherId &&
+      run.triggering_actor?.id === registration.dispatcherId,
+    "OS_PROTECTED_INSTALL_RUN_UNVERIFIED",
+  );
+}
+
+export function verifySeason1NativeApproval(
+  registration,
+  os,
+  manifestSha256,
+  runTitle,
+) {
+  const { run, approvals } = os ?? {};
+  const relevant = approvals?.filter((event) =>
+    event.environments?.some(
+      (env) => env.id === environmentId && env.name === "supabase-production",
+    ),
+  );
+  check(
+    registration.authorizedManifestSha256 === manifestSha256 &&
+      run.display_title === runTitle &&
+      relevant?.length === 1 &&
+      relevant[0].state === "approved" &&
+      relevant[0].user?.id === ownerId,
+    "SEASON1_EXACT_NATIVE_APPROVAL_UNVERIFIED",
+  );
+}
+
 /** Observations come from the protected OS release chain and independent
  * audited read-only session. This verifier emits a review result, not SQL. */
 export async function verifySeason1SimulationInstallEvidence({
@@ -298,27 +344,7 @@ export async function verifySeason1SimulationInstallEvidence({
   const protection = validateProtection(os?.environment, os?.branchPolicies, {
     environmentId,
   });
-  const { run, approvals } = os ?? {};
-  check(
-    commit.test(registration.osCommit ?? "") &&
-      registration.osCommit === os.mainCommit &&
-      id(registration.dispatcherId) &&
-      registration.dispatcherId !== ownerId &&
-      id(run?.id) &&
-      run.status === "in_progress" &&
-      run.run_attempt === 1 &&
-      run.repository?.id === osRepoId &&
-      run.head_repository?.id === osRepoId &&
-      run.head_sha === registration.osCommit &&
-      run.head_branch === "main" &&
-      run.event === "workflow_dispatch" &&
-      registration.workflowPath ===
-        ".github/workflows/release-world-v2-schema.yml" &&
-      run.path === registration.workflowPath &&
-      run.actor?.id === registration.dispatcherId &&
-      run.triggering_actor?.id === registration.dispatcherId,
-    "OS_PROTECTED_INSTALL_RUN_UNVERIFIED",
-  );
+  verifySeason1NativeRun(registration, os);
 
   check(
     manifest &&
@@ -346,19 +372,11 @@ export async function verifySeason1SimulationInstallEvidence({
     "SEASON1_INSTALL_MANIFEST_INVALID_OR_EXPIRED",
   );
   const manifestSha256 = hash(canonical(manifest));
-  const relevant = approvals?.filter((event) =>
-    event.environments?.some(
-      (env) => env.id === environmentId && env.name === "supabase-production",
-    ),
-  );
-  check(
-    registration.authorizedManifestSha256 === manifestSha256 &&
-      run.display_title ===
-        `Season 1 490 ${installing ? "installation" : "import"} ${manifestSha256}` &&
-      relevant?.length === 1 &&
-      relevant[0].state === "approved" &&
-      relevant[0].user?.id === ownerId,
-    "SEASON1_EXACT_NATIVE_APPROVAL_UNVERIFIED",
+  verifySeason1NativeApproval(
+    registration,
+    os,
+    manifestSha256,
+    `Season 1 490 ${installing ? "installation" : "import"} ${manifestSha256}`,
   );
 
   const disallowed = new Set([
