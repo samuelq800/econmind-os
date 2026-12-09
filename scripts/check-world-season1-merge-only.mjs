@@ -51,6 +51,58 @@ export function verifyMerge(event, pr, files, manifest, context) {
   return { mode: "PREFLIGHT_ONLY", pr: id, mergeCommit: context.sha };
 }
 
+// The dedicated merge-only path must never inherit the legacy production
+// environment or accept a caller-provided approval flag. Its registration
+// must come from trusted release configuration, not the PR manifest.
+export function verifyMergeOnlyAuthorization(
+  event, pr, files, manifest, context, registration, environment, branchPolicies, run, now,
+) {
+  const evidence = verifyMerge(event, pr, files, manifest, context);
+  const safeId = (value) => Number.isSafeInteger(value) && value > 0;
+  requireEvidence(
+    registration?.enabled === true && safeId(registration.environmentId) &&
+    registration.season === 1 && registration.operation === "initial-opening" &&
+    registration.worldH0Commit === manifest.worldH0Commit &&
+    registration.worldInstallCommit === manifest.worldInstallCommit &&
+    registration.targetSha256 === manifest.targetSha256 &&
+    registration.packageSha256 === manifest.packageSha256 &&
+    typeof registration.expiresAt === "string" && Number.isFinite(now) &&
+    Date.parse(registration.expiresAt) > now,
+    "MERGE_ONLY_PRODUCTION_TARGET_NOT_REGISTERED",
+  );
+  const policy = branchPolicies?.branch_policies?.[0];
+  const rules = environment?.protection_rules;
+  requireEvidence(
+    environment?.name === "world-season1-merge-only" &&
+    environment.id === registration.environmentId &&
+    environment.can_admins_bypass === false &&
+    environment.deployment_branch_policy?.custom_branch_policies === true &&
+    environment.deployment_branch_policy?.protected_branches === false &&
+    Array.isArray(rules) && rules.length === 1 &&
+    rules[0]?.type === "branch_policy" && safeId(rules[0].id) &&
+    branchPolicies?.total_count === 1 && branchPolicies?.branch_policies?.length === 1 &&
+    safeId(policy?.id) && policy.name === "main" && policy.type === "branch",
+    "MERGE_ONLY_ENVIRONMENT_UNVERIFIED",
+  );
+  requireEvidence(
+    safeId(run?.id) && run.id === context.runId && run.run_attempt === 1 &&
+    run.event === "pull_request" && run.head_sha === evidence.mergeCommit &&
+    run.repository?.full_name === repository &&
+    run.actor?.id === pr.merged_by.id && run.triggering_actor?.id === pr.merged_by.id &&
+    run.path === ".github/workflows/release-world-season1-merge-only.yml",
+    "MERGE_ONLY_RUN_UNVERIFIED",
+  );
+  return Object.freeze({
+    mode: "MERGE_EVIDENCE_VERIFIED",
+    pr: evidence.pr,
+    osCommit: evidence.mergeCommit,
+    runId: run.id,
+    mergedBy: pr.merged_by.id,
+    environmentId: environment.id,
+    targetSha256: manifest.targetSha256,
+  });
+}
+
 async function run() {
   const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, "utf-8"));
   const id = event?.pull_request?.number;
