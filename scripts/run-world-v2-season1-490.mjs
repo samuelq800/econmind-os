@@ -3,11 +3,19 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  runSeason1FixedH0,
+  season1H0Registration,
+  verifySeason1H0BeforeInstall,
+  season1H0PackSha256,
+  verifySeason1H0Proposal,
+} from "./world-v2-season1-fixed-h0.mjs";
 import { season1BrokerIdentitySql } from "./season1-490-install-broker.mjs";
 import {
   season1PoolOptions,
   season1TlsOptions,
   validateSeason1Transport,
+  verifySeason1BoundSession,
 } from "./season1-490-transport.mjs";
 import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
 import {
@@ -66,6 +74,7 @@ export async function runSeason1ProtectedOperation({
   bundle,
   operation,
   connect,
+  verifyFreshH0 = verifySeason1H0BeforeInstall,
   now = Date.now(),
 }) {
   const { manifest, target, authorization, signature, importManifest } = bundle;
@@ -139,10 +148,11 @@ export async function runSeason1ProtectedOperation({
       fail("SEASON1_DATABASE_LOGIN_UNVERIFIED");
     const c = await connect(kind, role, transport);
     connections.push(c);
-    return c.database;
+    return c;
   };
   try {
-    const reader = await open("reader", manifest.reader);
+    const readerConnection = await open("reader", manifest.reader);
+    const reader = readerConnection.database;
     const audit = async (...expectedCatalogs) =>
       reader.transaction(async (tx) => {
         await tx.query(
@@ -162,8 +172,25 @@ export async function runSeason1ProtectedOperation({
         return rows[0].catalog;
       });
     if (operation === "install") {
-      await audit(manifest.catalogSha256, manifest.postInstallCatalogSha256);
-      const installer = await open("installer", manifest.installer);
+      const catalog = await audit(
+        manifest.catalogSha256,
+        manifest.postInstallCatalogSha256,
+      );
+      if (
+        catalog === manifest.catalogSha256 &&
+        target.transaction.receiptUpgradeFrom === undefined
+      )
+        await verifyFreshH0(
+          reader,
+          registration,
+          manifest.targetSha256,
+          sourceRoot,
+          readerConnection.verifySession,
+        );
+      const { database: installer } = await open(
+        "installer",
+        manifest.installer,
+      );
       const disposition = await installer.transaction(async (tx) => {
         const { rows } = await tx.query(
           "select world_v2.install_season1_simulation_schema($1,$2) as disposition",
@@ -206,7 +233,7 @@ export async function runSeason1ProtectedOperation({
     await audit(manifest.postInstallCatalogSha256);
     const publisher = legacyReadback
       ? undefined
-      : await open("publisher", release.publisherRole);
+      : (await open("publisher", release.publisherRole)).database;
     if (publisher) {
       // The fixed World permit can be revoked, but its signed bytes cannot
       // be replaced. Its deadline is rechecked under the World H0 lock.
@@ -316,12 +343,15 @@ function github(token) {
 async function main() {
   const [mode, operation] = process.argv.slice(2);
   const env = process.env;
-  const registered = season1SimulationInstallRegistration;
+  const h0 = operation === "initialize-h0";
+  const registered = h0
+    ? season1H0Registration
+    : season1SimulationInstallRegistration;
   const runId = Number(env.GITHUB_RUN_ID);
   if (
     !registered ||
     !["preflight", "execute"].includes(mode) ||
-    !["install", "import"].includes(operation) ||
+    !["install", "import", "initialize-h0"].includes(operation) ||
     env.GITHUB_REPOSITORY !== "samuelq800/econmind-os" ||
     env.GITHUB_REF !== "refs/heads/main" ||
     env.GITHUB_EVENT_NAME !== "workflow_dispatch" ||
@@ -338,6 +368,8 @@ async function main() {
     season1SimulationSource,
   );
   season1TlsOptions(transport, registered.supabaseRootCaPem);
+  if (h0 && transport.mode !== "supavisor-session")
+    fail("SEASON1_H0_DATABASE_TRANSPORT_UNVERIFIED");
   const get = github(env.GITHUB_TOKEN);
   const [environment, branchPolicies, mainBranch, run] = await Promise.all([
     get(envRoute),
@@ -359,6 +391,7 @@ async function main() {
     fail("SEASON1_INDEPENDENT_DISPATCHER_UNVERIFIED");
   const worldEvidence = await fetchSeason1ForwardReview(get, registered);
   verifyRegisteredWorldSeason1Release(registered, worldEvidence);
+  if (h0) await verifySeason1H0Proposal(get, registered);
   if (mode === "preflight") {
     const { appendFile } = await import("node:fs/promises");
     await appendFile(
@@ -381,11 +414,20 @@ async function main() {
     workflowPath: workflow,
     authorizedManifestSha256: env.SEASON1_MANIFEST_SHA256,
   };
-  const result = await runSeason1ProtectedOperation({
+  const execute = h0 ? runSeason1FixedH0 : runSeason1ProtectedOperation;
+  const result = await execute({
     sourceRoot,
     registration,
     operation,
     bundle,
+    ...(h0
+      ? {
+          seedFile: path.join(
+            env.RUNNER_TEMP,
+            "h0-input/child/candidate-seed.json",
+          ),
+        }
+      : {}),
     world: worldEvidence,
     os: {
       environment,
@@ -396,7 +438,11 @@ async function main() {
     },
     async connect(kind, user, transport) {
       const { Pool, PostgresSqlDatabase } = await runtime(sourceRoot);
-      const password = env[`SEASON1_${kind.toUpperCase()}_PASSWORD`];
+      const password =
+        kind === "h0Writer"
+          ? env.SEASON1_H0_WRITER_PASSWORD
+          : env[`SEASON1_${kind.toUpperCase()}_PASSWORD`];
+      let session;
       const pool = new Pool(
         season1PoolOptions(
           transport,
@@ -404,15 +450,37 @@ async function main() {
           user,
           password,
           registered.supabaseRootCaPem,
+          (verified) => {
+            session = verified;
+          },
         ),
       );
       return {
         database: new PostgresSqlDatabase(pool),
+        verifySession(tx) {
+          if (!session) fail("SEASON1_DATABASE_SESSION_UNVERIFIED");
+          return verifySeason1BoundSession(tx, session);
+        },
         close: () => pool.end(),
       };
     },
   });
-  process.stdout.write(JSON.stringify(result) + "\n");
+  const receipt = h0
+    ? {
+        disposition: result.disposition,
+        packSha256: season1H0PackSha256,
+        seedFingerprint: result.seedFingerprint,
+        worldVersion: result.worldVersion,
+        eventSequence: result.eventSequence,
+        admitted: result.admitted,
+        seats: result.seats,
+        commands: result.commands,
+        events: result.events,
+        writerLeases: result.writerLeases,
+        clockStarted: result.clockStarted,
+      }
+    : result;
+  process.stdout.write(JSON.stringify(receipt) + "\n");
 }
 
 if (

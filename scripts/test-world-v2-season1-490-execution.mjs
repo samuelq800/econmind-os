@@ -228,6 +228,19 @@ function evidence(
     os: e.os,
     operation,
     connect,
+    // This existing fixture starts after H0. The dedicated H0 fixture covers
+    // its signed receipt and the stricter admission to a fresh installation.
+    async verifyFreshH0(database) {
+      await database.transaction(async (tx) => {
+        await tx.query(
+          "set transaction isolation level repeatable read read only",
+        );
+        const { rows } = await tx.query(
+          "select world_v2.audit_season1_simulation_schema() as catalog",
+        );
+        assert.equal(rows[0].catalog, catalogSha256);
+      });
+    },
     bundle: {
       manifest,
       target: { ...receipt, targetReceiptSha256 },

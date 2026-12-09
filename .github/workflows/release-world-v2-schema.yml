@@ -1,11 +1,11 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
+        description: RELEASE_WORLD_V2, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
         required: true
         type: string
       season1_manifest_sha256:
@@ -91,7 +91,7 @@ jobs:
         run: exit 1
 
   season1-preflight:
-    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490')
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -115,14 +115,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
-          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || 'import' }}
+          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 'initialize-h0' || 'import' }}
         run: node scripts/run-world-v2-season1-490.mjs preflight "$SEASON1_OPERATION"
 
   season1-protected:
     needs: season1-preflight
     if: success() && needs.season1-preflight.outputs.environment == 'supabase-production' && needs.season1-preflight.outputs.protection != '' && needs.season1-preflight.outputs.world_commit != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 35 || 15 }}
     environment: ${{ needs.season1-preflight.outputs.environment }}
     permissions:
       contents: read
@@ -153,23 +153,27 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @econmind/core build
           pnpm --filter @econmind/world-worker build
+      - name: Reconstruct the exact H0 input without release credentials
+        if: inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0'
+        run: bash scripts/reconstruct-season1-fixed-h0.sh
       - name: Execute the exact signed operation and verify independent readback
         env:
           GITHUB_TOKEN: ${{ github.token }}
           WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
-          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || 'import' }}
+          SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 'initialize-h0' || 'import' }}
           SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
-          SEASON1_PROTECTED_RELEASE_BUNDLE: ${{ secrets.WORLD_SEASON1_490_SIGNED_BUNDLE }}
-          SEASON1_INSTALLER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_INSTALLER_PASSWORD }}
-          SEASON1_PUBLISHER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_PUBLISHER_PASSWORD }}
-          SEASON1_READER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_READER_PASSWORD }}
+          SEASON1_PROTECTED_RELEASE_BUNDLE: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_H0_SIGNED_BUNDLE || inputs.confirmation != 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_490_SIGNED_BUNDLE || '' }}
+          SEASON1_H0_WRITER_PASSWORD: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_H0_WRITER_PASSWORD || '' }}
+          SEASON1_INSTALLER_PASSWORD: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && secrets.WORLD_SEASON1_490_INSTALLER_PASSWORD || '' }}
+          SEASON1_PUBLISHER_PASSWORD: ${{ inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && secrets.WORLD_SEASON1_490_PUBLISHER_PASSWORD || '' }}
+          SEASON1_READER_PASSWORD: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_H0_READER_PASSWORD || inputs.confirmation != 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_490_READER_PASSWORD || '' }}
         run: |
           set -o pipefail
-          node scripts/run-world-v2-season1-490.mjs execute "$SEASON1_OPERATION" | tee "$RUNNER_TEMP/season1-independent-receipt.json"
+          node --max-old-space-size=5500 scripts/run-world-v2-season1-490.mjs execute "$SEASON1_OPERATION" | tee "$RUNNER_TEMP/season1-independent-receipt.json"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: world-season1-490-protected-receipt
+          name: world-season1-protected-receipt-${{ inputs.confirmation }}
           path: ${{ runner.temp }}/season1-independent-receipt.json
           if-no-files-found: error
