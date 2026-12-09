@@ -102,6 +102,7 @@ jobs:
       environment: ${{ steps.verify.outputs.environment }}
       protection: ${{ steps.verify.outputs.protection }}
       world_commit: ${{ steps.verify.outputs.world_commit }}
+      profile: ${{ steps.verify.outputs.profile }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -120,7 +121,7 @@ jobs:
 
   season1-protected:
     needs: season1-preflight
-    if: success() && needs.season1-preflight.outputs.environment == 'supabase-production' && needs.season1-preflight.outputs.protection != '' && needs.season1-preflight.outputs.world_commit != ''
+    if: success() && needs.season1-preflight.outputs.environment == 'supabase-production' && needs.season1-preflight.outputs.protection != '' && needs.season1-preflight.outputs.world_commit != '' && (needs.season1-preflight.outputs.profile == 'existing' || needs.season1-preflight.outputs.profile == 'forward-managed-install-v1')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 35 || 15 }}
     environment: ${{ needs.season1-preflight.outputs.environment }}
@@ -157,10 +158,12 @@ jobs:
         if: inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0'
         run: bash scripts/reconstruct-season1-fixed-h0.sh
       - name: Execute the exact signed operation and verify independent readback
+        if: needs.season1-preflight.outputs.profile == 'existing'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
           SEASON1_OPERATION: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && 'install' || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && 'initialize-h0' || 'import' }}
+          SEASON1_PREFLIGHT_PROFILE: ${{ needs.season1-preflight.outputs.profile }}
           SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
           SEASON1_PROTECTED_RELEASE_BUNDLE: ${{ inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_H0_SIGNED_BUNDLE || inputs.confirmation != 'INITIALIZE_WORLD_SEASON1_H0' && secrets.WORLD_SEASON1_490_SIGNED_BUNDLE || '' }}
@@ -171,6 +174,20 @@ jobs:
         run: |
           set -o pipefail
           node --max-old-space-size=5500 scripts/run-world-v2-season1-490.mjs execute "$SEASON1_OPERATION" | tee "$RUNNER_TEMP/season1-independent-receipt.json"
+      - name: Execute the registered forward installation and verify independent readback
+        if: needs.season1-preflight.outputs.profile == 'forward-managed-install-v1' && inputs.confirmation == 'INSTALL_WORLD_SEASON1_490'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WORLD_V2_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/season1-world-source
+          SEASON1_PREFLIGHT_PROFILE: ${{ needs.season1-preflight.outputs.profile }}
+          SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-preflight.outputs.protection }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_FORWARD_INSTALL_BUNDLE: ${{ secrets.WORLD_SEASON1_490_FORWARD_INSTALL_BUNDLE }}
+          SEASON1_FORWARD_REGISTRAR_CREDENTIAL: ${{ secrets.WORLD_SEASON1_490_FORWARD_REGISTRAR_CREDENTIAL }}
+          SEASON1_FORWARD_AUDIT_READER_PASSWORD: ${{ secrets.WORLD_SEASON1_490_FORWARD_AUDIT_READER_PASSWORD }}
+        run: |
+          set -o pipefail
+          node --max-old-space-size=5500 scripts/run-world-v2-season1-490.mjs execute install | tee "$RUNNER_TEMP/season1-independent-receipt.json"
       - uses: actions/upload-artifact@v4
         if: success()
         with:

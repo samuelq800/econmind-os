@@ -26,12 +26,27 @@ import {
   season1ReceiptProposal,
   selectSeason1InstallProgram,
   verifySeason1SimulationInstallEvidence,
+  verifySeason1NativeRun,
 } from "./world-v2-season1-490-install-review.mjs";
 
 import {
   fetchSeason1ForwardReview,
   verifyRegisteredWorldSeason1Release,
 } from "./world-v2-season1-forward-review.mjs";
+
+import {
+  forward490ImportRegistration,
+  requireForward490ImportRegistration,
+  runSeason1ForwardProtectedImport,
+} from "./run-world-v2-season1-490-forward-import.mjs";
+
+import {
+  requireForward490ManagedPolicy,
+  runForward490ManagedInstallation,
+} from "./run-world-v2-season1-490-managed-install.mjs";
+
+const forwardManagedProfile = "forward-managed-install-v1";
+export const season1ForwardManagedRelease = null;
 
 const os = "/repos/samuelq800/econmind-os";
 
@@ -53,7 +68,7 @@ async function runtime(sourceRoot) {
   const { createSeason1SimulationImport } = await import(
     url("apps/world-worker/dist/admission/season1-opening-simulation-import.js")
   );
-  const { PostgresSqlDatabase } = await import(
+  const { PostgresSqlDatabase, PostgresTransactionError } = await import(
     url("apps/world-worker/dist/persistence/postgres-sql-database.js")
   );
   const { Pool } = createRequire(path.join(sourceRoot, "package.json"))("pg");
@@ -61,6 +76,7 @@ async function runtime(sourceRoot) {
     canonicalSerialize,
     createSeason1SimulationImport,
     PostgresSqlDatabase,
+    PostgresTransactionError,
     Pool,
   };
 }
@@ -341,19 +357,80 @@ function github(token) {
   };
 }
 
-async function main() {
-  const [mode, operation] = process.argv.slice(2);
-  const env = process.env;
+async function protectedConnection(sourceRoot, options) {
+  const { Pool, PostgresSqlDatabase } = await runtime(sourceRoot);
+  let session;
+  const pool = new Pool(
+    season1PoolOptions(
+      options.transport,
+      season1SimulationSource,
+      options.user,
+      options.password,
+      options.rootCa,
+      (verified) => {
+        session = verified;
+      },
+    ),
+  );
+  return {
+    database: new PostgresSqlDatabase(pool),
+    verifySession(tx) {
+      if (!session) fail("SEASON1_DATABASE_SESSION_UNVERIFIED");
+      return verifySeason1BoundSession(tx, session);
+    },
+    close: () => pool.end(),
+  };
+}
+
+function protectedJson(raw, maxBytes, code) {
+  if (!raw || Buffer.byteLength(raw) > maxBytes) fail(code);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    fail(code);
+  }
+}
+
+export async function runSeason1ReleaseCli({
+  args = process.argv.slice(2),
+  env = process.env,
+  forwardRelease = season1ForwardManagedRelease,
+  createProvider = github,
+  openConnection = protectedConnection,
+  managedRequest = globalThis.fetch,
+  appendOutput = (file, value) =>
+    import("node:fs/promises").then(({ appendFile }) =>
+      appendFile(file, value),
+    ),
+  writeReceipt = (value) => process.stdout.write(value),
+} = {}) {
+  const [mode, operation] = args;
   const h0 = operation === "initialize-h0";
+  const managed = operation === "install" ? forwardRelease : null;
+  const forward = operation === "import" && forward490ImportRegistration;
   const registered = h0
     ? season1H0Registration && {
         ...season1H0Registration,
         ...season1H0WorldProposal,
       }
-    : season1SimulationInstallRegistration;
+    : managed
+      ? managed.registration
+      : forward || season1SimulationInstallRegistration;
+  const profile = managed ? forwardManagedProfile : "existing";
   const runId = Number(env.GITHUB_RUN_ID);
   if (
     !registered ||
+    ((forward || managed) && season1SimulationInstallRegistration !== null) ||
+    (managed &&
+      (managed.profile !== forwardManagedProfile ||
+        !["manifestSha256", "brokerSha256", "targetSha256"].every((field) =>
+          hex.test(registered.h0Receipt?.[field] ?? ""),
+        ) ||
+        !registered.manifestRegistration ||
+        !managed.managed?.policy ||
+        registered.readerRole !== registered.manifestRegistration.reader ||
+        !hex.test(registered.readerBindingSha256 ?? "") ||
+        !hex.test(registered.executorPolicySha256 ?? ""))) ||
     !["preflight", "execute"].includes(mode) ||
     !["install", "import", "initialize-h0"].includes(operation) ||
     env.GITHUB_REPOSITORY !== "samuelq800/econmind-os" ||
@@ -367,6 +444,8 @@ async function main() {
     !hex.test(env.SEASON1_MANIFEST_SHA256 ?? "")
   )
     fail("SEASON1_PROTECTED_RELEASE_NOT_REGISTERED");
+  if (forward) requireForward490ImportRegistration(registered);
+  if (managed) requireForward490ManagedPolicy(managed.managed, registered);
   const transport = validateSeason1Transport(
     registered.transport,
     season1SimulationSource,
@@ -374,7 +453,9 @@ async function main() {
   season1TlsOptions(transport, registered.supabaseRootCaPem);
   if (h0 && transport.mode !== "supavisor-session")
     fail("SEASON1_H0_DATABASE_TRANSPORT_UNVERIFIED");
-  const get = github(env.GITHUB_TOKEN);
+  if (mode === "execute" && env.SEASON1_PREFLIGHT_PROFILE !== profile)
+    fail("SEASON1_PROTECTED_RELEASE_PROFILE_CHANGED");
+  const get = createProvider(env.GITHUB_TOKEN);
   const [environment, branchPolicies, mainBranch, run] = await Promise.all([
     get(envRoute),
     get(`${envRoute}/deployment-branch-policies?per_page=100`),
@@ -386,6 +467,7 @@ async function main() {
   });
   if (
     mainBranch.commit?.sha !== env.GITHUB_SHA ||
+    run.id !== runId ||
     run.path !== workflow ||
     run.head_sha !== env.GITHUB_SHA ||
     run.actor?.id !== registered.dispatcherId ||
@@ -393,37 +475,99 @@ async function main() {
     registered.dispatcherId === 258837680
   )
     fail("SEASON1_INDEPENDENT_DISPATCHER_UNVERIFIED");
+  const registration = {
+    ...registered,
+    osCommit: env.GITHUB_SHA,
+    workflowPath: workflow,
+    authorizedManifestSha256: env.SEASON1_MANIFEST_SHA256,
+    ...(managed
+      ? {
+          // The reviewed registration cannot contain its own Git commit hash.
+          manifestRegistration: {
+            ...registered.manifestRegistration,
+            osCommit: env.GITHUB_SHA,
+          },
+        }
+      : {}),
+  };
+  if (managed)
+    verifySeason1NativeRun(registration, {
+      run,
+      mainCommit: mainBranch.commit.sha,
+    });
   const worldEvidence = await fetchSeason1ForwardReview(get, registered);
   verifyRegisteredWorldSeason1Release(registered, worldEvidence);
   if (h0) await verifySeason1H0Proposal(get, registered);
   if (mode === "preflight") {
-    const { appendFile } = await import("node:fs/promises");
-    await appendFile(
+    await appendOutput(
       env.GITHUB_OUTPUT,
-      `environment=supabase-production\nprotection=${protection}\nworld_commit=${registered.mergedCommit}\n`,
+      `environment=supabase-production\nprotection=${protection}\nworld_commit=${registered.mergedCommit}\nprofile=${profile}\n`,
     );
     return;
   }
   if (env.SEASON1_PREFLIGHT_PROTECTION !== protection)
     fail("SEASON1_ENVIRONMENT_CHANGED_SINCE_PREFLIGHT");
   const approvals = await get(`${os}/actions/runs/${runId}/approvals`);
-  const raw = env.SEASON1_PROTECTED_RELEASE_BUNDLE;
-  if (!raw || Buffer.byteLength(raw) > 65536)
-    fail("SEASON1_SIGNED_RELEASE_BUNDLE_MISSING");
-  const bundle = JSON.parse(raw);
+  const bundle = protectedJson(
+    managed
+      ? env.SEASON1_FORWARD_INSTALL_BUNDLE
+      : env.SEASON1_PROTECTED_RELEASE_BUNDLE,
+    65536,
+    "SEASON1_SIGNED_RELEASE_BUNDLE_MISSING",
+  );
   const sourceRoot = env.WORLD_V2_RELEASE_SOURCE_ROOT;
-  const registration = {
-    ...registered,
-    osCommit: env.GITHUB_SHA,
-    workflowPath: workflow,
-    authorizedManifestSha256: env.SEASON1_MANIFEST_SHA256,
-  };
-  const execute = h0 ? runSeason1FixedH0 : runSeason1ProtectedOperation;
+  if (managed) {
+    const result = await runForward490ManagedInstallation({
+      sourceRoot,
+      registration,
+      os: {
+        environment,
+        branchPolicies,
+        mainCommit: env.GITHUB_SHA,
+        run,
+        approvals,
+      },
+      world: worldEvidence,
+      bundle,
+      managed: managed.managed,
+      request: managedRequest,
+      async acquireCredential() {
+        return protectedJson(
+          env.SEASON1_FORWARD_REGISTRAR_CREDENTIAL,
+          16384,
+          "SEASON1_490_MANAGED_CREDENTIAL_UNAVAILABLE",
+        );
+      },
+      async openIndependentReader() {
+        if (!env.SEASON1_FORWARD_AUDIT_READER_PASSWORD)
+          fail("SEASON1_490_FORWARD_AUDIT_READER_UNAVAILABLE");
+        const connection = await openConnection(sourceRoot, {
+          transport,
+          user: registered.readerRole,
+          password: env.SEASON1_FORWARD_AUDIT_READER_PASSWORD,
+          rootCa: registered.supabaseRootCaPem,
+        });
+        return {
+          ...connection,
+          login: registered.readerRole,
+          bindingSha256: registered.readerBindingSha256,
+        };
+      },
+    });
+    writeReceipt(JSON.stringify(result) + "\n");
+    return;
+  }
+  const execute = h0
+    ? runSeason1FixedH0
+    : forward
+      ? runSeason1ForwardProtectedImport
+      : runSeason1ProtectedOperation;
   const result = await execute({
     sourceRoot,
     registration,
     operation,
     bundle,
+    ...(forward ? { loadRuntime: runtime } : {}),
     ...(h0
       ? {
           seedFile: path.join(
@@ -441,32 +585,15 @@ async function main() {
       approvals,
     },
     async connect(kind, user, transport) {
-      const { Pool, PostgresSqlDatabase } = await runtime(sourceRoot);
-      const password =
-        kind === "h0Writer"
-          ? env.SEASON1_H0_WRITER_PASSWORD
-          : env[`SEASON1_${kind.toUpperCase()}_PASSWORD`];
-      let session;
-      const pool = new Pool(
-        season1PoolOptions(
-          transport,
-          season1SimulationSource,
-          user,
-          password,
-          registered.supabaseRootCaPem,
-          (verified) => {
-            session = verified;
-          },
-        ),
-      );
-      return {
-        database: new PostgresSqlDatabase(pool),
-        verifySession(tx) {
-          if (!session) fail("SEASON1_DATABASE_SESSION_UNVERIFIED");
-          return verifySeason1BoundSession(tx, session);
-        },
-        close: () => pool.end(),
-      };
+      return openConnection(sourceRoot, {
+        transport,
+        user,
+        password:
+          kind === "h0Writer"
+            ? env.SEASON1_H0_WRITER_PASSWORD
+            : env[`SEASON1_${kind.toUpperCase()}_PASSWORD`],
+        rootCa: registered.supabaseRootCaPem,
+      });
     },
   });
   const receipt = h0
@@ -484,14 +611,14 @@ async function main() {
         clockStarted: result.clockStarted,
       }
     : result;
-  process.stdout.write(JSON.stringify(receipt) + "\n");
+  writeReceipt(JSON.stringify(receipt) + "\n");
 }
 
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
 )
-  main().catch((error) => {
+  runSeason1ReleaseCli().catch((error) => {
     const code = error?.message;
     process.stderr.write(
       (/^SEASON1_[A-Z0-9_]+$/u.test(code ?? "")
