@@ -98,7 +98,7 @@ export function requireH0EnrollmentRegistration(release, openObserver) {
   );
 }
 
-async function reviewCompanion(get, candidate) {
+export async function verifySeason1H0CompanionReview(get, candidate) {
   const pullPath = `${project}/pulls/${candidate.pull}`;
   const [pr, reviews, checks, head, merged, ancestry, permission, timeline] =
     await Promise.all([
@@ -206,7 +206,7 @@ export async function preflightH0ManagedEnrollment({ get, registration, os }) {
     ...registration,
     ...season1H0WorldProposal,
   });
-  return reviewCompanion(get, registration.companion);
+  return verifySeason1H0CompanionReview(get, registration.companion);
 }
 
 export async function runH0ManagedEnrollment({

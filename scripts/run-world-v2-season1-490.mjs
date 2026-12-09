@@ -53,6 +53,12 @@ import {
   runH0ManagedEnrollment,
 } from "./run-world-v2-season1-h0-managed-enrollment.mjs";
 
+import {
+  bindVerifiedWorldSource,
+  season1Forward490WorldSource,
+  season1H0CompanionWorldSource,
+} from "./season1-490-verified-world-source.mjs";
+
 const forwardManagedProfile = "forward-managed-install-v1";
 export const season1ForwardManagedRelease = null;
 
@@ -402,8 +408,20 @@ function protectedJson(raw, maxBytes, code) {
 export async function runSeason1ReleaseCli({
   args = process.argv.slice(2),
   env = process.env,
-  forwardRelease = season1ForwardManagedRelease,
-  h0EnrollmentRelease = h0ManagedEnrollment,
+  forwardRelease = season1ForwardManagedRelease && {
+    ...season1ForwardManagedRelease,
+    registration: bindVerifiedWorldSource(
+      season1ForwardManagedRelease.registration,
+      season1Forward490WorldSource,
+    ),
+  },
+  h0EnrollmentRelease = h0ManagedEnrollment && {
+    ...h0ManagedEnrollment,
+    registration: bindVerifiedWorldSource(
+      h0ManagedEnrollment.registration,
+      season1H0CompanionWorldSource,
+    ),
+  },
   openH0EnrollmentObserver = null,
   createProvider = github,
   openConnection = protectedConnection,
@@ -418,7 +436,12 @@ export async function runSeason1ReleaseCli({
   const h0 = operation === "initialize-h0";
   const enrollH0 = operation === "enroll-h0";
   const managed = operation === "install" ? forwardRelease : null;
-  const forward = operation === "import" && forward490ImportRegistration;
+  const forward =
+    operation === "import" &&
+    bindVerifiedWorldSource(
+      forward490ImportRegistration,
+      season1Forward490WorldSource,
+    );
   const registered = enrollH0
     ? h0EnrollmentRelease?.registration
     : h0
