@@ -13,6 +13,20 @@ import {
 } from "./world-v2-season1-490-install-review.mjs";
 
 export const season1H0Registration = null;
+// Native World source evidence. Production identity and approval are enrolled separately.
+export const season1H0WorldProposal = Object.freeze({
+  h0ProposalPull: 233,
+  h0ProposalHead: "90d35e2022d9a3f08b63d8578ed69287d8389043",
+  h0ProposalMerge: "24cf2055582955b52ccbd59c1cb65e6f12758008",
+  h0ProposalReview: 6254589986,
+  h0ProposalReviewer: 134145263,
+  h0ProposalReviewerLogin: "Lagesan",
+  h0ProposalChecks: Object.freeze([
+    "Fixed H0 disposable PostgreSQL",
+    "Disposable PostgreSQL V09/V10 evidence",
+    "Isolated official pnpm check",
+  ]),
+});
 const worldRepo = "/repos/samuelq800/econmind-os-world-simulation";
 const pack = Object.freeze({
   worldCommit: "68bc31c47013c1c5cfb3da7df679a7872ec38917",

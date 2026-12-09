@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import {
   runSeason1FixedH0,
   season1H0Registration,
+  season1H0WorldProposal,
   verifySeason1H0BeforeInstall,
   season1H0PackSha256,
   verifySeason1H0Proposal,
@@ -345,7 +346,10 @@ async function main() {
   const env = process.env;
   const h0 = operation === "initialize-h0";
   const registered = h0
-    ? season1H0Registration
+    ? season1H0Registration && {
+        ...season1H0Registration,
+        ...season1H0WorldProposal,
+      }
     : season1SimulationInstallRegistration;
   const runId = Number(env.GITHUB_RUN_ID);
   if (
