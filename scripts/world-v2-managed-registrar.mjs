@@ -10,7 +10,22 @@ export const managedCredentialDomain =
 export const h0ManagedCredentialDomain =
   "EconMindOS/season1-h0-management-credential/v1\n";
 
+export const h0ObserverOwnerCredentialDomain =
+  "EconMindOS/season1-h0-observer-owner-credential/v1\n";
+
 const profiles = Object.freeze({
+  "h0-observer-owner": {
+    schemaVersion: "season1-h0-observer-owner-credential-v1",
+    domain: h0ObserverOwnerCredentialDomain,
+    boundClaims: (claims) => ({
+      purpose: "PROVISION_ONLY_FIXED_H0_OBSERVER",
+      protection: claims.protection,
+      approvedInstallerRunSha256: claims.approvedInstallerRunSha256,
+      registrarOid: claims.registrarOid,
+      ownerBypassRls: true,
+      systemFingerprintDelegable: false,
+    }),
+  },
   "forward-490": {
     schemaVersion: "season1-490-management-credential-v1",
     domain: managedCredentialDomain,

@@ -1,4 +1,5 @@
 /** Fixed H0 enrollment only. An independently authorized database observer is required. */
+import { season1H0ObserverWorldSource } from "./season1-490-verified-world-source.mjs";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -33,6 +34,18 @@ const pins = Object.freeze({
     "111e68b61e1f9a9caf43b28f9f14523f632bed0c43f1174d6ec4bb7afb8e29a9",
   "scripts/season1-fixed-h0-enrollment.mjs":
     "a2911a45cac0e421ff15b0961101983e0d73b05c256f9a35270ded46e467e3ff",
+});
+const observerPins = Object.freeze({
+  "tests/support/season1-fixed-h0-companion-fixture.mjs":
+    "1b31a09faf7b6645c51cae1cf037144488839173bef6289cf9107a8c89c82e5d",
+  ".github/workflows/season1-fixed-h0-review.yml":
+    "764e86c233337bc5aa033b2d0609af5a7d21a814d388cbae183c60d5c8999b1b",
+  "tests/support/season1-fixed-h0-observer-fixture.mjs":
+    "5e00ba2f7f2d61b18d0337a5ab31b1cad97699da0112758efe1ee2ce35d5abcf",
+  "tests/support/season1-fixed-h0-postgres.mjs":
+    "e45e2f92cfdb5c3853fd3d312b648405e6b21a77396ad3f48afab06dfe27c2fb",
+  "database/proposals/season1-h0-observer/install.sql":
+    "31f5023aa546a14b90c9d1fb77d918a1f97b2ff8aa86baa92474c794aeae4d71",
 });
 const proposalFile = "database/proposals/season1-fixed-h0-initialization.sql";
 const proof = (condition, code) => {
@@ -98,7 +111,34 @@ export function requireH0EnrollmentRegistration(release, openObserver) {
   );
 }
 
-export async function verifySeason1H0CompanionReview(get, candidate) {
+export function verifySeason1H0CompanionReview(get, candidate) {
+  return verifySeason1H0SourceReview(
+    get,
+    candidate,
+    pins,
+    "Season1-H0-Companion-SHA256",
+  );
+}
+
+async function verifySeason1H0SourceReview(get, candidate, files, marker) {
+  proof(
+    Number.isSafeInteger(candidate?.pull) &&
+      candidate.pull > 233 &&
+      Number.isSafeInteger(candidate.reviewId) &&
+      candidate.reviewId > 0 &&
+      Number.isSafeInteger(candidate.reviewerId) &&
+      candidate.reviewerId > 0 &&
+      /^[a-zA-Z0-9-]{1,39}$/u.test(candidate.reviewerLogin ?? "") &&
+      commit.test(candidate.head ?? "") &&
+      commit.test(candidate.merge ?? "") &&
+      Array.isArray(candidate.checks) &&
+      candidate.checks.length > 0 &&
+      new Set(candidate.checks).size === candidate.checks.length &&
+      candidate.checks.every(
+        (name) => typeof name === "string" && name.length > 0,
+      ),
+    "WORLD_SOURCE_REGISTRATION_UNVERIFIED",
+  );
   const pullPath = `${project}/pulls/${candidate.pull}`;
   const [pr, reviews, checks, head, merged, ancestry, permission, timeline] =
     await Promise.all([
@@ -131,7 +171,7 @@ export async function verifySeason1H0CompanionReview(get, candidate) {
     )
     .at(-1);
   const scope = digest(
-    canonical({ head: candidate.head, files: pins, checks: candidate.checks }),
+    canonical({ head: candidate.head, files, checks: candidate.checks }),
   );
   proof(
     pr.number === candidate.pull &&
@@ -152,8 +192,7 @@ export async function verifySeason1H0CompanionReview(get, candidate) {
       reviewedAt < Date.parse(pr.merged_at) &&
       review.body
         ?.split(/\r?\n/u)
-        .filter((line) => line === `Season1-H0-Companion-SHA256: ${scope}`)
-        .length === 1 &&
+        .filter((line) => line === `${marker}: ${scope}`).length === 1 &&
       (candidate.reviewerId === ownerId ||
         (nominated?.event === "review_requested" &&
           nominated.actor?.id === ownerId)) &&
@@ -165,6 +204,16 @@ export async function verifySeason1H0CompanionReview(get, candidate) {
       head.tree.sha === merged.tree?.sha &&
       merged.parents?.length === 2 &&
       merged.parents[1].sha === candidate.head &&
+      (marker !== "Season1-H0-Observer-SHA256" ||
+        (pr.base.sha === candidate.base &&
+          merged.parents[0].sha === candidate.base &&
+          merged.tree.sha === candidate.tree &&
+          scope === candidate.scopeSha256 &&
+          checks.check_runs?.every(
+            (check) =>
+              check.conclusion === "skipped" ||
+              candidate.checks.includes(check.name),
+          ))) &&
       ancestry.merge_base_commit?.sha === candidate.merge &&
       ["identical", "ahead"].includes(ancestry.status) &&
       checks.total_count === checks.check_runs?.length &&
@@ -185,7 +234,7 @@ export async function verifySeason1H0CompanionReview(get, candidate) {
     "WORLD_COMPANION_REVIEW_UNVERIFIED",
   );
   await Promise.all(
-    Object.entries(pins).map(async ([file, pin]) => {
+    Object.entries(files).map(async ([file, pin]) => {
       const meta = await get(
         project + `/contents/${file}?ref=${candidate.merge}`,
       );
@@ -200,13 +249,37 @@ export async function verifySeason1H0CompanionReview(get, candidate) {
   return scope;
 }
 
+export function verifySeason1H0ObserverReview(get, registration) {
+  const source = registration.observer?.source;
+  proof(
+    canonical(source ?? null) === canonical(season1H0ObserverWorldSource) &&
+      source.base === registration.companion?.merge &&
+      source.pull > registration.companion.pull &&
+      source.merge !== registration.companion.merge &&
+      source.checks?.includes("Fixed H0 disposable PostgreSQL"),
+    "OBSERVER_SOURCE_REGISTRATION_UNVERIFIED",
+  );
+  return verifySeason1H0SourceReview(
+    get,
+    source,
+    observerPins,
+    "Season1-H0-Observer-SHA256",
+  );
+}
+
 export async function preflightH0ManagedEnrollment({ get, registration, os }) {
   verifySeason1NativeRun(registration, os);
   await verifySeason1H0Proposal(get, {
     ...registration,
     ...season1H0WorldProposal,
   });
-  return verifySeason1H0CompanionReview(get, registration.companion);
+  const scope = await verifySeason1H0CompanionReview(
+    get,
+    registration.companion,
+  );
+  if (registration.observer)
+    await verifySeason1H0ObserverReview(get, registration);
+  return scope;
 }
 
 export async function runH0ManagedEnrollment({
@@ -244,6 +317,18 @@ export async function runH0ManagedEnrollment({
     writer: pair.writer,
     reader: pair.reader,
     observerBindingSha256: registration.observerBindingSha256,
+    ...(registration.observer && {
+      observer: {
+        oid: registration.observer.oid,
+        prerequisiteManifestSha256:
+          registration.observer.prerequisiteManifestSha256,
+        routineDefinitionsSha256:
+          registration.observer.routineDefinitionsSha256,
+        transport: registration.observer.transport,
+        sourceMerge: registration.observer.source.merge,
+        sourceReviewId: registration.observer.source.reviewId,
+      },
+    }),
     beforeCatalogSha256: registration.beforeCatalogSha256,
     afterCatalogSha256: registration.afterCatalogSha256,
     executorPolicySha256: registration.executorPolicySha256,

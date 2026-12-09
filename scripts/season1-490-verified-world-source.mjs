@@ -33,6 +33,46 @@ export const season1H0CompanionWorldSource = Object.freeze({
   }),
 });
 
+/** Only the public World source is pinned here. Runtime identities and tickets
+ * must be enrolled independently through the protected release. */
+export const season1H0ObserverWorldSource = Object.freeze({
+  pull: 237,
+  base: season1H0CompanionWorldSource.companion.merge,
+  head: "b534b53267d06f172b950f61191886892d56e0f0",
+  merge: "c809a0e2b5ddb54ac577faada9c19f729e4e6a53",
+  tree: "25b2f79a2fe03d64128ab17c0dde888ff10c3384",
+  scopeSha256:
+    "3a3811c703bec020269286b781da2f0da7105959692f6916060419138f5d1656",
+  reviewId: 6261073548,
+  reviewerId: 134145263,
+  reviewerLogin: "Lagesan",
+  checks: Object.freeze([
+    "Disposable PostgreSQL V09/V10 evidence",
+    "Fixed H0 disposable PostgreSQL",
+    "Isolated official pnpm check",
+  ]),
+});
+
+export function bindH0EnrollmentWorldSources(registration) {
+  const bound = bindVerifiedWorldSource(
+    registration,
+    season1H0CompanionWorldSource,
+  );
+  if (bound === null) return null;
+  if (
+    !bound.observer ||
+    typeof bound.observer !== "object" ||
+    Array.isArray(bound.observer)
+  )
+    throw Error("SEASON1_WORLD_SOURCE_BINDING_UNVERIFIED");
+  return {
+    ...bound,
+    observer: bindVerifiedWorldSource(bound.observer, {
+      source: season1H0ObserverWorldSource,
+    }),
+  };
+}
+
 export function bindVerifiedWorldSource(registration, source) {
   if (registration === null) return null;
   if (
