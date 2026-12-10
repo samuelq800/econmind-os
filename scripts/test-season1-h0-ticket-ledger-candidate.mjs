@@ -27,7 +27,7 @@ const lostAckTicket = {
   runSha256: "9".repeat(64),
 };
 
-async function useRole(role, check) {
+async function withDatabaseRole(role, check) {
   // These role names are fixed by the test, not supplied outside it.
   await db.exec(`SET ROLE ${role}`);
   try {
@@ -44,7 +44,7 @@ const ledger = createH0TicketLedgerCandidate({
 try {
   await db.exec(setup);
   await assert.rejects(() => ledger.consumeTicket({}), /UNVERIFIED/u);
-  await useRole("h0_ticket_allocate", async () => {
+  await withDatabaseRole("h0_ticket_allocate", async () => {
     const insert =
       "INSERT INTO season1_h0_ticket.assignment VALUES ($1, $2, $3, clock_timestamp() + $4::interval)";
     await db.query(insert, [
@@ -70,7 +70,7 @@ try {
       /permission denied/u,
     );
   });
-  await useRole("h0_ticket_claim", async () => {
+  await withDatabaseRole("h0_ticket_claim", async () => {
     assert.equal(
       await ledger.consumeTicket({ ...ticket, runSha256: "f".repeat(64) }),
       false,
@@ -108,7 +108,7 @@ try {
     );
     assert.equal(await ledger.consumeTicket(lostAckTicket), false);
   });
-  await useRole("h0_ticket_witness", async () => {
+  await withDatabaseRole("h0_ticket_witness", async () => {
     assert.deepEqual(await ledger.readAssignment(ticket.installTicketId), {
       installTicketId: ticket.installTicketId,
       runSha256: ticket.runSha256,
