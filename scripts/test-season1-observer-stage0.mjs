@@ -215,6 +215,7 @@ const env = {
   GITHUB_RUN_ID: String(os.run.id),
   GITHUB_SHA: registration.osCommit,
   GITHUB_OUTPUT: "isolated",
+  GITHUB_STEP_SUMMARY: "isolated-summary",
   GITHUB_WORKFLOW_REF:
     "samuelq800/econmind-os/" + registration.workflowPath + "@refs/heads/main",
   GITHUB_ACTOR_ID: String(os.run.actor.id),
@@ -224,6 +225,7 @@ const env = {
   SEASON1_STAGE0_PROTECTION: fixture.protection,
 };
 let output = "",
+  summary = "",
   receipt;
 function invoke(mode, changes = {}) {
   return runSeason1ReleaseCli({
@@ -232,8 +234,12 @@ function invoke(mode, changes = {}) {
       mode === "preflight" ? { ...env, GITHUB_JOB: "observer-preflight" } : env,
     observerStage0: release,
     createProvider: () => async (url) => github.get(url) ?? native.get(url),
-    appendOutput: async (_file, v) => {
-      output = v;
+    appendOutput: async (file, v) => {
+      if (file === env.GITHUB_STEP_SUMMARY) summary += v;
+      else {
+        assert.equal(file, env.GITHUB_OUTPUT);
+        output += v;
+      }
     },
     writeReceipt: (v) => {
       receipt = JSON.parse(v);
@@ -262,7 +268,24 @@ await assert.rejects(
   }),
 );
 assert.equal(forbiddenNetworkCalls, 0);
+await assert.rejects(invoke("preflight", {
+  observerStage0: {
+    ...release,
+    services: { ...services, readAssignment: async () => null },
+  },
+}));
+assert.equal(summary, "");
+assert.equal(output, "");
 await invoke("preflight");
+const reviewComment = "Season1-H0-Observer-Manifest-SHA256: " +
+  hash(observerInstallSigningBytes(signed.manifest));
+assert.equal(reviewComment, os.approvals[0].comment);
+assert.deepEqual(summary.trimEnd().split("\n"), [
+  "### Season 1 H0 observer manifest review", "",
+  "Preflight information only. A separate protected environment review is required.", "",
+  `Expires at (UTC): ${signed.manifest.expiresAt}`, "",
+  "```text", reviewComment, "```",
+]);
 assert.match(
   output,
   /^environment=supabase-production\nprotection=[a-f0-9]{64}\n$/u,
