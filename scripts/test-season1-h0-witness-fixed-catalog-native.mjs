@@ -1,5 +1,6 @@
 import A from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {checkServerIdentity} from "node:tls";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {resolve} from "node:path";
@@ -11,8 +12,9 @@ const role="world_v2_stage0_catalog_witness";
 const deny={message:"SEASON1_H0_FIXED_CATALOG_UNVERIFIED"};
 const sha=(x)=>createHash("sha256").update(x).digest("hex");
 const raw=(f)=>readFileSync(resolve(world,f),"utf8");
-const connect=(user,ssl={ca,rejectUnauthorized:true})=>new Client({host:"127.0.0.1",port:57483,database:"postgres",user,password:"disposable-local-fixture",ssl});
+const connect=(user,ssl={ca,rejectUnauthorized:true,checkServerIdentity:(_,cert)=>checkServerIdentity("127.0.0.1",cert)})=>new Client({host:"127.0.0.1",port:57483,database:"postgres",user,password:"disposable-local-fixture",ssl});
 const admin=connect("fixture_admin");
+try {
 await admin.connect();
 const fixture=(await admin.query("select current_setting('h0.probe_fixture',true) mode, current_setting('server_version_num')::int version, to_regnamespace('world_v2') existing")).rows[0];
 A.equal(fixture.mode,"disposable-fixed-probe");A.equal(fixture.version,170012);A.equal(fixture.existing,null);
@@ -63,13 +65,16 @@ A.equal(result.ledger,"530cc4522fe42567d2308f7b514c62c40baf2c076b5171b68d0073cc0
 A.equal(result.targetSha256,fingerprint);
 await A.rejects(read(role,"0".repeat(64)),deny);
 await A.rejects(read("fixture_wrong_witness"),deny);
-await A.rejects(read(role,fingerprint,{ca,rejectUnauthorized:true,checkServerIdentity:()=>{const e=new Error("fixture identity mismatch");e.code="ERR_TLS_CERT_ALTNAME_INVALID";return e;}}),{code:"ERR_TLS_CERT_ALTNAME_INVALID"});
-await admin.query("insert into world_v2.world_head(world_id) values ('disposable-native-probe')");
-await A.rejects(read(),deny);
-await admin.query("delete from world_v2.world_head where world_id='disposable-native-probe'");
+await A.rejects(read(role,fingerprint,{ca,rejectUnauthorized:true,checkServerIdentity:(_,cert)=>checkServerIdentity("127.0.0.2",cert)}),{code:"ERR_TLS_CERT_ALTNAME_INVALID"});
 await admin.query("create role world_v2_season1_h0_observer nologin");
 await A.rejects(read(),deny);
 await admin.query("drop role world_v2_season1_h0_observer");
 A.equal((await read()).targetSha256,fingerprint);
-await admin.end();
+await admin.query("insert into world_v2.world_head(world_id) values ('disposable-native-probe')");
+await A.rejects(read(),deny);
+} catch (e) {
+  console.error('NATIVE FIXTURE FAILED:', e?.code ?? e?.name, e?.stack?.split('\n').slice(1,3).join('\n'));
+  process.exitCode=1;
+} finally { await admin.end(); }
+if (!process.exitCode)
 console.log("PASS native PG 17.12 over verified local TLS: 23 pinned migrations and baseline digest, fixed target; rejected wrong target, role, TLS identity, existing world head and observer role.");
