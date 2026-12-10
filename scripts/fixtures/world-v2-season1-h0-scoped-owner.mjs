@@ -124,6 +124,12 @@ export function observerOwnerFixture(worldRoot) {
     approvedInstallerRunSha256,
     reviewedWorldMerge: merge,
     sourceScopeSha256,
+    signingContext(scoped) {
+      return structuredClone({
+        registration: { ...registration, observerOwner: scoped },
+        os,
+      });
+    },
     options(scoped, signed, request, credentialOverrides = {}) {
       const manifestSha256 = hash(observerInstallSigningBytes(signed.manifest));
       const bearer = "sbp_fc" + "disposable_owner_fixture_only";

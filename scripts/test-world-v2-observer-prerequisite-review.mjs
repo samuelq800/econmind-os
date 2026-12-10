@@ -6,6 +6,7 @@ import path from "node:path";
 import { observerOwnerFixture } from "./fixtures/world-v2-season1-h0-scoped-owner.mjs";
 import {
   describeObserverInstall,
+  deriveObserverInstallBinding,
   observerInstallSigningBytes,
 } from "./season1-h0-observer.mjs";
 import {
@@ -15,6 +16,7 @@ import {
 import { runSeason1ReleaseCli } from "./run-world-v2-season1-490.mjs";
 import {
   observerPrerequisiteIntent,
+  describeAllocatedObserverRun,
   verifyObserverPrerequisiteApproval,
 } from "./season1-h0-observer-prerequisite-review.mjs";
 import { createH0Observer } from "./season1-h0-observer-transport.mjs";
@@ -33,12 +35,13 @@ const deadline = new Date(Date.now() + 120000).toISOString();
 const scoped = {
   targetSha256: hash("fixture target"),
   registrarOid: 100,
-  observerBindingSha256: hash("fixture reader"),
+  installTicketId: "4134f926-6579-4aea-8218-199f70e28507",
   issuerPublicKeyPem: issuer.publicKey.export({ type: "spki", format: "pem" }),
   reviewedWorldMerge: fixture.reviewedWorldMerge,
   sourceScopeSha256: fixture.sourceScopeSha256,
   approvedInstallerRunSha256: fixture.approvedInstallerRunSha256,
 };
+scoped.observerBindingSha256 = deriveObserverInstallBinding(scoped);
 function envelope(s) {
   const manifest = describeObserverInstall(template, s, deadline);
   return {
@@ -99,10 +102,89 @@ differentRegistration.observerOwner.approvedInstallerRunSha256 =
     differentOs,
     fixture.protection,
   );
+assert.throws(() => envelope(differentRegistration.observerOwner));
+const presign = structuredClone(differentRegistration);
+delete presign.observerOwner.approvedInstallerRunSha256;
+delete presign.observerOwner.observerBindingSha256;
+const assignmentA = {
+  installTicketId: scoped.installTicketId,
+  runSha256: scoped.approvedInstallerRunSha256,
+  intentSha256: stable,
+};
+await assert.rejects(
+  describeAllocatedObserverRun(
+    template,
+    presign,
+    differentOs,
+    deadline,
+    async () => assignmentA,
+  ),
+);
+presign.observerOwner.installTicketId = "381c8bb7-a908-4cf1-be9b-938f03dfe88d";
+presign.authorizedManifestSha256 = observerPrerequisiteIntent(
+  presign,
+  deadline,
+  fixture.protection,
+);
+differentOs.run.display_title =
+  "Season 1 H0 observer installation " + presign.authorizedManifestSha256;
+differentRegistration.authorizedManifestSha256 =
+  presign.authorizedManifestSha256;
+const allocated = await describeAllocatedObserverRun(
+  template,
+  presign,
+  differentOs,
+  deadline,
+  async (id) => ({
+    installTicketId: id,
+    runSha256: differentRegistration.observerOwner.approvedInstallerRunSha256,
+    intentSha256: presign.authorizedManifestSha256,
+  }),
+);
+differentRegistration.observerOwner = allocated.scoped;
+assert.notEqual(
+  allocated.scoped.observerBindingSha256,
+  scoped.observerBindingSha256,
+);
+assert.deepEqual(
+  allocated.manifest,
+  describeObserverInstall(template, allocated.scoped, deadline),
+);
+const ticketChange = {
+  ...scoped,
+  installTicketId: "381c8bb7-a908-4cf1-be9b-938f03dfe88d",
+};
+assert.notEqual(
+  deriveObserverInstallBinding(ticketChange),
+  scoped.observerBindingSha256,
+);
+assert.throws(() => envelope(ticketChange));
+assert.throws(() =>
+  deriveObserverInstallBinding({ ...scoped, installTicketId: null }),
+);
+assert.throws(() =>
+  deriveObserverInstallBinding({
+    ...scoped,
+    reviewedWorldMerge: "0".repeat(40),
+  }),
+);
+assert.throws(() =>
+  deriveObserverInstallBinding({
+    ...scoped,
+    sourceScopeSha256: "0".repeat(64),
+  }),
+);
+assert.notEqual(
+  deriveObserverInstallBinding({
+    ...scoped,
+    targetSha256: hash("other target"),
+  }),
+  scoped.observerBindingSha256,
+);
 const second = envelope(differentRegistration.observerOwner),
   secondHash = hash(observerInstallSigningBytes(second.manifest));
 assert.notEqual(final, secondHash);
-assert.equal(
+assert.notEqual(
   observerPrerequisiteIntent(
     differentRegistration,
     deadline,
@@ -140,7 +222,7 @@ const plans = [firstArchive, secondArchive].map((input) => {
   assert.equal(plan.installationOutcome, "UNKNOWN");
   return plan;
 });
-assert.equal(plans[0].programSha256, plans[1].programSha256);
+assert.notEqual(plans[0].programSha256, plans[1].programSha256);
 assert.notEqual(plans[0].manifestSha256, plans[1].manifestSha256);
 assert.equal(observerPlanCli(firstArchive, "execute").status, 1);
 for (const alter of [
@@ -224,10 +306,10 @@ console.log(
     fixtureOnly: true,
     distinctNativeRuns: 2,
     cliApprovalArchives: 2,
-    distinctSqlPrograms: 1,
+    distinctSqlPrograms: 2,
     cliNegativeCases: 6,
     distinctFinalManifests: 2,
-    dispatchDigests: 1,
+    dispatchDigests: 2,
     selfApprovalRejected: true,
     oldRunSignatureAndApprovalRejected: true,
     wrongTargetAndBadSignatureRejected: true,

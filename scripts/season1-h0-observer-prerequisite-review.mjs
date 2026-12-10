@@ -4,6 +4,9 @@ import { forward490Canonical as canonical } from "./season1-490-forward.mjs";
 import { season1H0ObserverWorldSource as source } from "./season1-490-verified-world-source.mjs";
 import {
   authorizeObserverInstall,
+  describeObserverInstall,
+  deriveObserverInstallBinding,
+  validObserverTicketId,
   observerInstallSigningBytes,
 } from "./season1-h0-observer.mjs";
 import {
@@ -24,8 +27,8 @@ function requireProof(condition) {
     throw Error("SEASON1_OBSERVER_PREREQUISITE_EVIDENCE_UNVERIFIED");
 }
 
-// All bytes affecting the fixed SQL are known before dispatch. At execution the
-// signed v2 manifest is still required and binds the actual native run.
+// Dispatch commits to the allocated ticket before a native run exists. The
+// issuer then commits the run-specific binding to the final signed program.
 export function observerPrerequisiteIntent(
   registration,
   expiresAt,
@@ -46,16 +49,17 @@ export function observerPrerequisiteIntent(
       [
         protection,
         scoped.targetSha256,
-        scoped.observerBindingSha256,
+
         registration.executorPolicySha256,
       ].every((v) => hex.test(v ?? "")) &&
+      validObserverTicketId(scoped.installTicketId) &&
       typeof scoped.issuerPublicKeyPem === "string" &&
       Number.isFinite(Date.parse(expiresAt)) &&
       new Date(expiresAt).toISOString() === expiresAt,
   );
   return digest(
     canonical({
-      purpose: "REVIEW_FIXED_H0_OBSERVER_PREREQUISITE_V1",
+      purpose: "REVIEW_FIXED_H0_OBSERVER_PREREQUISITE_V2",
       project: "vimksjrhaxdpnkvgsavz",
       database: "postgres",
       worldMerge: source.merge,
@@ -68,10 +72,57 @@ export function observerPrerequisiteIntent(
       issuerPublicKeyPem: scoped.issuerPublicKeyPem,
       executorPolicySha256: registration.executorPolicySha256,
       targetSha256: scoped.targetSha256,
-      observerBindingSha256: scoped.observerBindingSha256,
+      installTicketId: scoped.installTicketId,
       expiresAt,
     }),
   );
+}
+
+// Called by the signer after allocation and native dispatch, but before the
+// final manifest exists. Never accept a run hash or binding from the caller.
+export async function describeAllocatedObserverRun(
+  template,
+  registration,
+  os,
+  expiresAt,
+  readAssignment,
+) {
+  verifySeason1NativeRun(registration, os);
+  const protection = validateProtection(os.environment, os.branchPolicies, {
+    environmentId,
+  });
+  const intent = observerPrerequisiteIntent(
+    registration,
+    expiresAt,
+    protection,
+  );
+  requireProof(
+    registration.authorizedManifestSha256 === intent &&
+      os.run.display_title === "Season 1 H0 observer installation " + intent,
+  );
+  const scoped = {
+    ...registration.observerOwner,
+    approvedInstallerRunSha256: observerOwnerRunSha256(
+      registration,
+      os,
+      protection,
+    ),
+  };
+  requireProof(typeof readAssignment === "function");
+  const assignment = await readAssignment(scoped.installTicketId);
+  requireProof(
+    canonical(assignment ?? null) ===
+      canonical({
+        installTicketId: scoped.installTicketId,
+        runSha256: scoped.approvedInstallerRunSha256,
+        intentSha256: intent,
+      }),
+  );
+  scoped.observerBindingSha256 = deriveObserverInstallBinding(scoped);
+  return {
+    scoped,
+    manifest: describeObserverInstall(template, scoped, expiresAt),
+  };
 }
 
 // For local review only. An approval comment from the sole environment reviewer
@@ -83,9 +134,13 @@ export function verifyObserverPrerequisiteApproval(
   template,
   signed,
 ) {
+  return verifyApprovalAt(registration, os, template, signed, Date.now());
+}
+
+function verifyApprovalAt(registration, os, template, signed, authorizedAt) {
   verifySeason1NativeRun(registration, os);
   const scoped = registration.observerOwner;
-  authorizeObserverInstall(template, scoped, signed);
+  authorizeObserverInstall(template, scoped, signed, authorizedAt);
   const manifest = signed.manifest;
   const protection = validateProtection(os.environment, os.branchPolicies, {
     environmentId,
@@ -170,4 +225,72 @@ export async function reviewArchivedObserverPlan(stream) {
     productionAuthorized: false,
     installationOutcome: "UNKNOWN",
   };
+}
+
+// Only callers with an authenticated, independent reader of immutable broker
+// records may supply readConsumed. The recorded native run snapshot is the one
+// approved at submission. Reading after expiry never mints another permit.
+export async function reconcileInstalledObserver({
+  registration,
+  os,
+  template,
+  signed,
+  readConsumed,
+  getWorldEvidence,
+  readerRegistration,
+  connection,
+}) {
+  try {
+    const scoped = registration.observerOwner;
+    const { verifySeason1H0ObserverReview } =
+      await import("./run-world-v2-season1-h0-managed-enrollment.mjs");
+    requireProof(
+      (await verifySeason1H0ObserverReview(getWorldEvidence, registration)) ===
+        scoped.sourceScopeSha256,
+    );
+    const claim = await readConsumed(scoped.installTicketId);
+    const consumedAt = Date.parse(claim?.consumedAt);
+    requireProof(
+      Number.isFinite(consumedAt) &&
+        consumedAt <= Date.now() &&
+        new Date(consumedAt).toISOString() === claim.consumedAt,
+    );
+    const { manifestSha256 } = verifyApprovalAt(
+      registration,
+      os,
+      template,
+      signed,
+      consumedAt,
+    );
+    const binding = deriveObserverInstallBinding(scoped);
+    const expected = {
+      installTicketId: scoped.installTicketId,
+      runSha256: scoped.approvedInstallerRunSha256,
+      manifestSha256,
+      consumedAt: claim.consumedAt,
+    };
+    requireProof(
+      canonical(claim) === canonical(expected) &&
+        readerRegistration?.observer?.prerequisiteManifestSha256 ===
+          manifestSha256 &&
+        readerRegistration.observerBindingSha256 === binding &&
+        readerRegistration.enrollment.targetSha256 === scoped.targetSha256,
+    );
+    const { createH0Observer } =
+      await import("./season1-h0-observer-transport.mjs");
+    const observed = await createH0Observer(
+      connection,
+      readerRegistration,
+    ).read();
+    // A successful narrow probe establishes the observer exists. state
+    // describes only the companion, including when its state is ABSENT.
+    requireProof(observed.bindingSha256 === binding);
+    return {
+      installation: "MATCHED",
+      companion: observed.state,
+      manifestSha256,
+    };
+  } catch {
+    return { installation: "UNKNOWN" };
+  }
 }

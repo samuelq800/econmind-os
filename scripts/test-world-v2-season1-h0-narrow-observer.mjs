@@ -1,5 +1,6 @@
 /** Test only whether existing principals can prove the enrollment pre-state. */
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -9,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import {
   authorizeObserverInstall,
   describeObserverInstall,
+  deriveObserverInstallBinding,
   observerInstallSigningBytes,
 } from "./season1-h0-observer.mjs";
 import { observerOwnerFixture } from "./fixtures/world-v2-season1-h0-scoped-owner.mjs";
@@ -18,6 +20,11 @@ import {
   observerPlanArchive,
   observerPlanCli,
 } from "./fixtures/season1-observer-plan-cli.mjs";
+import {
+  describeAllocatedObserverRun,
+  observerPrerequisiteIntent,
+  reconcileInstalledObserver,
+} from "./season1-h0-observer-prerequisite-review.mjs";
 const [worldPath, builtWorldPath, container, ...extra] = process.argv.slice(2);
 assert(worldPath && builtWorldPath && !extra.length);
 const world = path.resolve(worldPath);
@@ -180,10 +187,46 @@ try {
   const ownerEvidence = observerOwnerFixture(world);
   const installerIssuer = generateKeyPairSync("ed25519");
   const expiresAt = new Date(Date.now() + 600000).toISOString();
-  const observerRegistration = {
+  await admin.query("create database fixture_observer_claims");
+  await admin.query(
+    "create role fixture_claim_writer login noinherit nobypassrls; create role fixture_claim_reader login noinherit nobypassrls;",
+  );
+  const claimDb = open("h0_observer_fixture_admin", "fixture_observer_claims");
+  await claimDb.query(`create table allocations(ticket uuid primary key default gen_random_uuid());
+    create table assignments(ticket uuid primary key references allocations,run_sha text not null unique,intent text not null,unique(ticket,run_sha));
+    create table slots(slot text primary key,ticket uuid unique not null,run_sha text not null,manifest text not null,
+      claimed timestamptz not null default clock_timestamp(),foreign key(ticket,run_sha) references assignments(ticket,run_sha));
+    grant insert(slot,ticket,run_sha,manifest), select(slot) on slots to fixture_claim_writer;
+    grant select on slots,assignments to fixture_claim_reader`);
+  const allocate = () =>
+    scalar(
+      claimDb,
+      "insert into allocations default values returning ticket::text",
+    );
+  const ticketA = await allocate(),
+    ticketB = await allocate();
+  const claimReader = open("fixture_claim_reader", "fixture_observer_claims");
+  const assign = (ticket, run, intent) =>
+    claimDb.query("insert into assignments values ($1,$2,$3)", [
+      ticket,
+      run,
+      intent,
+    ]);
+  const readAssignment = (id) =>
+    observe(
+      claimReader,
+      async (tx) =>
+        (
+          await tx.query(
+            `select ticket::text as "installTicketId",run_sha as "runSha256",intent as "intentSha256" from assignments where ticket=$1`,
+            [id],
+          )
+        ).rows[0],
+    );
+  const initialScope = {
     registrarOid,
     targetSha256: target,
-    observerBindingSha256: hash("isolated observer binding"),
+    installTicketId: ticketA,
     approvedInstallerRunSha256: ownerEvidence.approvedInstallerRunSha256,
     reviewedWorldMerge: ownerEvidence.reviewedWorldMerge,
     sourceScopeSha256: ownerEvidence.sourceScopeSha256,
@@ -192,6 +235,24 @@ try {
       format: "pem",
     }),
   };
+  const signingContext = ownerEvidence.signingContext(initialScope);
+  const intentA = observerPrerequisiteIntent(
+    signingContext.registration,
+    expiresAt,
+    ownerEvidence.protection,
+  );
+  signingContext.registration.authorizedManifestSha256 = intentA;
+  signingContext.os.run.display_title =
+    "Season 1 H0 observer installation " + intentA;
+  await assign(ticketA, ownerEvidence.approvedInstallerRunSha256, intentA);
+  const issuedA = await describeAllocatedObserverRun(
+    observerTemplate,
+    signingContext.registration,
+    signingContext.os,
+    expiresAt,
+    readAssignment,
+  );
+  const observerRegistration = issuedA.scoped;
   function installerEnvelope(reg) {
     const manifest = describeObserverInstall(observerTemplate, reg, expiresAt);
     return {
@@ -238,7 +299,11 @@ try {
     /INSTALL_UNVERIFIED/u,
   );
 
-  async function rejectedInstall(reg) {
+  async function rejectedInstall(config) {
+    const reg = {
+      ...config,
+      observerBindingSha256: deriveObserverInstallBinding(config),
+    };
     await assert.rejects(
       registrar.query(
         authorizeObserverInstall(observerTemplate, reg, installerEnvelope(reg)),
@@ -329,25 +394,21 @@ try {
   assert.equal(plan.productionAuthorized, false);
   // Same durable unique-slot semantics as the isolated Stage-0 broker.
   // This fixture DB models an external broker; the production CLI has none.
-  await admin.query("create database fixture_observer_claims");
-  await admin.query(
-    "create role fixture_claim_writer login noinherit nobypassrls",
-  );
-  const claimDb = open("h0_observer_fixture_admin", "fixture_observer_claims");
-  await claimDb.query(`create table slots (slot text primary key, manifest text not null);
-    grant insert, select on slots to fixture_claim_writer`);
-  const reserve = async () => {
+  const reserve = async (
+    run = ownerOptions.os.run,
+    scoped = observerRegistration,
+    manifest = plan.manifestSha256,
+  ) => {
     // A fresh connection represents a new contender or a restarted worker.
     const db = open("fixture_claim_writer", "fixture_observer_claims");
     const { rowCount } = await db.query(
-      `insert into slots values ($1,$2)
+      `insert into slots(slot,ticket,run_sha,manifest) values ($1,$2,$3,$4)
       on conflict do nothing returning slot`,
       [
-        "observer/" +
-          ownerOptions.os.run.id +
-          "/" +
-          ownerOptions.os.run.run_attempt,
-        plan.manifestSha256,
+        "observer/" + run.id + "/" + run.run_attempt,
+        scoped.installTicketId,
+        scoped.approvedInstallerRunSha256,
+        manifest,
       ],
     );
     return rowCount === 1;
@@ -436,7 +497,7 @@ try {
       claimAfterRestart: "READ_ONLY",
       submissions: submitted,
       lostAck: unknown.status,
-      independentReadbackRunAttribution: "UNKNOWN",
+      catalogWithoutBrokerRecord: "UNKNOWN",
       readbackRows490: before.simulationRows,
     }),
   );
@@ -479,9 +540,41 @@ try {
   );
   assert.deepEqual(await readProbe(), before);
 
-  const routineDefinitionsSha256 = await observe(
-    observer,
-    fingerprintH0ObserverRoutines,
+  // Generate the expected catalog definitions from the already-authorized SQL
+  // in a separate empty fixture DB, without executing either definer function.
+  await admin.query("create database fixture_observer_definitions");
+  const referenceDb = open(
+    "h0_observer_fixture_admin",
+    "fixture_observer_definitions",
+  );
+  async function referencePin(program) {
+    const tx = await referenceDb.connect();
+    try {
+      await tx.query("begin");
+      await tx.query("create schema world_v2");
+      for (const [name, tag] of [
+        ["h0_observer_target_and_ticket", "target"],
+        ["observe_season1_h0_enrollment", "observer"],
+      ]) {
+        const begin = "create function world_v2." + name + "() returns jsonb";
+        const end = "\n$" + tag + "$;";
+        const from = program.indexOf(begin),
+          to = program.indexOf(end, from);
+        assert(
+          from >= 0 && to > from && program.indexOf(begin, from + 1) === -1,
+        );
+        await tx.query(program.slice(from, to + end.length));
+      }
+      return await fingerprintH0ObserverRoutines(tx);
+    } finally {
+      await tx.query("rollback");
+      tx.release();
+    }
+  }
+  const routineDefinitionsSha256 = await referencePin(probeProgram);
+  assert.equal(
+    await observe(observer, fingerprintH0ObserverRoutines),
+    routineDefinitionsSha256,
   );
   const registration = {
     observer: {
@@ -510,6 +603,186 @@ try {
   });
   const createLocalObserver = (reg, pool = observer) =>
     createH0Observer(fixtureConnection(pool), reg);
+
+  const readConsumed = async (id) =>
+    observe(claimReader, async (tx) => {
+      const { rows } = await tx.query(
+        `select ticket::text as "installTicketId",run_sha as "runSha256",
+      manifest as "manifestSha256", claimed from slots where ticket=$1`,
+        [id],
+      );
+      if (rows.length !== 1) return null;
+      const { claimed, ...rest } = rows[0];
+      return { ...rest, consumedAt: claimed.toISOString() };
+    });
+  // Run B has its own legitimate allocation, native review and holder receipt.
+  // Simulate its worker disappearing after the claim, before submitting SQL.
+  const otherOs = structuredClone(planInput.os);
+  otherOs.run.id++;
+  const otherReg = structuredClone(planInput.registration);
+  otherReg.observerOwner.installTicketId = ticketB;
+  otherReg.authorizedManifestSha256 = observerPrerequisiteIntent(
+    otherReg,
+    expiresAt,
+    ownerEvidence.protection,
+  );
+  otherOs.run.display_title =
+    "Season 1 H0 observer installation " + otherReg.authorizedManifestSha256;
+  const { observerOwnerRunSha256 } =
+    await import("./run-world-v2-season1-h0-observer-owner.mjs");
+  const runB = observerOwnerRunSha256(
+    otherReg,
+    otherOs,
+    ownerEvidence.protection,
+  );
+  await assert.rejects(
+    assign(ticketA, runB, otherReg.authorizedManifestSha256),
+    { code: "23505" },
+  );
+  await assert.rejects(
+    describeAllocatedObserverRun(
+      observerTemplate,
+      otherReg,
+      otherOs,
+      expiresAt,
+      readAssignment,
+    ),
+  );
+  await assign(ticketB, runB, otherReg.authorizedManifestSha256);
+  const allocatedB = await describeAllocatedObserverRun(
+    observerTemplate,
+    otherReg,
+    otherOs,
+    expiresAt,
+    readAssignment,
+  );
+  otherReg.observerOwner = allocatedB.scoped;
+  const otherSigned = installerEnvelope(allocatedB.scoped);
+  const otherInput = await observerPlanArchive(
+    {
+      ...ownerOptions,
+      os: otherOs,
+      registration: otherReg,
+      signed: otherSigned,
+    },
+    ownerEvidence.protection,
+  );
+  const otherResult = observerPlanCli(otherInput);
+  assert.equal(otherResult.status, 0, otherResult.stderr);
+  const planB = JSON.parse(otherResult.stdout);
+  const pinB = await referencePin(
+    authorizeObserverInstall(observerTemplate, allocatedB.scoped, otherSigned),
+  );
+  assert.notEqual(pinB, routineDefinitionsSha256);
+  assert.notEqual(planB.programSha256, plan.programSha256);
+  assert.equal(
+    await reserve(
+      otherOs.run,
+      { ...allocatedB.scoped, installTicketId: ticketA },
+      planB.manifestSha256,
+    ),
+    false,
+  );
+  assert.equal(
+    await reserve(otherOs.run, allocatedB.scoped, planB.manifestSha256),
+    true,
+  );
+  const reconciliation = (
+    input,
+    reviewPlan,
+    read = readConsumed,
+    conn = fixtureConnection(observer),
+    functionPin = reviewPlan.manifestSha256 === plan.manifestSha256
+      ? routineDefinitionsSha256
+      : pinB,
+  ) =>
+    reconcileInstalledObserver({
+      ...input,
+      template: observerTemplate,
+      readConsumed: read,
+      getWorldEvidence: ownerOptions.get,
+      connection: conn,
+      readerRegistration: {
+        ...registration,
+        observerBindingSha256:
+          input.registration.observerOwner.observerBindingSha256,
+        observer: {
+          ...registration.observer,
+          prerequisiteManifestSha256: reviewPlan.manifestSha256,
+          routineDefinitionsSha256: functionPin,
+        },
+      },
+    });
+  assert.deepEqual(await reconciliation(planInput, plan), {
+    installation: "MATCHED",
+    companion: "ABSENT",
+    manifestSha256: plan.manifestSha256,
+  });
+  mock.timers.enable({ apis: ["Date"], now: Date.parse(expiresAt) + 1000 });
+  try {
+    assert.throws(
+      () =>
+        authorizeObserverInstall(
+          observerTemplate,
+          observerRegistration,
+          installerBundle,
+        ),
+      /INSTALL_UNVERIFIED/u,
+    );
+    assert.equal(
+      (await reconciliation(planInput, plan)).installation,
+      "MATCHED",
+    );
+  } finally {
+    mock.timers.reset();
+  }
+  const unconfirmed = { installation: "UNKNOWN" };
+  assert.deepEqual(await reconciliation(otherInput, planB), unconfirmed);
+  // Even if supplied A's catalog pin, B cannot match A's actual embedded marker.
+  assert.deepEqual(
+    await reconciliation(
+      otherInput,
+      planB,
+      readConsumed,
+      fixtureConnection(observer),
+      routineDefinitionsSha256,
+    ),
+    unconfirmed,
+  );
+  assert.deepEqual(
+    await reconciliation(otherInput, planB, () => readConsumed(ticketA)),
+    unconfirmed,
+  );
+  assert.deepEqual(
+    await reconciliation(planInput, plan, async () => null),
+    unconfirmed,
+  );
+  assert.deepEqual(
+    await reconciliation(
+      planInput,
+      plan,
+      readConsumed,
+      fixtureConnection(writer),
+    ),
+    unconfirmed,
+  );
+  assert.equal(submitted, 1);
+  console.log(
+    JSON.stringify({
+      fixtureOnly: true,
+      allocatedTickets: 2,
+      consumedTickets: 2,
+      submitted: 1,
+      lostAckInstaller: "MATCHED",
+      otherApprovedRun: "UNKNOWN",
+      reassignmentRejectedBeforeSigning: true,
+      independentDefinitionPins: 2,
+      afterExpiry: "READ_ONLY_MATCH",
+      missingReceipt: "UNKNOWN",
+      wrongReader: "UNKNOWN",
+      companion: "ABSENT",
+    }),
+  );
   assert.deepEqual(await createLocalObserver(registration).read(), {
     ...before,
     ticketRows: 0,
