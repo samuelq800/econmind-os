@@ -7,7 +7,11 @@ import {
   observerInstallAction,
 } from "./season1-h0-observer-github-evidence.mjs";
 import { season1H0ObserverWorldSource as source } from "./season1-490-verified-world-source.mjs";
-import { describeAllocatedObserverRun } from "./season1-h0-observer-approval.mjs";
+import {
+  describeAllocatedObserverRun,
+  observerManifestReviewComment,
+  observerManifestSha256,
+} from "./season1-h0-observer-approval.mjs";
 import { prepareScopedH0ObserverProgram } from "./run-world-v2-season1-h0-observer-owner.mjs";
 import {
   readEnrolledH0Observer,
@@ -204,6 +208,16 @@ export async function runObserverStage0({
   );
   const registration = { ...r, observerOwner: allocated.scoped };
   if (mode === "preflight") {
+    const comment = observerManifestReviewComment(
+      observerManifestSha256(allocated.manifest),
+    );
+    await appendOutput(
+      env.GITHUB_STEP_SUMMARY,
+      "### Season 1 H0 observer manifest review\n\n" +
+        "Preflight information only. A separate protected environment review is required.\n\n" +
+        `Expires at (UTC): ${allocated.manifest.expiresAt}\n\n` +
+        `\`\`\`text\n${comment}\n\`\`\`\n`,
+    );
     await appendOutput(
       env.GITHUB_OUTPUT,
       "environment=" +
