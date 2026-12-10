@@ -53,3 +53,34 @@ Ed25519 keys. They do not exercise the positive live probe against PostgreSQL cl
 the provider’s real permissions. Review the inactive SQL and run positive and
 negative isolated native PostgreSQL checks (including the H0 installer’s exact
 catalog/permission baseline) before any production enrollment.
+
+## Review decision when the platform grants PUBLIC control access
+
+In the verified production baseline the release ledger matched (23 rows), but
+`pg_control_system()` was executable by PostgreSQL PUBLIC. The direct DB-login
+candidate in this PR intentionally rejects that setting. Removing a grant only
+from the witness role does not override the effective PUBLIC grant. Do not
+change a global ACL, remove the check, or treat the baseline as an enrollment.
+
+A separately reviewed service-bound witness profile could leave these controls
+unaltered. Keep the PostgreSQL transport and signer in the isolated witness
+service, not the Actions job. The service has a distinct principal and signing
+key, and only exposes a fixed attestation operation. Its database identity must
+remain independent of the registrar, broker and receipt reader; the runtime has
+no production write credential or generic SQL API. Its authenticated database
+session is verified against the reviewed TLS route and the enrolled role OID,
+database and backend nonce. A read-only repeatable-read transaction runs a
+fixed query to compute the same physical-target fingerprint, the exact 23-row
+ledger digest and complete absent-prerequisites predicates. It returns no raw
+system identifier, catalog rows, credential, or caller-selected query result.
+
+The service must independently authenticate the Actions caller and verify the
+exact registered repository/workflow/main commit/first run attempt/native
+environment approval and signed manifest. Reject arbitrary digest requests:
+reconstruct the target, ticket, run and manifest bindings before signing, and
+refuse drift, denied access, unknown reads or observations older than one minute.
+Return only the existing Stage-0 signed witness envelope. This profile proves
+the job's usable surface is a narrow service, not that the underlying database
+role lacks privileges inherited from PUBLIC. Its isolation, approved signer,
+fixed SQL and rejection tests must be reviewed before any enrollment. No such
+production service or credential is enrolled by this PR.
