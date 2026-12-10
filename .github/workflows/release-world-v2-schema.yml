@@ -1,15 +1,15 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
+        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
         required: true
         type: string
       season1_manifest_sha256:
-        description: Exact signed manifest digest for the fixed Season 1 batch
+        description: Signed release manifest digest, or pre-dispatch intent digest for PLAN_WORLD_SEASON1_H0_OBSERVER
         required: false
         type: string
 
@@ -17,10 +17,33 @@ permissions:
   contents: read
 
 concurrency:
-  group: supabase-production
+  group: ${{ inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && 'world-season1-h0-native-plan' || 'supabase-production' }}
   cancel-in-progress: false
 
 jobs:
+  season1-observer-native-plan:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out the immutable caller
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Validate native observer run metadata without production access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEASON1_OBSERVER_INTENT_SHA256: ${{ inputs.season1_manifest_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run="$RUNNER_TEMP/season1-observer-native-run.json"
+          gh api "repos/samuelq800/econmind-os/actions/runs/$GITHUB_RUN_ID" > "$run"
+          gh api repos/samuelq800/econmind-os/branches/main --jq '.commit.sha'             | node scripts/check-season1-h0-observer-native-intake.mjs "$run"
+
   publish:
     if: inputs.confirmation == 'RELEASE_WORLD_V2'
     runs-on: ubuntu-latest

@@ -25,7 +25,11 @@ import {
   observerPrerequisiteIntent,
   verifyObserverApproval,
 } from "./season1-h0-observer-approval.mjs";
-import { reconcileInstalledObserver } from "./season1-h0-observer-prerequisite-review.mjs";
+import { readEnrolledH0Observer } from "./season1-h0-observer-protected-handoff.mjs";
+import {
+  collectH0ObserverGitHubEvidence,
+  submitH0ObserverFromProtectedGitHubRun,
+} from "./season1-h0-observer-github-evidence.mjs";
 const [worldPath, builtWorldPath, container, ...extra] = process.argv.slice(2);
 assert(worldPath && builtWorldPath && !extra.length);
 const world = path.resolve(worldPath);
@@ -447,7 +451,77 @@ try {
         "insert into slots(slot,ticket,run_sha,manifest,approval) values (:'slot',:'ticket',:'run',:'manifest',:'approval') on conflict do nothing returning slot;\n",
       );
     });
-  const submit = () => runScopedH0ObserverOwner(ownerOptions);
+  // Serve fixture GitHub responses through the same narrow evidence loader
+  // used by the protected handoff, rather than passing an assembled OS proof.
+  const gitRepo = "/repos/samuelq800/econmind-os";
+  const environmentRoute = gitRepo + "/environments/supabase-production";
+  const nativeRun = ownerOptions.os.run;
+  const nativeRunRoute = gitRepo + "/actions/runs/" + nativeRun.id;
+  const approvalRoute = nativeRunRoute + "/approvals";
+  const liveGitHub = new Map([
+    [
+      gitRepo + "/branches/main",
+      { name: "main", commit: { sha: ownerOptions.os.mainCommit } },
+    ],
+    [nativeRunRoute, nativeRun],
+    [environmentRoute, ownerOptions.os.environment],
+    [
+      environmentRoute + "/deployment-branch-policies?per_page=100",
+      ownerOptions.os.branchPolicies,
+    ],
+    [approvalRoute, ownerOptions.os.approvals],
+  ]);
+  const gitHubGet = async (route) => {
+    assert(liveGitHub.has(route), route);
+    return structuredClone(liveGitHub.get(route));
+  };
+  const nativeEnv = {
+    GITHUB_REPOSITORY: "samuelq800/econmind-os",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_WORKFLOW_REF:
+      "samuelq800/econmind-os/" + nativeRun.path + "@refs/heads/main",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_RUN_ATTEMPT: String(nativeRun.run_attempt),
+    GITHUB_RUN_ID: String(nativeRun.id),
+    GITHUB_ACTOR_ID: String(nativeRun.actor.id),
+    GITHUB_SHA: nativeRun.head_sha,
+    SEASON1_OBSERVER_INTENT_SHA256:
+      ownerOptions.registration.authorizedManifestSha256,
+  };
+  const preflight = await collectH0ObserverGitHubEvidence({
+    env: nativeEnv,
+    get: gitHubGet,
+  });
+  const protectedOptions = {
+    ...ownerOptions,
+    os: undefined,
+    env: nativeEnv,
+    priorProtection: preflight.protection,
+    githubGet: gitHubGet,
+    ledger: { readAssignment, consumeTicket: ownerOptions.consumeTicket },
+  };
+  await assert.rejects(
+    submitH0ObserverFromProtectedGitHubRun({
+      ...protectedOptions,
+      githubGet: (route) => (route === approvalRoute ? [] : gitHubGet(route)),
+      acquireCredential: async () =>
+        assert.fail("must not acquire credentials without native approval"),
+    }),
+    /EXACT_NATIVE_APPROVAL_UNVERIFIED/u,
+  );
+  await assert.rejects(
+    submitH0ObserverFromProtectedGitHubRun({
+      ...protectedOptions,
+      acquireCredential: async () =>
+        assert.fail("must not acquire credentials"),
+      ledger: {
+        ...protectedOptions.ledger,
+        readAssignment: async () => null,
+      },
+    }),
+    /TICKET_ASSIGNMENT_UNVERIFIED/u,
+  );
+  const submit = () => submitH0ObserverFromProtectedGitHubRun(protectedOptions);
   const contenders = await Promise.all([submit(), submit()]);
   const unknown = contenders[0];
   assert(
@@ -733,10 +807,10 @@ try {
       ? routineDefinitionsSha256
       : pinB,
   ) =>
-    reconcileInstalledObserver({
+    readEnrolledH0Observer({
       ...input,
       template: observerTemplate,
-      readConsumed: read,
+      witness: { readConsumed: read },
       getWorldEvidence: ownerOptions.get,
       connection: conn,
       readerRegistration: {
