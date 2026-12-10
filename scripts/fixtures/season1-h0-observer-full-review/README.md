@@ -6,8 +6,10 @@ This fixture excludes all production services and requires a fresh, isolated, ex
 
 1. Obtain a public checkout of World commit `c809a0e2b5ddb54ac577faada9c19f729e4e6a53`, unmodified. Only its database/migrations manifest + artifacts and database/proposals/season1-h0-observer/install.sql are read.
 2. Start a **fresh** disposable PostgreSQL 17.12 cluster with superuser `fixture_admin`, synthetic dummy password `disposable-admin-test`, database `postgres`, localhost only and port 57483; `pg_hba.conf` must use `scram-sha-256`, not trust. Use `h0.observer_commission_fixture=isolated-only`, `log_statement=all`, `log_parameter_max_length=0`, and `log_parameter_max_length_on_error=0`. The test fails before creating anything if it cannot verify the marker, major version, and empty World schema. Use native PG binaries (for example PostgreSQL installed directly, or the existing project’s disposable native PostgreSQL container).
-3. Run `node scripts/fixtures/season1-h0-observer-full-review/full-world-test.cjs /absolute/path/to/node_modules/pg /absolute/path/to/world-checkout /absolute/path/to/disposable/postgres.log`.
+3. Run `node scripts/fixtures/season1-h0-observer-full-review/full-world-test.mjs /absolute/path/to/node_modules/pg/lib/index.js /absolute/path/to/world-checkout /absolute/path/to/disposable/postgres.log`.
 4. Stop/discard the local cluster. Do not upload its database, process details, or log. This folder carries only the scrubbed result and test source. Dummy fixture passwords are not reused credentials; the tested observer password and verifier are randomly generated in memory per run.
+
+CI also runs this fixture as the separate “Verify full World observer via native SCRAM” step of the existing observer-receipt job. It reuses the hash-pinned image and checkouts in a separate, host-loopback-only SCRAM container. PostgreSQL logs are captured only in memory to assert redaction and are neither printed nor uploaded.
 
 ## Sanitized result
 
