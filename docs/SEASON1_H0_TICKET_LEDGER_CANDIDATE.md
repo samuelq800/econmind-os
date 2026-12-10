@@ -44,3 +44,23 @@ cannot substitute for its scoped Management API credential and independent
 attestation. Verify the live owner's session/transaction evidence, the native
 approval and signed bundle, the independent ticket witness, and the readback
 connection separately. Do not put plaintext credentials in Git.
+
+## Bound-connection candidate
+
+The bound adapter accepts two separately authenticated connection handles
+and a trusted registration containing the exact login names, PostgreSQL
+role OIDs, database, and SHA-256 of the approved claim routine definition.
+Each operation verifies its session before its fixed SQL. The claim session
+can call the claim routine but cannot read or modify the tables directly.
+The witness session starts a read-only transaction, can read both tables, and
+cannot call the claim routine or modify either table. The receipt-facing
+interface contains only the witness read call. Registration, role enrollment,
+pool opening and deployment remain outside this adapter.
+
+The second disposable PGlite test checks real SQL catalog privileges,
+separate role identities, duplicate claim rejection, and readback; the
+fixture simulates the login identities and does not prove live TLS.
+
+```sh
+node scripts/test-season1-h0-bound-ticket-ledger.mjs /absolute/path/to/pglite/dist/index.js
+```
