@@ -100,7 +100,7 @@ younger than 60 seconds, and checks the signature before returning it.
 node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs
 ```
 
-Ordinary PR CI runs these 24 Node cases and the disposable PGlite ACL
+Ordinary PR CI runs these 24 service/collector and 28 OIDC Node cases and the disposable PGlite ACL
 rehearsal in the observer job. It does not attest a live provider: authentication,
 GitHub approval retrieval and the fixed PostgreSQL probe remain explicit
 provider callbacks in the implementation, exercised only with mocks.
@@ -115,3 +115,27 @@ provider, not merely claims returned from a test callback.
 Green runs from before the CI wiring did not execute the focused witness suites.
 Require the named witness-contract step and disposable database step from the
 new pull-request head before describing the hosted checks as verified.
+
+### GitHub Actions OIDC adapter candidate
+
+`scripts/season1-h0-witness-actions-oidc.mjs` verifies RS256 via the single
+official issuer and bounded HTTPS JWKS endpoint. It pins the reviewed exact
+subject/audience, immutable environment node ID, repository/owner IDs, main
+ref, workflow source SHA, approved dispatcher, first run and protected job
+`check_run_id`. The service must enroll those run/job facts from independent
+native records; the JWT cannot choose them or substitute for native approval.
+The exact GitHub subject is an enrollment input, not assumed from a legacy
+format. Key URLs in headers, wrong/ambiguous keys, invalid windows and mismatched
+caller bindings fail closed.
+
+```sh
+node --test scripts/test-season1-h0-witness-actions-oidc.mjs
+```
+
+The 28 cases use generated local RSA keys, not GitHub identity tokens. They
+validate the adapter independently of the approved GitHub job, live private
+routing or secrets. The commitment to a native check-run ID does not by itself
+look up that job in GitHub; the enrolling provider must authenticate and verify
+the unique actual `observer-protected` check run separately.
+See [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
+and [issuer discovery](https://token.actions.githubusercontent.com/.well-known/openid-configuration).
