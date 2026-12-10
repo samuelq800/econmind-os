@@ -51,7 +51,13 @@ describe("World V2 isolated release publisher", () => {
     expect(recoveryVerifier).toContain("EXPECTED_RELEASE_METADATA_MATCH");
 
     expect(workflow).toContain("workflow_dispatch:");
-    expect(workflow).toContain("group: supabase-production");
+    expect(workflow).toContain(
+      [
+        "concurrency:",
+        "  group: ${{ inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && 'world-season1-h0-native-plan' || 'supabase-production' }}",
+        "  cancel-in-progress: false",
+      ].join("\n"),
+    );
     expect(workflow).toContain('test "$RELEASE_CONFIRMATION" = "RELEASE_WORLD_V2"');
     expect(workflow).toContain('test "$SUPABASE_PROJECT_REF" = "vimksjrhaxdpnkvgsavz"');
     expect(workflow).toContain("WORLD_V2_RELEASE_SOURCE_COMMIT");
