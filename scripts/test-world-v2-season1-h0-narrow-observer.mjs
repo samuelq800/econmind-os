@@ -25,7 +25,10 @@ import {
   observerPrerequisiteIntent,
   verifyObserverApproval,
 } from "./season1-h0-observer-approval.mjs";
-import { reconcileInstalledObserver } from "./season1-h0-observer-prerequisite-review.mjs";
+import {
+  readEnrolledH0Observer,
+  submitEnrolledH0Observer,
+} from "./season1-h0-observer-protected-handoff.mjs";
 const [worldPath, builtWorldPath, container, ...extra] = process.argv.slice(2);
 assert(worldPath && builtWorldPath && !extra.length);
 const world = path.resolve(worldPath);
@@ -447,7 +450,23 @@ try {
         "insert into slots(slot,ticket,run_sha,manifest,approval) values (:'slot',:'ticket',:'run',:'manifest',:'approval') on conflict do nothing returning slot;\n",
       );
     });
-  const submit = () => runScopedH0ObserverOwner(ownerOptions);
+  const protectedOptions = {
+    ...ownerOptions,
+    ledger: { readAssignment, consumeTicket: ownerOptions.consumeTicket },
+  };
+  await assert.rejects(
+    submitEnrolledH0Observer({
+      ...protectedOptions,
+      acquireCredential: async () =>
+        assert.fail("must not acquire credentials"),
+      ledger: {
+        ...protectedOptions.ledger,
+        readAssignment: async () => null,
+      },
+    }),
+    /TICKET_ASSIGNMENT_UNVERIFIED/u,
+  );
+  const submit = () => submitEnrolledH0Observer(protectedOptions);
   const contenders = await Promise.all([submit(), submit()]);
   const unknown = contenders[0];
   assert(
@@ -733,10 +752,10 @@ try {
       ? routineDefinitionsSha256
       : pinB,
   ) =>
-    reconcileInstalledObserver({
+    readEnrolledH0Observer({
       ...input,
       template: observerTemplate,
-      readConsumed: read,
+      witness: { readConsumed: read },
       getWorldEvidence: ownerOptions.get,
       connection: conn,
       readerRegistration: {
