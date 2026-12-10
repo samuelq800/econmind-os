@@ -14,6 +14,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  observer-install-receipt:
+    name: Fixed observer approval and independent PostgreSQL receipt
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c809a0e2b5ddb54ac577faada9c19f729e4e6a53
+          path: observer-source
+          persist-credentials: false
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 4831f00cb0006141f19d28a1e8b51dd0dbabbefd
+          path: frozen-runtime
+          persist-credentials: false
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061
+        with:
+          version: "12.3.4"
+          package_json_file: frozen-runtime/package.json
+          run_install: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "24.20.0"
+      - name: Build the pinned fixture database driver
+        working-directory: frozen-runtime
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @econmind/core build
+          pnpm --filter @econmind/world-worker build
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "24.22.1"
+      - name: Verify one native approval from CLI planning through independent receipt
+        run: |
+          set -euo pipefail
+          image=postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          container="season1-h0-observer-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker pull "$image"
+          docker run --pull never --detach --name "$container" --publish 127.0.0.1::5432 \
+            --label purpose=season1-h0-narrow-observer-only --env POSTGRES_HOST_AUTH_METHOD=trust \
+            --env POSTGRES_USER=h0_observer_fixture_admin --env POSTGRES_DB=postgres "$image" >/dev/null
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker exec "$container" bash -c \
+            'for n in {1..30}; do pg_isready -h 127.0.0.1 -U h0_observer_fixture_admin >/dev/null && exit 0; sleep 1; done; exit 1'
+          node scripts/test-world-v2-season1-h0-narrow-observer.mjs observer-source frozen-runtime "$container"
+
   credential-editor-database:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -568,11 +623,16 @@ jobs:
             '/docs/reports/world-connection/season1-adr21-conversion/review-package/' \
             '/docs/reports/world-connection/season1-opening-data-490/manifest.json' \
             '/docs/governance/forward-corrections/234.json' \
+            '/.github/workflows/season1-fixed-h0-review.yml' \
+            '/tests/support/season1-fixed-h0-observer-fixture.mjs' \
+            '/tests/support/season1-fixed-h0-companion-fixture.mjs' \
+            '/tests/support/season1-fixed-h0-postgres.mjs' \
             '/scripts/season1-fixed-h0-enrollment.mjs'
           git -C "$world_source" fetch --depth=1 --filter=blob:none origin "${source_commits[@]}"
           git -C "$world_source" checkout --detach --quiet "${source_commits[2]}"
           node scripts/test-world-v2-season1-native-source-bindings.mjs "$world_source"
           node scripts/test-world-v2-season1-h0-managed-enrollment.mjs "$world_source"
+          node scripts/test-world-v2-observer-prerequisite-review.mjs "$world_source"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

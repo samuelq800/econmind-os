@@ -436,6 +436,16 @@ export async function runSeason1ReleaseCli({
   writeReceipt = (value) => process.stdout.write(value),
 } = {}) {
   const [mode, operation] = args;
+  if (operation === "provision-h0-observer") {
+    if (args.length !== 2 || mode !== "review-plan")
+      fail("SEASON1_OBSERVER_PREREQUISITE_NOT_REGISTERED");
+    const { reviewArchivedObserverPlan } =
+      await import("./season1-h0-observer-prerequisite-review.mjs");
+    writeReceipt(
+      JSON.stringify(await reviewArchivedObserverPlan(process.stdin)) + "\n",
+    );
+    return;
+  }
   const h0 = operation === "initialize-h0";
   const enrollH0 = operation === "enroll-h0";
   const managed = operation === "install" ? forwardRelease : null;

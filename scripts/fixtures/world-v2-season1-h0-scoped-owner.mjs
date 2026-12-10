@@ -8,7 +8,10 @@ import { validateProtection } from "../check-world-v2-season1-install-protection
 import { forward490Canonical as canonical } from "../season1-490-forward.mjs";
 import { season1SimulationSource as fixed } from "../world-v2-season1-490-install-review.mjs";
 import { h0ObserverOwnerCredentialDomain } from "../world-v2-managed-registrar.mjs";
-import { observerOwnerRunSha256 } from "../run-world-v2-season1-h0-observer-owner.mjs";
+import {
+  observerOwnerRunSha256,
+  observerPrerequisiteIntent,
+} from "../season1-h0-observer-approval.mjs";
 import {
   observerInstallSigningBytes,
   observerOwnerPurpose,
@@ -25,6 +28,7 @@ export function observerOwnerFixture(worldRoot) {
     candidateSha256: hash("isolated only"),
   });
   const { os, world } = native;
+  os.run.created_at = new Date(Date.now() - 1000).toISOString();
   const protection = validateProtection(os.environment, os.branchPolicies, {
     environmentId: os.environment.id,
   });
@@ -124,14 +128,46 @@ export function observerOwnerFixture(worldRoot) {
     approvedInstallerRunSha256,
     reviewedWorldMerge: merge,
     sourceScopeSha256,
-    options(scoped, signed, request, credentialOverrides = {}) {
+    signingContext(scoped) {
+      return structuredClone({
+        registration: { ...registration, observerOwner: scoped },
+        os,
+      });
+    },
+    options(scoped, signed, request, credentialOverrides = {}, dispatch) {
       const manifestSha256 = hash(observerInstallSigningBytes(signed.manifest));
+      const reg = {
+        ...(dispatch?.registration ?? registration),
+        observerOwner: scoped,
+      };
+      const nativeOs = dispatch?.os ?? os;
+      const intent = observerPrerequisiteIntent(
+        reg,
+        signed.manifest.expiresAt,
+        protection,
+      );
+      // In the PG test the run already exists at allocation. Do not rewrite it.
+      const run = dispatch
+        ? nativeOs.run
+        : {
+            ...nativeOs.run,
+            display_title: "Season 1 H0 observer installation " + intent,
+          };
+      if (dispatch) assert.equal(reg.authorizedManifestSha256, intent);
+      const approval = {
+        state: "approved",
+        user: nativeOs.approvals[0].user,
+        environments: [
+          { id: nativeOs.environment.id, name: nativeOs.environment.name },
+        ],
+        comment: "Season1-H0-Observer-Manifest-SHA256: " + manifestSha256,
+      };
       const bearer = "sbp_fc" + "disposable_owner_fixture_only";
       const claims = {
         schemaVersion: "season1-h0-observer-owner-credential-v1",
         purpose: observerOwnerPurpose,
         protection,
-        approvedInstallerRunSha256,
+        approvedInstallerRunSha256: scoped.approvedInstallerRunSha256,
         registrarOid: scoped.registrarOid,
         ownerBypassRls: true,
         systemFingerprintDelegable: false,
@@ -144,7 +180,7 @@ export function observerOwnerFixture(worldRoot) {
         sessionRoleReset: true,
         superuser: false,
         topLevelTransactionVerified: true,
-        runId: String(os.run.id),
+        runId: String(run.id),
         runAttempt: 1,
         targetSha256: scoped.targetSha256,
         manifestSha256,
@@ -155,18 +191,8 @@ export function observerOwnerFixture(worldRoot) {
       };
       return {
         signed,
-        registration: {
-          ...registration,
-          authorizedManifestSha256: manifestSha256,
-          observerOwner: scoped,
-        },
-        os: {
-          ...os,
-          run: {
-            ...os.run,
-            display_title: `Season 1 H0 scoped owner prerequisite ${manifestSha256}`,
-          },
-        },
+        registration: { ...reg, authorizedManifestSha256: intent },
+        os: { ...nativeOs, run, approvals: [approval] },
         get: async (url) => {
           assert(evidence.has(url), url);
           return evidence.get(url);
