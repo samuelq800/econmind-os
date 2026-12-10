@@ -17,6 +17,10 @@ import {
 
 const environmentId = 29683682828;
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+export const observerManifestSha256 = (manifest) =>
+  digest(observerInstallSigningBytes(manifest));
+export const observerManifestReviewComment = (sha256) =>
+  `Season1-H0-Observer-Manifest-SHA256: ${sha256}`;
 const hex = /^[0-9a-f]{64}$/u;
 function requireProof(condition) {
   if (!condition)
@@ -194,12 +198,11 @@ export function verifyObserverApproval(
       (env) => env.id === environmentId && env.name === "supabase-production",
     ),
   );
-  const manifestSha256 = digest(observerInstallSigningBytes(manifest));
+  const manifestSha256 = observerManifestSha256(manifest);
   requireApprovalWindow(os.run.created_at, manifest.expiresAt, authorizedAt);
   requireProof(
     relevant.length === 1 &&
-      relevant[0].comment ===
-        `Season1-H0-Observer-Manifest-SHA256: ${manifestSha256}`,
+      relevant[0].comment === observerManifestReviewComment(manifestSha256),
   );
   const nativeApprovalSha256 = digest(
     canonical({
