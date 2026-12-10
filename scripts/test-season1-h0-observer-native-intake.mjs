@@ -80,6 +80,8 @@ const environmentRoute = repo + "/environments/supabase-production";
 const approvalRoute = repo + "/actions/runs/10001/approvals";
 function protectedFixture() {
   const { env, run, mainCommit } = fixture();
+  env.SEASON1_OBSERVER_ACTION = "PROVISION_FIXED_H0_OBSERVER";
+  env.GITHUB_JOB = "observer-preflight";
   const protection = {
     id: 29683682828,
     name: "supabase-production",
@@ -133,6 +135,7 @@ test("preflight and post-gate evidence read the same native run", async () => {
   assert.equal(preflight.environment, "supabase-production");
   assert.match(preflight.protection, /^[a-f0-9]{64}$/u);
   assert.equal(data.calls.includes(approvalRoute), false);
+  data.env.GITHUB_JOB = "observer-protected";
   const result = await collectH0ObserverGitHubEvidence({
     ...data,
     priorProtection: preflight.protection,
@@ -145,6 +148,7 @@ test("preflight and post-gate evidence read the same native run", async () => {
 test("changed protection stops before reading approval", async () => {
   const data = protectedFixture();
   const preflight = await collectH0ObserverGitHubEvidence(data);
+  data.env.GITHUB_JOB = "observer-protected";
   data.protection.protection_rules[1].id = 4;
   await assert.rejects(
     collectH0ObserverGitHubEvidence({
@@ -166,6 +170,7 @@ test("a route-like run ID is refused before any request", async () => {
 test("missing preflight or stale main never reaches the protected handoff", async () => {
   const data = protectedFixture();
   const preflight = await collectH0ObserverGitHubEvidence(data);
+  data.env.GITHUB_JOB = "observer-protected";
   const never = async () => assert.fail("credential callback was invoked");
   await assert.rejects(
     submitH0ObserverFromProtectedGitHubRun({
@@ -194,6 +199,7 @@ test("missing preflight or stale main never reaches the protected handoff", asyn
 test("a different valid intent cannot reuse a preflight hash", async () => {
   const data = protectedFixture();
   const preflight = await collectH0ObserverGitHubEvidence(data);
+  data.env.GITHUB_JOB = "observer-protected";
   const changed = "c".repeat(64);
   data.env.SEASON1_OBSERVER_INTENT_SHA256 = changed;
   data.responses.get(repo + "/actions/runs/10001").display_title =
@@ -206,4 +212,19 @@ test("a different valid intent cannot reuse a preflight hash", async () => {
     /PROTECTION_CHANGED/u,
   );
   assert.equal(data.calls.includes(approvalRoute), false);
+});
+
+test("the same title and intent from a different native run cannot reuse the preflight", async () => {
+  const data = protectedFixture();
+  const pre = await collectH0ObserverGitHubEvidence(data);
+  const runRoute = repo + "/actions/runs/";
+  const next = { ...data.responses.get(runRoute + "10001"), id: 10002 };
+  data.env.GITHUB_RUN_ID = String(next.id);
+  data.env.GITHUB_JOB = "observer-protected";
+  data.responses.set(runRoute + next.id, next);
+  await assert.rejects(
+    collectH0ObserverGitHubEvidence({ ...data, priorProtection: pre.protection }),
+    /PROTECTION_CHANGED/u,
+  );
+  assert.ok(!data.calls.some((route) => route.endsWith("/approvals")));
 });

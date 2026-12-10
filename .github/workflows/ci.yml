@@ -635,6 +635,7 @@ jobs:
           node scripts/test-world-v2-season1-native-source-bindings.mjs "$world_source"
           node scripts/test-world-v2-season1-h0-managed-enrollment.mjs "$world_source"
           node scripts/test-world-v2-observer-prerequisite-review.mjs "$world_source"
+          node scripts/test-season1-observer-stage0.mjs "$world_source"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

@@ -1,4 +1,8 @@
 /** The protected OS release path. Fixed inputs and RPCs only. */
+import {
+  season1ObserverStage0,
+  runObserverStage0,
+} from "./season1-observer-stage0.mjs";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -425,6 +429,7 @@ export async function runSeason1ReleaseCli({
       h0ManagedEnrollment.registration,
     ),
   },
+  observerStage0 = season1ObserverStage0,
   openH0EnrollmentObserver = null,
   createProvider = github,
   openConnection = protectedConnection,
@@ -437,6 +442,16 @@ export async function runSeason1ReleaseCli({
 } = {}) {
   const [mode, operation] = args;
   if (operation === "provision-h0-observer") {
+    if (args.length === 2 && ["preflight", "execute"].includes(mode)) {
+      return runObserverStage0({
+        mode,
+        release: observerStage0,
+        env,
+        createProvider,
+        appendOutput,
+        writeReceipt,
+      });
+    }
     if (args.length !== 2 || mode !== "review-plan")
       fail("SEASON1_OBSERVER_PREREQUISITE_NOT_REGISTERED");
     const { reviewArchivedObserverPlan } =
