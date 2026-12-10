@@ -3,6 +3,18 @@
 -- Run any later approved enrollment through a protected, reviewed release;
 -- this proposal is not the observer installer or evidence of live enrollment.
 begin;
+-- Do not change the host's system-wide function ACL to make enrollment pass.
+do $readonly_boundary$
+begin
+  if exists (
+    select from pg_catalog.pg_proc p,
+      lateral pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+    where p.oid=pg_catalog.to_regprocedure('pg_catalog.pg_control_system()')
+      and a.grantee=0 and a.privilege_type='EXECUTE'
+  ) then raise exception 'SEASON1_H0_WITNESS_PUBLIC_CONTROL_EXECUTE'; end if;
+end
+$readonly_boundary$;
+
 create role world_v2_stage0_catalog_witness login noinherit nosuperuser
   nobypassrls nocreaterole nocreatedb noreplication password null;
 create schema season1_h0_witness authorization postgres;
