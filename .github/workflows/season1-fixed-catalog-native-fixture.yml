@@ -1,0 +1,39 @@
+name: Isolated Stage-0 fixed catalog PostgreSQL fixture
+on:
+  pull_request:
+    branches: [draft/season1-h0-independent-catalog-witness]
+permissions:
+  contents: read
+jobs:
+  fixed-catalog-native:
+    if: github.event.pull_request.head.ref == 'draft/stage0-fixed-catalog-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c809a0e2b5ddb54ac577faada9c19f729e4e6a53
+          path: world-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - name: Run fixed witness contract over local verified TLS
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fixed-catalog-deps" --ignore-scripts --no-audit --no-fund pg@8.16.3
+          scratch=$(mktemp -d "$RUNNER_TEMP/fixed-catalog.XXXXXX")
+          trap 'docker rm -f fixed-catalog-pg >/dev/null 2>&1 || true; rm -rf "$scratch"' EXIT
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=fixed-catalog-fixture -addext 'subjectAltName=IP:127.0.0.1' -keyout "$scratch/server.key" -out "$scratch/server.crt" 2>/dev/null
+          docker run -d --name fixed-catalog-pg -p 127.0.0.1:57483:5432 -e POSTGRES_USER=fixture_admin -e POSTGRES_PASSWORD=disposable-local-fixture -e POSTGRES_DB=postgres -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 postgres:17.12 -c h0.probe_fixture=disposable-fixed-probe
+          for attempt in {1..30}; do docker exec fixed-catalog-pg pg_isready -h 127.0.0.1 -U fixture_admin -d postgres && break; sleep 1; done
+          docker cp "$scratch/server.crt" fixed-catalog-pg:/var/lib/postgresql/data/server.crt
+          docker cp "$scratch/server.key" fixed-catalog-pg:/var/lib/postgresql/data/server.key
+          docker exec --user root fixed-catalog-pg sh -ec 'chown postgres:postgres "$PGDATA/server.crt" "$PGDATA/server.key"; chmod 0600 "$PGDATA/server.key"'
+          docker exec fixed-catalog-pg psql -U fixture_admin -d postgres -v ON_ERROR_STOP=1 -c 'alter system set ssl=on'
+          docker restart fixed-catalog-pg
+          for attempt in {1..30}; do docker exec fixed-catalog-pg pg_isready -h 127.0.0.1 -U fixture_admin -d postgres && break; sleep 1; done
+          node scripts/test-season1-h0-witness-fixed-catalog-provider.mjs
+          node scripts/test-season1-h0-witness-fixed-catalog-native.mjs "$RUNNER_TEMP/fixed-catalog-deps/node_modules/pg" "$PWD/world-source" "$scratch/server.crt"
