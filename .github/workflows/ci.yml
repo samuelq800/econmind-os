@@ -57,6 +57,10 @@ jobs:
           node-version: "24.22.1"
       - name: Verify fail-closed native GitHub evidence
         run: node --test scripts/test-season1-h0-observer-native-intake.mjs scripts/test-season1-h0-observer-protected-handoff.mjs scripts/test-season1-h0-observer-enrolled-executor.mjs scripts/test-season1-stage0-signed-preflight-evidence.mjs
+      - name: Verify private immutable observer archive and original readback
+        run: |
+          env -i PATH="$PATH" node scripts/test-season1-h0-observer-independent-reconcile.mjs observer-source
+          env -i PATH="$PATH" node scripts/test-season1-h0-observer-private-recovery-archive.mjs observer-source
       - name: Verify separately bound ticket identities in disposable PostgreSQL
         run: |
           set -euo pipefail
