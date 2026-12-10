@@ -61,6 +61,8 @@ export function observerPrerequisiteIntent(
         registration.executorPolicySha256,
       ].every((v) => hex.test(v ?? "")) &&
       validObserverTicketId(scoped.installTicketId) &&
+      (scoped.ticketLedgerBindingSha256 === undefined ||
+        hex.test(scoped.ticketLedgerBindingSha256)) &&
       typeof scoped.issuerPublicKeyPem === "string" &&
       Number.isFinite(Date.parse(expiresAt)) &&
       new Date(expiresAt).toISOString() === expiresAt,
@@ -81,6 +83,9 @@ export function observerPrerequisiteIntent(
       executorPolicySha256: registration.executorPolicySha256,
       targetSha256: scoped.targetSha256,
       installTicketId: scoped.installTicketId,
+      ...(scoped.ticketLedgerBindingSha256 === undefined
+        ? {}
+        : { ticketLedgerBindingSha256: scoped.ticketLedgerBindingSha256 }),
       expiresAt,
     }),
   );

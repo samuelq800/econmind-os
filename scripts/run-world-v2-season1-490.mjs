@@ -375,7 +375,7 @@ function github(token) {
   };
 }
 
-async function protectedConnection(sourceRoot, options) {
+export async function openSeason1ProtectedConnection(sourceRoot, options) {
   const { Pool, PostgresSqlDatabase } = await runtime(sourceRoot);
   let session;
   const pool = new Pool(
@@ -427,7 +427,7 @@ export async function runSeason1ReleaseCli({
   },
   openH0EnrollmentObserver = null,
   createProvider = github,
-  openConnection = protectedConnection,
+  openConnection = openSeason1ProtectedConnection,
   managedRequest = globalThis.fetch,
   appendOutput = (file, value) =>
     import("node:fs/promises").then(({ appendFile }) =>
