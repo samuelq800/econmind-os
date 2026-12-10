@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: "24.22.1"
+          package-manager-cache: false
       - name: Verify fixed transaction ordering and 18 fail-closed scenarios
         run: |
           node scripts/fixtures/season1-h0-observer-transaction-wiring/fixed-fixture-transaction.test.mjs \
