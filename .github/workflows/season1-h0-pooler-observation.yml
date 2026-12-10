@@ -1,0 +1,30 @@
+name: Season 1 H0 pooler observation (no credentials)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    paths:
+      - .github/workflows/season1-h0-pooler-observation.yml
+
+permissions: {}
+
+jobs:
+  observe:
+    if: github.repository == 'samuelq800/econmind-os' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'draft/season1-h0-ticket-ledger-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Observe pooler DNS from the hosted runner
+        shell: bash
+        run: getent ahostsv4 aws-0-ap-northeast-1.pooler.supabase.com
+      - name: Observe PostgreSQL TLS without authenticating
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=aws-0-ap-northeast-1.pooler.supabase.com
+          timeout 15 openssl s_client -starttls postgres \
+            -connect "$host:5432" -servername "$host" \
+            -verify_hostname "$host" -verify_return_error \
+            -CApath /etc/ssl/certs -brief </dev/null
+          echo 'System trust and hostname probe only; no login, project proof, release CA pin, database writes, or backend-session check.'
