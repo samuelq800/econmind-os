@@ -1,11 +1,11 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
+        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
         required: true
         type: string
       season1_manifest_sha256:
@@ -230,4 +230,72 @@ jobs:
         with:
           name: world-season1-protected-receipt-${{ inputs.confirmation }}
           path: ${{ runner.temp }}/season1-independent-receipt.json
+          if-no-files-found: error
+
+  observer-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.check.outputs.environment }}
+      protection: ${{ steps.check.outputs.protection }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version-file: .node-version
+      - id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_OBSERVER_ACTION: ${{ inputs.confirmation }}
+          SEASON1_OBSERVER_INTENT_SHA256: ${{ inputs.season1_manifest_sha256 }}
+        run: node scripts/run-world-v2-season1-490.mjs preflight provision-h0-observer
+
+  observer-protected:
+    needs: observer-preflight
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && needs.observer-preflight.outputs.environment == 'supabase-production' && needs.observer-preflight.outputs.protection != ''
+    environment: ${{ needs.observer-preflight.outputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version-file: .node-version
+      - name: Install only the fixed observer and require independent readback
+        id: install
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_OBSERVER_ACTION: ${{ inputs.confirmation }}
+          SEASON1_OBSERVER_INTENT_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_STAGE0_PROTECTION: ${{ needs.observer-preflight.outputs.protection }}
+        run: |
+          set -euo pipefail
+          rc=0
+          receipt="$RUNNER_TEMP/observer-receipt.json"
+          node scripts/run-world-v2-season1-490.mjs execute provision-h0-observer > "$receipt" || rc=$?
+          if jq -es 'length == 1 and (.[0] | .operation == "provision-h0-observer" and (.installation == "MATCHED" or .installation == "UNKNOWN"))' "$receipt" >/dev/null; then
+            echo 'receipt=present' >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.install.outputs.receipt == 'present'
+        with:
+          name: fixed-observer-stage0-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/observer-receipt.json
           if-no-files-found: error
