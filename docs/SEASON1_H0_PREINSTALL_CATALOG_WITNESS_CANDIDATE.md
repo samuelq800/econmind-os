@@ -84,3 +84,23 @@ the job's usable surface is a narrow service, not that the underlying database
 role lacks privileges inherited from PUBLIC. Its isolation, approved signer,
 fixed SQL and rejection tests must be reviewed before any enrollment. No such
 production service or credential is enrolled by this PR.
+
+### Isolated service contract status
+
+The candidate service boundary is implemented in
+`scripts/season1-h0-preinstall-witness-service.mjs`. It accepts only the fixed
+canonical request shape, capped at 4 KiB (8 KiB authorization header). The
+boundary checks the authenticated caller and independently supplied GitHub
+approval against the fixed repository, first protected main-branch attempt,
+reviewer, exact target and signed manifest. It requests a fixed catalog
+observation without passing request arguments, signs only a matching result
+younger than 60 seconds, and checks the signature before returning it.
+
+```sh
+node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs
+```
+
+Ordinary PR CI runs these 24 Node cases and the disposable PGlite ACL
+rehearsal in the observer job. It does not attest a live provider: authentication,
+GitHub approval retrieval and the fixed PostgreSQL probe remain explicit
+provider callbacks in the implementation, exercised only with mocks.
