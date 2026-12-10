@@ -13,11 +13,11 @@ function fixture({request={},encoding,authorization="fixture",caller={},approval
     policy:{targetSha256:expected.targetSha256,witnessPolicySha256:expected.witnessPolicySha256,actionsAudience:"fixture-only",publicKeyPem:key.publicKey.export({format:"pem",type:"spki"})},
     async authenticateActions(auth,aud) {
       calls.push("auth"); assert.equal(auth,"fixture"); assert.equal(aud,"fixture-only");
-      return {repo:"samuelq800/econmind-os",repositoryId:1308370230,workflowRef:"samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main",ref:"refs/heads/main",event:"workflow_dispatch",environment:"supabase-production",audience:"fixture-only",attempt:1,runId:"11",sha:"6".repeat(40),dispatcherId:134145263,...caller};
+      return {repo:"samuelq800/econmind-os",repositoryId:1308370230,workflowRef:"samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main",ref:"refs/heads/main",event:"workflow_dispatch",environment:"supabase-production",audience:"fixture-only",attempt:1,runId:"11",checkRunId:"22",sha:"6".repeat(40),dispatcherId:134145263,...caller};
     },
     async verifyNativeApproval(input) {
-      calls.push("approval"); assert.deepEqual(input,{runId:"11",sha:"6".repeat(40),dispatcherId:134145263});
-      return {runId:"11",mainSha:"6".repeat(40),dispatcherId:134145263,environmentId:29683682828,approvedBy:258837680,expected:{...expected},expiresAt:new Date(stamp+120000).toISOString(),...approval};
+      calls.push("approval"); assert.deepEqual(input,{runId:"11",checkRunId:"22",sha:"6".repeat(40),dispatcherId:134145263});
+      return {runId:"11",checkRunId:"22",mainSha:"6".repeat(40),dispatcherId:134145263,environmentId:29683682828,approvedBy:258837680,expected:{...expected},expiresAt:new Date(stamp+120000).toISOString(),...approval};
     },
     async readFixedCatalog(...args) {
       calls.push("read"); assert.deepEqual(args,[]);
@@ -48,6 +48,8 @@ for(const [name,change,calls] of [
  ["fork denied",{caller:{repositoryId:111}},["auth"]],
  ["wrong OIDC audience denied",{caller:{audience:"other"}},["auth"]],
  ["attempt replay denied",{caller:{attempt:2}},["auth"]],
+ ["missing native job denied",{caller:{checkRunId:undefined}},["auth"]],
+ ["wrong native job denied",{approval:{checkRunId:"23"}},["auth","approval"]],
  ["unapproved native reviewer denied",{approval:{approvedBy:134145263}},["auth","approval"]],
  ["valid-looking but unbound run denied",{approval:{runId:"12"}},["auth","approval"]],
  ["different approved digest denied",{approval:{expected:{...expected,manifestSha256:"7".repeat(64)}}},["auth","approval"]],
