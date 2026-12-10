@@ -60,6 +60,7 @@ jobs:
       - name: Verify independent H0 catalog witness and service contract
         run: |
           node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs scripts/test-season1-h0-witness-actions-oidc.mjs
+          node scripts/test-season1-h0-witness-native-approval.mjs observer-source
       - name: Verify separately bound ticket identities in disposable PostgreSQL
         run: |
           set -euo pipefail
