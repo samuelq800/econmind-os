@@ -44,6 +44,7 @@ const read=async (user=role,targetSha256=fingerprint,ssl)=>{
  const client=connect(user,ssl);
  try {
   await client.connect();
+  A.deepEqual((await client.query("select ssl from pg_stat_ssl where pid=pg_backend_pid()")).rows,[{ssl:true}]);
   return await createFixedCatalogProvider({enrollment:{oid,targetSha256},connection:{
    database:{transaction:async fn=>{await client.query("begin");try{const out=await fn(client);await client.query("commit");return out;}catch(e){await client.query("rollback");throw e;}}},
    verifySession:async session=>{
@@ -51,7 +52,6 @@ const read=async (user=role,targetSha256=fingerprint,ssl)=>{
     const socket=client.connection.stream;
     A.equal(socket.authorized,true);A.equal(socket.encrypted,true);
     A.match(socket.getProtocol(),/^TLSv1\.[23]$/u);
-    A.deepEqual((await client.query("select ssl from pg_stat_ssl where pid=pg_backend_pid()")).rows,[{ssl:true}]);
    },
   }})();
  } finally {await client.end();}
