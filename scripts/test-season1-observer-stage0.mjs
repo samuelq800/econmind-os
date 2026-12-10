@@ -109,6 +109,7 @@ const dispatch = {
   expiresAt,
   installTicketId: t0,
 };
+let acceptedProgram = null;
 let submitCalls = 0,
   claimCalls = 0;
 const services = {
@@ -160,6 +161,8 @@ const services = {
   request: async (url, opts) => {
     assert.equal(url, managed.policy.endpoint);
     assert.equal(hash(JSON.parse(opts.body).query), manifest.programSha256);
+    assert.equal(acceptedProgram, null);
+    acceptedProgram = manifest.programSha256; // Simulated provider commit before reply loss.
     submitCalls++;
     event.push("submit");
     throw Error("fixture transport loss");
@@ -170,6 +173,26 @@ const services = {
     throw Error("fixture reader unavailable");
   },
 };
+const pg =
+  process.argv[3] === "--bound-pg17"
+    ? await (
+        await import("./fixtures/season1-bound-stage0-pg17.mjs")
+      ).boundLedgerFixture(
+        process.argv[4],
+        process.argv[5],
+        dispatch,
+        fixture.approvedInstallerRunSha256,
+      )
+    : null;
+if (pg) {
+  Object.assign(services, pg.services, {
+    consumeTicket: async (ticket) => {
+      event.push("claim");
+      claimCalls++;
+      return pg.services.consumeTicket(ticket);
+    },
+  });
+}
 const release = { registration, expiresAt, managed, services };
 const os = native.os,
   base = "/repos/samuelq800/econmind-os",
@@ -384,6 +407,47 @@ await reject({
     },
   },
 });
+if (pg) {
+  for (const bad of [
+    pg.wrongClaimant,
+    pg.wrongWitness,
+    pg.swapped,
+    pg.wrongOid,
+  ]) {
+    await reject({
+      observerStage0: { ...release, services: { ...services, ...bad } },
+    });
+    assert.equal(await pg.rowsFor(t0), 0);
+  }
+  for (const [bad, message] of [
+    [pg.booleanVerifier, /TICKET_SESSION_UNVERIFIED/],
+    [pg.protectedTlsWitness, /DATABASE_SESSION_UNVERIFIED/],
+  ]) {
+    event.length = 0;
+    await assert.rejects(
+      invoke("execute", {
+        observerStage0: { ...release, services: { ...services, ...bad } },
+      }),
+      message,
+    );
+    assert.deepEqual(event, []);
+    assert.equal(await pg.rowsFor(t0), 0);
+  }
+  // A valid allocation for another run exists in the same real ledger.
+  await reject({
+    observerStage0: {
+      ...release,
+      services: {
+        ...services,
+        readDispatch: async () => ({
+          ...dispatch,
+          installTicketId: pg.other.installTicketId,
+        }),
+      },
+    },
+  });
+  assert.equal(await pg.rowsFor(t0), 0);
+}
 event.length = 0;
 await assert.rejects(invoke("execute"), /INSTALLATION_UNKNOWN/);
 assert.deepEqual(event, [
@@ -394,7 +458,11 @@ assert.deepEqual(event, [
   "independent-read",
 ]);
 assert.equal(receipt.installation, "UNKNOWN");
+if (pg) consumed = await pg.services.readConsumed(t0);
 assert.equal(consumed.installTicketId, t0);
+assert.equal(consumed.runSha256, fixture.approvedInstallerRunSha256);
+assert.equal(consumed.manifestSha256, receipt.manifestSha256);
+assert.equal(receipt.runId, os.run.id);
 await reject({});
 assert.deepEqual(event, ["independent-read"]);
 // Only exercise the new routing. These canned database responses prove no
@@ -452,6 +520,7 @@ const tx = {
   },
 };
 const independent = async (opts) => {
+  assert.equal(acceptedProgram, manifest.programSha256);
   assert.equal(opts.user, "world_v2_season1_h0_observer");
   event.push("independent-read");
   return {
@@ -476,8 +545,52 @@ assert.equal(receipt.companion, "ABSENT");
 assert.equal(submitCalls, 1);
 assert.equal(claimCalls, 1);
 assert.deepEqual(event, ["independent-read"]);
+if (pg) {
+  const before = pg.audited.length;
+  await assert.rejects(
+    invoke("execute", {
+      observerStage0: {
+        ...release,
+        services: {
+          ...services,
+          readReaderRegistration: async () => receiptReader,
+          openIndependentReadback: independent,
+          readConsumed: () =>
+            pg.services.readConsumed(pg.other.installTicketId),
+        },
+      },
+    }),
+    /INSTALLATION_UNKNOWN/,
+  );
+  assert.equal(receipt.installation, "UNKNOWN");
+  assert.equal(await pg.rowsFor(t0), 1);
+  assert.equal(claimCalls, 1);
+  assert.equal(submitCalls, 1);
+  assert(pg.audited.length > before);
+  assert(
+    pg.audited
+      .slice(before)
+      .every((r) => r.login === "h0_ticket_witness" && r.ro === "on"),
+  );
+  await pg.close();
+}
 console.log(
   JSON.stringify({
+    ...(pg
+      ? {
+          postgresVersionNum: pg.version,
+          lockWaitObserved: true,
+          raceWinners: 1,
+          immutableAllocation: true,
+          mismatchedSessionsRejected: 4,
+          booleanVerifierRejected: true,
+          protectedTlsRejectedPlaintext: true,
+          wrongRunReceipt: "UNKNOWN",
+          ledgerReceiptReal: true,
+          finalCatalogFixture: true,
+          originalTicketRows: 1,
+        }
+      : {}),
     fixtureOnly: true,
     workflowPreflight: true,
     missingEnrollmentStopsBeforeNetwork: true,
