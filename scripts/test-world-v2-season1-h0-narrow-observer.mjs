@@ -14,6 +14,10 @@ import {
 import { observerOwnerFixture } from "./fixtures/world-v2-season1-h0-scoped-owner.mjs";
 import { runScopedH0ObserverOwner } from "./run-world-v2-season1-h0-observer-owner.mjs";
 
+import {
+  observerPlanArchive,
+  observerPlanCli,
+} from "./fixtures/season1-observer-plan-cli.mjs";
 const [worldPath, builtWorldPath, container, ...extra] = process.argv.slice(2);
 assert(worldPath && builtWorldPath && !extra.length);
 const world = path.resolve(worldPath);
@@ -314,7 +318,56 @@ try {
     /INSTALL_UNVERIFIED/u,
   );
   assert.equal(submitted, 0);
-  const unknown = await runScopedH0ObserverOwner(ownerOptions);
+  const planInput = await observerPlanArchive(
+    ownerOptions,
+    ownerEvidence.protection,
+  );
+  const planResult = observerPlanCli(planInput);
+  assert.equal(planResult.status, 0, planResult.stderr);
+  const plan = JSON.parse(planResult.stdout);
+  assert.equal(plan.programSha256, hash(probeProgram));
+  assert.equal(plan.productionAuthorized, false);
+  // Same durable unique-slot semantics as the isolated Stage-0 broker.
+  // This fixture DB models an external broker; the production CLI has none.
+  await admin.query("create database fixture_observer_claims");
+  await admin.query(
+    "create role fixture_claim_writer login noinherit nobypassrls",
+  );
+  const claimDb = open("h0_observer_fixture_admin", "fixture_observer_claims");
+  await claimDb.query(`create table slots (slot text primary key, manifest text not null);
+    grant insert, select on slots to fixture_claim_writer`);
+  const reserve = async () => {
+    // A fresh connection represents a new contender or a restarted worker.
+    const db = open("fixture_claim_writer", "fixture_observer_claims");
+    const { rowCount } = await db.query(
+      `insert into slots values ($1,$2)
+      on conflict do nothing returning slot`,
+      [
+        "observer/" +
+          ownerOptions.os.run.id +
+          "/" +
+          ownerOptions.os.run.run_attempt,
+        plan.manifestSha256,
+      ],
+    );
+    return rowCount === 1;
+  };
+  const claimAndSend = async () =>
+    (await reserve())
+      ? runScopedH0ObserverOwner(ownerOptions)
+      : { status: "CLAIM_ALREADY_USED_READ_ONLY" };
+  const contenders = await Promise.all([claimAndSend(), claimAndSend()]);
+  assert.equal(
+    contenders.filter((r) => r.status === "CLAIM_ALREADY_USED_READ_ONLY")
+      .length,
+    1,
+  );
+  const unknown = contenders.find(
+    (r) => r.status === "OUTCOME_UNKNOWN_INDEPENDENT_READBACK_REQUIRED",
+  );
+  assert.ok(unknown);
+  assert.equal((await claimAndSend()).status, "CLAIM_ALREADY_USED_READ_ONLY");
+  assert.equal(await scalar(claimDb, "select count(*)::int from slots"), 1);
   assert.equal(unknown.status, "OUTCOME_UNKNOWN_INDEPENDENT_READBACK_REQUIRED");
   await assert.rejects(
     runScopedH0ObserverOwner({
@@ -367,6 +420,26 @@ try {
   assert.equal(before.targetSha256, target);
   assert.equal(before.simulationRows, 0);
   assert.deepEqual(await readProbe(), before);
+  assert.equal(
+    before.bindingSha256,
+    observerRegistration.observerBindingSha256,
+  );
+  assert(!Object.values(before).includes(plan.manifestSha256));
+  assert(
+    !Object.hasOwn(before, "runId") && !Object.hasOwn(before, "runAttempt"),
+  );
+  console.log(
+    JSON.stringify({
+      fixtureOnly: true,
+      cliPlanMatchesSubmittedSql: true,
+      concurrentClaimants: 2,
+      claimAfterRestart: "READ_ONLY",
+      submissions: submitted,
+      lostAck: unknown.status,
+      independentReadbackRunAttribution: "UNKNOWN",
+      readbackRows490: before.simulationRows,
+    }),
+  );
   assert.equal(submitted, 1);
   await assert.rejects(readProbe(writer), { code: "42501" });
   await assert.rejects(

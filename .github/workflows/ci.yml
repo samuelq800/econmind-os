@@ -568,11 +568,16 @@ jobs:
             '/docs/reports/world-connection/season1-adr21-conversion/review-package/' \
             '/docs/reports/world-connection/season1-opening-data-490/manifest.json' \
             '/docs/governance/forward-corrections/234.json' \
+            '/.github/workflows/season1-fixed-h0-review.yml' \
+            '/tests/support/season1-fixed-h0-observer-fixture.mjs' \
+            '/tests/support/season1-fixed-h0-companion-fixture.mjs' \
+            '/tests/support/season1-fixed-h0-postgres.mjs' \
             '/scripts/season1-fixed-h0-enrollment.mjs'
           git -C "$world_source" fetch --depth=1 --filter=blob:none origin "${source_commits[@]}"
           git -C "$world_source" checkout --detach --quiet "${source_commits[2]}"
           node scripts/test-world-v2-season1-native-source-bindings.mjs "$world_source"
           node scripts/test-world-v2-season1-h0-managed-enrollment.mjs "$world_source"
+          node scripts/test-world-v2-observer-prerequisite-review.mjs "$world_source"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

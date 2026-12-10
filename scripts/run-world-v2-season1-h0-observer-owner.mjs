@@ -32,18 +32,13 @@ export function observerOwnerRunSha256(registration, os, protection) {
   );
 }
 
-/** The caller supplies verified-provider read access and a dedicated broker
- * credential seam. There is no default credential, network adapter or CLI.
- */
-export async function runScopedH0ObserverOwner({
+/** Shared source and signed-program verification. This step has no submitter. */
+export async function prepareScopedH0ObserverProgram({
   template,
   signed,
   registration,
   os,
   get,
-  managed,
-  acquireCredential,
-  request,
 }) {
   verifySeason1NativeRun(registration, os);
   const protection = validateProtection(os.environment, os.branchPolicies, {
@@ -61,6 +56,31 @@ export async function runScopedH0ObserverOwner({
     fail();
   const program = authorizeObserverInstall(template, scoped, signed);
   const manifestSha256 = hash(observerInstallSigningBytes(signed.manifest));
+  return { program, manifestSha256, protection };
+}
+
+/** The caller supplies verified-provider read access and a dedicated broker
+ * credential seam. There is no default credential, network adapter or CLI.
+ */
+export async function runScopedH0ObserverOwner({
+  template,
+  signed,
+  registration,
+  os,
+  get,
+  managed,
+  acquireCredential,
+  request,
+}) {
+  const scoped = registration.observerOwner;
+  const { program, manifestSha256, protection } =
+    await prepareScopedH0ObserverProgram({
+      template,
+      signed,
+      registration,
+      os,
+      get,
+    });
   verifySeason1NativeApproval(
     registration,
     os,
