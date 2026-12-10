@@ -55,7 +55,8 @@ export function createSeason1H0CatalogWitnessService({
       caller?.workflowRef !== fixedRepo + "/" + fixedWorkflow + "@refs/heads/main" ||
       caller?.ref !== "refs/heads/main" || caller?.event !== "workflow_dispatch" ||
       caller?.environment !== "supabase-production" || caller?.audience !== fixed.actionsAudience ||
-      caller?.attempt !== 1 || !oid.test(caller?.runId ?? "") || !commit.test(caller?.sha ?? "") ||
+      caller?.attempt !== 1 || !oid.test(caller?.runId ?? "") ||
+      !oid.test(caller?.checkRunId ?? "") || !commit.test(caller?.sha ?? "") ||
       !Number.isSafeInteger(caller?.dispatcherId) || caller.dispatcherId <= 0 ||
       caller.dispatcherId === 258837680
     ) throw fail();
@@ -63,12 +64,14 @@ export function createSeason1H0CatalogWitnessService({
     // signed manifest (e.g. prepareScopedH0ObserverProgram). The caller's
     // requested digests or an Actions identity alone never authorize a proof.
     const native = await verifyNativeApproval(Object.freeze({
-      runId: caller.runId, sha: caller.sha, dispatcherId: caller.dispatcherId,
+      runId: caller.runId, checkRunId: caller.checkRunId,
+      sha: caller.sha, dispatcherId: caller.dispatcherId,
     }));
     const expires = Date.parse(native?.expiresAt);
     if (
       !Number.isFinite(expires) || expires <= now() ||
-      native?.runId !== caller.runId || native?.mainSha !== caller.sha ||
+      native?.runId !== caller.runId || native?.checkRunId !== caller.checkRunId ||
+      native?.mainSha !== caller.sha ||
       native?.dispatcherId !== caller.dispatcherId || native?.environmentId !== 29683682828 ||
       native?.approvedBy !== 258837680 || !same(native?.expected, body)
     ) throw fail();
