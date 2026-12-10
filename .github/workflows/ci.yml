@@ -57,6 +57,14 @@ jobs:
           node-version: "24.22.1"
       - name: Verify fail-closed native GitHub evidence
         run: node --test scripts/test-season1-h0-observer-native-intake.mjs scripts/test-season1-h0-observer-protected-handoff.mjs
+      - name: Verify separately bound ticket identities in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          fixture_dir="$RUNNER_TEMP/season1-ticket-pglite"
+          npm install --prefix "$fixture_dir" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.5.8
+          pglite="$fixture_dir/node_modules/@electric-sql/pglite/dist/index.js"
+          node scripts/test-season1-h0-ticket-ledger-candidate.mjs "$pglite"
+          node scripts/test-season1-h0-bound-ticket-ledger.mjs "$pglite"
       - name: Verify one native approval from CLI planning through independent receipt
         run: |
           set -euo pipefail
