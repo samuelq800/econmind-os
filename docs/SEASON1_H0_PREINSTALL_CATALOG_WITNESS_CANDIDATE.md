@@ -104,3 +104,14 @@ Ordinary PR CI runs these 24 Node cases and the disposable PGlite ACL
 rehearsal in the observer job. It does not attest a live provider: authentication,
 GitHub approval retrieval and the fixed PostgreSQL probe remain explicit
 provider callbacks in the implementation, exercised only with mocks.
+
+For a future OIDC integration of this service, grant `id-token: write`
+**only** in the approved `observer-protected` job of #179 after review,
+never in observer preflight and never in ordinary PR CI. The current protected
+job has only read permissions; its YAML is intentionally unmodified here.
+Validate the exact protected-job audience, issuer/JWKS and expiry at the
+provider, not merely claims returned from a test callback.
+
+Green runs from before the CI wiring did not execute the focused witness suites.
+Require the named witness-contract step and disposable database step from the
+new pull-request head before describing the hosted checks as verified.
