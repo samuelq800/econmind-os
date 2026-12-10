@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   describeH0ObserverLedgerEnrollment,
-  executeEnrolledH0Observer,
+  createEnrolledStage0TicketServices,
 } from "./season1-h0-observer-enrolled-executor.mjs";
 import { observerPrerequisiteIntent } from "./season1-h0-observer-approval.mjs";
 import { season1H0ObserverWorldSource } from "./season1-490-verified-world-source.mjs";
@@ -63,40 +63,41 @@ test("native intent commits to the precise ticket identity and transport", () =>
   assert.notEqual(observerPrerequisiteIntent(reg, expires, rules), bound);
 });
 
-test("mismatched or missing binding cannot load credentials or GitHub evidence", async () => {
+test("mismatched or missing binding cannot load credentials", () => {
   const forbidden = () => assert.fail("external callback invoked");
-  const reg = registration();
-  for (const binding of [undefined, "1".repeat(64)]) {
-    reg.observerOwner.ticketLedgerBindingSha256 = binding;
-    await assert.rejects(
-      executeEnrolledH0Observer({
-        enrollment: enrollment(),
-        registration: reg,
-        acquireTicketPassword: forbidden,
-        acquireCredential: forbidden,
-        openConnection: forbidden,
-        githubGet: forbidden,
-      }),
+  for (const expectedBindingSha256 of [undefined, "1".repeat(64)]) {
+    assert.throws(
+      () =>
+        createEnrolledStage0TicketServices({
+          enrollment: enrollment(),
+          expectedBindingSha256,
+          acquireTicketPassword: forbidden,
+          openConnection: forbidden,
+        }),
       /LEDGER_ENROLLMENT_UNVERIFIED/u,
     );
   }
 });
-test("a pinned descriptor still requires native evidence before opening Postgres", async () => {
+
+test("creating Stage-0 providers opens nothing; reading a receipt requests only the witness", async () => {
   const descriptor = enrollment();
-  const reg = registration();
-  reg.observerOwner.ticketLedgerBindingSha256 =
+  const expectedBindingSha256 =
     describeH0ObserverLedgerEnrollment(descriptor).sha256;
-  const forbidden = () => assert.fail("external callback invoked");
+  const requested = [];
+  const services = createEnrolledStage0TicketServices({
+    enrollment: descriptor,
+    expectedBindingSha256,
+    async acquireTicketPassword(kind) {
+      requested.push(kind);
+      return undefined;
+    },
+    openConnection: () => assert.fail("cannot open an unavailable credential"),
+  });
+  assert.deepEqual(requested, []);
   await assert.rejects(
-    executeEnrolledH0Observer({
-      enrollment: descriptor,
-      registration: reg,
-      env: {},
-      acquireTicketPassword: forbidden,
-      acquireCredential: forbidden,
-      openConnection: forbidden,
-      githubGet: forbidden,
-    }),
-    /GITHUB_CONTEXT_UNVERIFIED/u,
+    services.readConsumed("00000000-0000-4000-8000-000000000001"),
+    /LEDGER_ENROLLMENT_UNVERIFIED/u,
   );
+  assert.deepEqual(requested, ["witness"]);
+  await services.close();
 });

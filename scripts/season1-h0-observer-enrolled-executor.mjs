@@ -1,6 +1,4 @@
-/** Compose the reviewed GitHub and database handoffs. No active workflow or
- * identity/credential registration is supplied by this module.
- */
+/** PostgreSQL ticket-service adapter for the single protected Stage-0 runner. */
 import { createHash } from "node:crypto";
 import { forward490Canonical } from "./season1-490-forward.mjs";
 import {
@@ -10,7 +8,6 @@ import {
 import { season1SimulationSource } from "./world-v2-season1-490-install-review.mjs";
 import { openSeason1ProtectedConnection } from "./run-world-v2-season1-490.mjs";
 import { createBoundH0TicketLedger } from "./season1-h0-bound-ticket-ledger.mjs";
-import { submitH0ObserverFromProtectedGitHubRun } from "./season1-h0-observer-github-evidence.mjs";
 
 const fail = () => Error("SEASON1_H0_OBSERVER_LEDGER_ENROLLMENT_UNVERIFIED");
 
@@ -33,29 +30,28 @@ export function describeH0ObserverLedgerEnrollment(enrollment) {
   return { transport, binding, rootCa: ca, sha256 };
 }
 
-export async function executeEnrolledH0Observer({
+export function createEnrolledStage0TicketServices({
   sourceRoot,
   enrollment,
   acquireTicketPassword,
   openConnection = openSeason1ProtectedConnection,
-  ...handoff
+  expectedBindingSha256,
 }) {
   if (typeof acquireTicketPassword !== "function") throw fail();
   const pinned = describeH0ObserverLedgerEnrollment(enrollment);
-  if (
-    handoff.registration?.observerOwner?.ticketLedgerBindingSha256 !==
-    pinned.sha256
-  )
-    throw fail();
+  if (expectedBindingSha256 !== pinned.sha256) throw fail();
 
-  // Only the validated role-specific ledger callback can open a connection.
-  // The H0 handoff verifies native approval and the signed intent first, then
-  // reads the assignment; it opens the claim session only when claiming.
+  // Stage-0 owns run approval and orchestration. An assignment/receipt read
+  // lazily opens only the witness; a claim lazily opens only the claimant.
   const connections = [];
+  const openings = [];
+  let closed = false;
   const lazy = (kind) => {
     let opening;
-    const get = () =>
-      (opening ??= (async () => {
+    const get = () => {
+      if (closed) throw fail();
+      if (opening) return opening;
+      opening = (async () => {
         const user = pinned.binding[kind].name;
         const password = await acquireTicketPassword(kind);
         if (typeof password !== "string" || !password) throw fail();
@@ -74,7 +70,10 @@ export async function executeEnrolledH0Observer({
         )
           throw fail();
         return connection;
-      })());
+      })();
+      openings.push(opening);
+      return opening;
+    };
     return {
       database: {
         async transaction(work) {
@@ -87,20 +86,22 @@ export async function executeEnrolledH0Observer({
     };
   };
 
-  const { ownerLedger } = createBoundH0TicketLedger({
+  const { ownerLedger, receiptWitness } = createBoundH0TicketLedger({
     binding: pinned.binding,
     claimant: lazy("claimant"),
     witness: lazy("witness"),
   });
-  try {
-    return await submitH0ObserverFromProtectedGitHubRun({
-      ...handoff,
-      ledger: ownerLedger,
-    });
-  } finally {
-    // Closing a connection must not replace the known/unknown submit outcome.
-    await Promise.allSettled(
-      connections.map(async (connection) => connection.close()),
-    );
-  }
+  return Object.freeze({
+    readAssignment: ownerLedger.readAssignment,
+    consumeTicket: ownerLedger.consumeTicket,
+    readConsumed: receiptWitness.readConsumed,
+    async close() {
+      closed = true;
+      await Promise.allSettled(openings);
+      // Closing a connection must not replace the known/unknown claim outcome.
+      await Promise.allSettled(
+        connections.splice(0).map(async (connection) => connection.close()),
+      );
+    },
+  });
 }
