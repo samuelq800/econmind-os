@@ -100,7 +100,7 @@ younger than 60 seconds, and checks the signature before returning it.
 node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs
 ```
 
-Ordinary PR CI runs these 24 service/collector and 28 OIDC Node cases and the disposable PGlite ACL
+Ordinary PR CI runs these 26 service/collector and 28 OIDC Node cases, plus the native approval fixture and the disposable PGlite ACL
 rehearsal in the observer job. It does not attest a live provider: authentication,
 GitHub approval retrieval and the fixed PostgreSQL probe remain explicit
 provider callbacks in the implementation, exercised only with mocks.
@@ -139,3 +139,23 @@ look up that job in GitHub; the enrolling provider must authenticate and verify
 the unique actual `observer-protected` check run separately.
 See [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
 and [issuer discovery](https://token.actions.githubusercontent.com/.well-known/openid-configuration).
+
+### Independent native approval adapter
+
+`scripts/season1-h0-witness-native-approval.mjs` takes the authenticated
+caller’s run and check-run IDs, verifies the unique active `observer-protected`
+job in attempt 1, and re-reads deployment approvals, live main, the protected
+environment/branch rules and pinned World installation template. The manifest
+comes from an enrolled read-only provider, not the HTTP body. The adapter uses
+the existing `prepareScopedH0ObserverProgram` and `requireObserverTicketAssignment`
+to verify the exact approved signed digest, World source and observed allocation.
+It returns only the binding needed for the catalog witness, never SQL, credentials,
+or an execution handle.
+
+```sh
+node scripts/test-season1-h0-witness-native-approval.mjs /path/to/pinned/observer-source
+```
+
+The fixture uses the real readiness verifier with synthetic GitHub responses
+and an ephemeral manifest issuer. Its success proves the read-only verification
+contract, not live provider enrollment or an actual approval.
