@@ -13,7 +13,9 @@ const resolvedDriver =
   fs.statSync(driver).isDirectory() && fs.existsSync(path.join(driver, "pnpm-workspace.yaml"))
     ? createRequire(path.join(path.resolve(driver), "package.json")).resolve("pg")
     : path.resolve(driver);
-const { Client } = await import(pathToFileURL(resolvedDriver));
+const driverModule = await import(pathToFileURL(resolvedDriver));
+const Client = driverModule.Client ?? driverModule.default?.Client;
+A.equal(typeof Client, "function");
 const [obs,boot,writer,reader,owner]=['world_v2_season1_h0_observer','world_v2_h0_observer_bootstrap','world_v2_season1_h0_writer','world_v2_season1_h0_reader','world_v2_h0_observer_owner'];
 const sha=x=>C.createHash('sha256').update(x).digest('hex'), p=C.randomBytes(32).toString('base64url'), salt=C.randomBytes(16);
 const key=C.pbkdf2Sync(p,salt,4096,32,'sha256'), sk=l=>C.createHmac('sha256',key).update(l).digest();
