@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: supabase-production
+  group: ${{ inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && 'world-season1-h0-native-plan' || 'supabase-production' }}
   cancel-in-progress: false
 
 jobs:
