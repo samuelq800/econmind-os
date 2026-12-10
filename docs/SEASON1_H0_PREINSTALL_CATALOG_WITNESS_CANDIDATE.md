@@ -34,8 +34,22 @@ proposal deliberately outside the migration allowlist.
 node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs
 ```
 
+The catalog boundary can also be rehearsed against in-memory PGlite (provide
+only a local, trusted module path):
+
+```sh
+node scripts/test-season1-h0-preinstall-catalog-witness-pglite.mjs /absolute/path/to/pglite/dist/index.js
+```
+
+This rehearsal proves the review proposal refuses a catalog with public
+`pg_control_system()` privilege and applies narrowly scoped ACLs in the
+isolated fixture only. It also confirms that invoking the helper as the
+admin rather than the witness is rejected. Do not revoke an environment's
+global ACL to make enrollment pass. The test does not show a valid live
+Supabase target, login, or positive full-catalog attestation.
+
 These tests exercise the adapter against mock database sessions, with isolated
-Ed25519 keys. They do not exercise SQL proposal DDL against PostgreSQL or attest
+Ed25519 keys. They do not exercise the positive live probe against PostgreSQL cluster identity or attest
 the provider’s real permissions. Review the inactive SQL and run positive and
 negative isolated native PostgreSQL checks (including the H0 installer’s exact
 catalog/permission baseline) before any production enrollment.
