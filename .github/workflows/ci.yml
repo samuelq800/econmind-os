@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: "24.22.1"
       - name: Verify fail-closed native GitHub evidence
-        run: node --test scripts/test-season1-h0-observer-native-intake.mjs scripts/test-season1-h0-observer-protected-handoff.mjs scripts/test-season1-h0-observer-enrolled-executor.mjs
+        run: node --test scripts/test-season1-h0-observer-native-intake.mjs scripts/test-season1-h0-observer-protected-handoff.mjs scripts/test-season1-h0-observer-enrolled-executor.mjs scripts/test-season1-stage0-signed-preflight-evidence.mjs
       - name: Verify independent H0 catalog witness and service contract
         run: |
           node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs scripts/test-season1-h0-witness-actions-oidc.mjs
