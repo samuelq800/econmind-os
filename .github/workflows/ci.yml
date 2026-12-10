@@ -78,6 +78,8 @@ jobs:
           docker exec "$container" bash -c \
             'for n in {1..30}; do pg_isready -h 127.0.0.1 -U h0_observer_fixture_admin >/dev/null && exit 0; sleep 1; done; exit 1'
           node scripts/test-world-v2-season1-h0-narrow-observer.mjs observer-source frozen-runtime "$container"
+      - name: Verify bound one-shot tickets and read-only recovery over a private PostgreSQL socket
+        run: env -i PATH="$PATH" bash scripts/test-stage0-bound-ticket-pg17.sh observer-source frozen-runtime
 
   credential-editor-database:
     runs-on: ubuntu-latest
@@ -643,6 +645,7 @@ jobs:
           node scripts/test-world-v2-season1-native-source-bindings.mjs "$world_source"
           node scripts/test-world-v2-season1-h0-managed-enrollment.mjs "$world_source"
           node scripts/test-world-v2-observer-prerequisite-review.mjs "$world_source"
+          node scripts/test-season1-observer-stage0.mjs "$world_source"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

@@ -12,6 +12,10 @@ const environmentRoute = repo + "/environments/supabase-production";
 const environmentId = 29683682828;
 const bad = () => Error("SEASON1_H0_OBSERVER_GITHUB_CONTEXT_UNVERIFIED");
 
+// Values supplied by the immutable workflow and runner, not by the archived plan.
+// PLAN deliberately has the same display_title; it cannot enter either install job.
+export const observerInstallAction = "PROVISION_FIXED_H0_OBSERVER";
+
 export async function collectH0ObserverGitHubEvidence({
   env,
   get = githubReadOnly(env.GITHUB_TOKEN),
@@ -19,6 +23,9 @@ export async function collectH0ObserverGitHubEvidence({
 }) {
   const runId = env.GITHUB_RUN_ID;
   if (
+    env.SEASON1_OBSERVER_ACTION !== observerInstallAction ||
+    env.GITHUB_JOB !==
+      (priorProtection === undefined ? "observer-preflight" : "observer-protected") ||
     !/^[1-9][0-9]*$/u.test(runId ?? "") ||
     !Number.isSafeInteger(Number(runId)) ||
     (priorProtection !== undefined && !/^[a-f0-9]{64}$/u.test(priorProtection))
@@ -46,6 +53,7 @@ export async function collectH0ObserverGitHubEvidence({
   const protection = createHash("sha256")
     .update(
       JSON.stringify({
+        operation: observerInstallAction,
         environmentProtection,
         runId: intake.runId,
         mainCommit,
@@ -57,7 +65,11 @@ export async function collectH0ObserverGitHubEvidence({
     .digest("hex");
 
   if (priorProtection === undefined)
-    return { environment: "supabase-production", protection };
+    return {
+      environment: "supabase-production",
+      protection,
+      os: { run, mainCommit, environment, branchPolicies },
+    };
   if (protection !== priorProtection)
     throw Error("SEASON1_H0_OBSERVER_PROTECTION_CHANGED");
 
@@ -66,9 +78,8 @@ export async function collectH0ObserverGitHubEvidence({
   return { run, mainCommit, environment, branchPolicies, approvals };
 }
 
-// There is deliberately no Actions production job invoking this candidate.
-// A future job must bind preflight to the same run and supply genuine signed
-// and database evidence. The handoff re-verifies the native approval itself.
+// For callers without a collected snapshot. Both paths delegate to the same
+// protected handoff, which independently re-verifies the native approval.
 export async function submitH0ObserverFromProtectedGitHubRun({
   env,
   priorProtection,

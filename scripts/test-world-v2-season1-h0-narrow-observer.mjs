@@ -476,6 +476,8 @@ try {
     return structuredClone(liveGitHub.get(route));
   };
   const nativeEnv = {
+    GITHUB_JOB: "observer-preflight",
+    SEASON1_OBSERVER_ACTION: "PROVISION_FIXED_H0_OBSERVER",
     GITHUB_REPOSITORY: "samuelq800/econmind-os",
     GITHUB_REF: "refs/heads/main",
     GITHUB_WORKFLOW_REF:
@@ -495,7 +497,7 @@ try {
   const protectedOptions = {
     ...ownerOptions,
     os: undefined,
-    env: nativeEnv,
+    env: { ...nativeEnv, GITHUB_JOB: "observer-protected" },
     priorProtection: preflight.protection,
     githubGet: gitHubGet,
     ledger: { readAssignment, consumeTicket: ownerOptions.consumeTicket },
