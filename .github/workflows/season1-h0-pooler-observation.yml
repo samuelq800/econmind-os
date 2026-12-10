@@ -18,13 +18,29 @@ jobs:
       - name: Observe pooler DNS from the hosted runner
         shell: bash
         run: getent ahostsv4 aws-0-ap-northeast-1.pooler.supabase.com
-      - name: Observe PostgreSQL TLS without authenticating
+      - name: Verify PostgreSQL TLS with the release-pinned CA
         shell: bash
         run: |
           set -euo pipefail
           host=aws-0-ap-northeast-1.pooler.supabase.com
-          timeout 15 openssl s_client -starttls postgres \
-            -connect "$host:5432" -servername "$host" \
-            -verify_hostname "$host" -verify_return_error \
-            -CApath /etc/ssl/certs -brief </dev/null
-          echo 'System trust and hostname probe only; no login, project proof, release CA pin, database writes, or backend-session check.'
+          expected=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          # Discover public candidate certificates only; send no startup or
+          # auth messages. Trust is established solely by the reviewed pin.
+          timeout 15 openssl s_client -starttls postgres -connect "$host:5432" \
+            -servername "$host" -showcerts </dev/null >"$work/peer" 2>"$work/observe.err"
+          awk -v dir="$work" '/-----BEGIN CERTIFICATE-----/{n++; out=sprintf("%s/peer-%02d.pem",dir,n)} out!=""{print >out} /-----END CERTIFICATE-----/{close(out);out=""}' "$work/peer"
+          for cert in "$work"/peer-*.pem; do
+            [ -f "$cert" ] || continue
+            got=$(openssl x509 -in "$cert" -outform DER | sha256sum | cut -d' ' -f1)
+            if [ "$got" = "$expected" ]; then
+              cp -- "$cert" "$work/pinned.pem"
+              break
+            fi
+          done
+          test -s "$work/pinned.pem" || { echo 'Reviewed Supabase root was not supplied by peer; obtain its public PEM separately.'; exit 1; }
+          timeout 15 openssl s_client -starttls postgres -connect "$host:5432" \
+            -servername "$host" -verify_hostname "$host" -verify_return_error \
+            -CAfile "$work/pinned.pem" -no-CApath -no-CAstore -brief </dev/null
+          echo 'Pinned TLS only; no login, project proof, database writes, or backend-session check.'
