@@ -9,16 +9,14 @@ import {
   deriveObserverInstallBinding,
   observerInstallSigningBytes,
 } from "./season1-h0-observer.mjs";
-import {
-  observerOwnerRunSha256,
-  runScopedH0ObserverOwner,
-} from "./run-world-v2-season1-h0-observer-owner.mjs";
+import { runScopedH0ObserverOwner } from "./run-world-v2-season1-h0-observer-owner.mjs";
 import { runSeason1ReleaseCli } from "./run-world-v2-season1-490.mjs";
 import {
   observerPrerequisiteIntent,
   describeAllocatedObserverRun,
-  verifyObserverPrerequisiteApproval,
-} from "./season1-h0-observer-prerequisite-review.mjs";
+  verifyObserverApproval,
+  observerOwnerRunSha256,
+} from "./season1-h0-observer-approval.mjs";
 import { createH0Observer } from "./season1-h0-observer-transport.mjs";
 import {
   observerPlanArchive,
@@ -66,27 +64,96 @@ const stable = observerPrerequisiteIntent(
   deadline,
   fixture.protection,
 );
-registration.authorizedManifestSha256 = stable;
-os.run.display_title = "Season 1 H0 observer installation " + stable;
+assert.equal(registration.authorizedManifestSha256, stable);
+assert.equal(
+  os.run.display_title,
+  "Season 1 H0 observer installation " + stable,
+);
 const final = hash(observerInstallSigningBytes(signed.manifest));
 const approval = os.approvals.find((a) =>
   a.environments.some((e) => e.name === "supabase-production"),
 );
 const marker = "Season1-H0-Observer-Manifest-SHA256: ";
-approval.comment = marker + final;
+assert.equal(approval.comment, marker + final);
 const check = (r = registration, o = os, s = signed) =>
-  verifyObserverPrerequisiteApproval(r, o, template, s);
-assert.deepEqual(check(), { intent: stable, manifestSha256: final });
-// The unchanged v2 owner rejects the proposed pre-dispatch intent title.
-// No credential is acquired. A future reviewed owner change must reconcile it.
-await assert.rejects(
-  runScopedH0ObserverOwner({
+  verifyObserverApproval(r, o, template, s);
+assert.equal(check().intent, stable);
+assert.equal(check().manifestSha256, final);
+const nativeRecord = JSON.stringify({ os, registration, signed });
+const archive = await observerPlanArchive(ownerOptions);
+const cli = observerPlanCli(archive);
+assert.equal(cli.status, 0, cli.stderr);
+const planned = JSON.parse(cli.stdout);
+let submissions = 0;
+const positive = await runScopedH0ObserverOwner({
+  ...ownerOptions,
+  template,
+  consumeTicket: async (claim) => {
+    assert.equal(claim.nativeApprovalSha256, check().nativeApprovalSha256);
+    assert.equal(claim.manifestSha256, planned.manifestSha256);
+    return true;
+  },
+  request: async (_url, options) => {
+    assert.equal(hash(JSON.parse(options.body).query), planned.programSha256);
+    submissions++;
+    return { status: 201 };
+  },
+});
+assert.equal(positive.status, "SUBMITTED_AWAIT_INDEPENDENT_READBACK");
+assert.equal(submissions, 1);
+assert.equal(JSON.stringify({ os, registration, signed }), nativeRecord);
+for (const consumeTicket of [
+  undefined,
+  async () => false,
+  async () => {
+    throw Error("lost claim response");
+  },
+]) {
+  const attempt = runScopedH0ObserverOwner({
     ...ownerOptions,
     template,
-    acquireCredential: forbidden,
-  }),
-  /SEASON1_EXACT_NATIVE_APPROVAL_UNVERIFIED/u,
-);
+    consumeTicket,
+    request: forbidden,
+  });
+  if (!consumeTicket) await assert.rejects(attempt);
+  else
+    assert.equal(
+      (await attempt).status,
+      "OUTCOME_UNKNOWN_INDEPENDENT_READBACK_REQUIRED",
+    );
+}
+for (const created_at of [
+  undefined,
+  new Date(Date.now() + 60000).toISOString(),
+  new Date(Date.parse(deadline) - 900001).toISOString(),
+]) {
+  assert.throws(() =>
+    check(registration, { ...os, run: { ...os.run, created_at } }),
+  );
+}
+for (const alter of [
+  (o) => {
+    o.run.display_title = "Season 1 H0 scoped owner prerequisite " + final;
+  },
+  (o) => {
+    o.approvals[0].comment = marker + stable;
+  },
+  (o) => {
+    o.approvals[0].user = o.run.actor;
+  },
+]) {
+  const invalid = structuredClone(os);
+  alter(invalid);
+  await assert.rejects(
+    runScopedH0ObserverOwner({
+      ...ownerOptions,
+      template,
+      os: invalid,
+      consumeTicket: forbidden,
+      acquireCredential: forbidden,
+    }),
+  );
+}
 const rerun = structuredClone(os);
 rerun.run.run_attempt = 2;
 assert.throws(
@@ -201,19 +268,13 @@ assert.equal(
   check(differentRegistration, differentOs, second).manifestSha256,
   secondHash,
 );
-const firstArchive = await observerPlanArchive(
-  ownerOptions,
-  fixture.protection,
-);
-const secondArchive = await observerPlanArchive(
-  {
-    ...ownerOptions,
-    os: differentOs,
-    registration: differentRegistration,
-    signed: second,
-  },
-  fixture.protection,
-);
+const firstArchive = await observerPlanArchive(ownerOptions);
+const secondArchive = await observerPlanArchive({
+  ...ownerOptions,
+  os: differentOs,
+  registration: differentRegistration,
+  signed: second,
+});
 const plans = [firstArchive, secondArchive].map((input) => {
   const response = observerPlanCli(input);
   assert.equal(response.status, 0, response.stderr);
@@ -315,7 +376,8 @@ console.log(
     wrongTargetAndBadSignatureRejected: true,
     missingProbeInReadOnlySession: "UNKNOWN",
     rerunRejected: true,
-    existingOwnerRejectsIntentOnly: true,
+    sameNativeApprovalAtCliAndOwner: true,
+    ownerSubmissions: submissions,
     unregisteredCliRefusals: 2,
     externalCalls: calls,
   }),
