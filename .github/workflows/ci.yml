@@ -59,7 +59,7 @@ jobs:
         run: node --test scripts/test-season1-h0-observer-native-intake.mjs scripts/test-season1-h0-observer-protected-handoff.mjs scripts/test-season1-h0-observer-enrolled-executor.mjs
       - name: Verify independent H0 catalog witness and service contract
         run: |
-          node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs
+          node --test scripts/test-season1-h0-preinstall-catalog-witness.mjs scripts/test-season1-h0-preinstall-witness-service.mjs scripts/test-season1-h0-witness-actions-oidc.mjs
       - name: Verify separately bound ticket identities in disposable PostgreSQL
         run: |
           set -euo pipefail
