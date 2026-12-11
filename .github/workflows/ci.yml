@@ -90,6 +90,24 @@ jobs:
       - name: Verify bound one-shot tickets and read-only recovery over a private PostgreSQL socket
         run: env -i PATH="$PATH" bash scripts/test-stage0-bound-ticket-pg17.sh observer-source frozen-runtime
 
+      - name: Verify full World observer via native SCRAM
+        run: |
+          set -euo pipefail
+          image=postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          container="season1-h0-scram-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --pull never --detach --name "$container" --publish 127.0.0.1:57483:5432 \
+            --label purpose=season1-h0-disposable-scram-rehearsal \
+            --env POSTGRES_HOST_AUTH_METHOD=scram-sha-256 \
+            --env POSTGRES_USER=fixture_admin --env POSTGRES_DB=postgres \
+            --env POSTGRES_PASSWORD=disposable-admin-test "$image" \
+            -c h0.observer_commission_fixture=isolated-only -c log_statement=all \
+            -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0 >/dev/null
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker exec "$container" bash -c \
+            'for n in {1..30}; do pg_isready -h 127.0.0.1 -U fixture_admin >/dev/null && exit 0; sleep 1; done; exit 1'
+          node scripts/fixtures/season1-h0-observer-full-review/full-world-test.mjs \
+            frozen-runtime observer-source "$container" --docker
+
   credential-editor-database:
     runs-on: ubuntu-latest
     timeout-minutes: 10
