@@ -13,6 +13,7 @@ import {
   observerInstallSigningBytes,
 } from "./season1-h0-observer.mjs";
 import { observerPrerequisiteIntent } from "./season1-h0-observer-approval.mjs";
+import { stage0BrokerEvidenceBytes } from "./season1-stage0-signed-preflight-evidence.mjs";
 import { runSeason1ReleaseCli } from "./run-world-v2-season1-490.mjs";
 import {
   stage0WitnessBytes,
@@ -29,7 +30,8 @@ const baseline = JSON.parse(
 assert.equal(baseline.length, 23);
 const hash = (x) => createHash("sha256").update(x).digest("hex");
 const issuer = generateKeyPairSync("ed25519"),
-  witness = generateKeyPairSync("ed25519");
+  witness = generateKeyPairSync("ed25519"),
+  broker = generateKeyPairSync("ed25519");
 const pem = (k) => k.publicKey.export({ format: "pem", type: "spki" });
 const fixture = observerOwnerFixture(world),
   expiresAt = new Date(Date.now() + 120000).toISOString();
@@ -56,6 +58,7 @@ const event = [],
   options = fixture.options(scoped, signed, async () => {});
 const trust = {
   witnessPublicKeyPem: pem(witness),
+  brokerPublicKeyPem: pem(broker),
   readerTransportSha256: hash(canonical(options.registration.transport)),
 };
 const bindings = {};
@@ -109,12 +112,42 @@ const dispatch = {
   expiresAt,
   installTicketId: t0,
 };
+function brokerEvidence(overrides = {}) {
+  const body = {
+    ...dispatch,
+    repositoryId: native.os.run.repository.id,
+    workflowPath: registration.workflowPath,
+    environmentId: native.os.environment.id,
+    runId: native.os.run.id,
+    runAttempt: 1,
+    brokerPolicySha256: trust.brokerPolicySha256,
+    runSha256: fixture.approvedInstallerRunSha256,
+    issuedAt: native.os.run.created_at,
+    ...overrides,
+  };
+  return {
+    body,
+    signature: sign(
+      null,
+      stage0BrokerEvidenceBytes(body),
+      broker.privateKey,
+    ).toString("base64url"),
+  };
+}
 let acceptedProgram = null;
 let submitCalls = 0,
   claimCalls = 0;
 const services = {
   bindings,
-  readDispatch: async () => dispatch,
+  async readBrokerEvidence(request) {
+    assert.deepEqual(request, {
+      runId: native.os.run.id,
+      runAttempt: 1,
+      osCommit: registration.osCommit,
+      intentSha256: dispatch.intentSha256,
+    });
+    return brokerEvidence();
+  },
   readAssignment: async (id) => ({
     installTicketId: id,
     runSha256: fixture.approvedInstallerRunSha256,
@@ -268,15 +301,38 @@ await assert.rejects(
   }),
 );
 assert.equal(forbiddenNetworkCalls, 0);
-await assert.rejects(invoke("preflight", {
-  observerStage0: {
-    ...release,
-    services: { ...services, readAssignment: async () => null },
-  },
-}));
+for (const envelope of [
+  null,
+  { ...brokerEvidence(), signature: "invalid" },
+  brokerEvidence({ runId: native.os.run.id + 1 }),
+]) {
+  await assert.rejects(
+    invoke("preflight", {
+      observerStage0: {
+        ...release,
+        services: { ...services, readBrokerEvidence: async () => envelope },
+      },
+    }),
+    /SEASON1_STAGE0_PREFLIGHT_EVIDENCE_UNVERIFIED/,
+  );
+}
 assert.equal(summary, "");
 assert.equal(output, "");
-await invoke("preflight");
+await invoke("preflight", {
+  observerStage0: {
+    ...release,
+    services: {
+      ...services,
+      readAssignment: async () => assert.fail("preflight used the live ledger"),
+      acquireCredential: async () =>
+        assert.fail("preflight acquired credentials"),
+      consumeTicket: async () => assert.fail("preflight claimed a ticket"),
+      readSigned: async () => assert.fail("preflight read the issuer response"),
+      readBefore: async () => assert.fail("preflight read the production witness"),
+      request: async () => assert.fail("preflight invoked the SQL transport"),
+    },
+  },
+});
 const reviewComment = "Season1-H0-Observer-Manifest-SHA256: " +
   hash(observerInstallSigningBytes(signed.manifest));
 assert.equal(reviewComment, os.approvals[0].comment);
@@ -333,13 +389,20 @@ await reject({
     ...release,
     services: {
       ...services,
-      readDispatch: async () => ({
-        ...dispatch,
-        operation: "PLAN_WORLD_SEASON1_H0_OBSERVER",
-      }),
+      readBrokerEvidence: async () =>
+        brokerEvidence({ operation: "PLAN_WORLD_SEASON1_H0_OBSERVER" }),
     },
   },
 });
+// A valid broker envelope alone cannot replace the durable ledger in execute.
+await reject({
+  observerStage0: {
+    ...release,
+    services: { ...services, readAssignment: async () => null },
+  },
+});
+assert.deepEqual(event, []);
+assert.equal(claimCalls, 0);
 await reject({ env: { ...env, GITHUB_RUN_ATTEMPT: "2" } });
 await reject({ env: { ...env, SEASON1_STAGE0_PROTECTION: hash("other") } });
 await reject({
@@ -347,10 +410,8 @@ await reject({
     ...release,
     services: {
       ...services,
-      readDispatch: async () => ({
-        ...dispatch,
-        expiresAt: new Date(Date.now() - 1000).toISOString(),
-      }),
+      readBrokerEvidence: async () =>
+        brokerEvidence({ expiresAt: new Date(Date.now() - 1000).toISOString() }),
     },
   },
 });
@@ -462,10 +523,8 @@ if (pg) {
       ...release,
       services: {
         ...services,
-        readDispatch: async () => ({
-          ...dispatch,
-          installTicketId: pg.other.installTicketId,
-        }),
+        readBrokerEvidence: async () =>
+          brokerEvidence({ installTicketId: pg.other.installTicketId }),
       },
     },
   });
