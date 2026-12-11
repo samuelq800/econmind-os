@@ -1,0 +1,48 @@
+name: Isolated Stage-0 fixed catalog PostgreSQL fixture
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/season1-fixed-catalog-native-fixture.yml
+      - scripts/season1-h0-witness-fixed-catalog-provider.mjs
+      - scripts/test-season1-h0-witness-fixed-catalog-native.mjs
+      - scripts/test-season1-h0-witness-fixed-catalog-provider.mjs
+permissions:
+  contents: read
+jobs:
+  fixed-catalog-native:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c809a0e2b5ddb54ac577faada9c19f729e4e6a53
+          path: world-source
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Run fixed witness contract over local verified TLS
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fixed-catalog-deps" --ignore-scripts --no-audit --no-fund pg@8.16.3
+          scratch=$(mktemp -d "$RUNNER_TEMP/fixed-catalog.XXXXXX")
+          trap 'docker rm -f fixed-catalog-pg >/dev/null 2>&1 || true; rm -rf "$scratch"' EXIT
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=fixed-catalog-fixture -addext 'subjectAltName=IP:127.0.0.1' -keyout "$scratch/server.key" -out "$scratch/server.crt" 2>/dev/null
+          docker run -d --name fixed-catalog-pg -p 127.0.0.1:57483:5432 -e POSTGRES_USER=fixture_admin -e POSTGRES_PASSWORD=disposable-local-fixture -e POSTGRES_DB=postgres -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 -c h0.probe_fixture=disposable-fixed-probe
+          for attempt in {1..30}; do docker exec fixed-catalog-pg pg_isready -h 127.0.0.1 -U fixture_admin -d postgres && break; sleep 1; done
+          docker cp "$scratch/server.crt" fixed-catalog-pg:/var/lib/postgresql/data/server.crt
+          docker cp "$scratch/server.key" fixed-catalog-pg:/var/lib/postgresql/data/server.key
+          docker exec --user root fixed-catalog-pg sh -ec 'chown postgres:postgres "$PGDATA/server.crt" "$PGDATA/server.key"; chmod 0600 "$PGDATA/server.key"'
+          docker exec fixed-catalog-pg psql -U fixture_admin -d postgres -v ON_ERROR_STOP=1 -c 'alter system set ssl=on'
+          docker restart fixed-catalog-pg
+          for attempt in {1..30}; do docker exec fixed-catalog-pg pg_isready -h 127.0.0.1 -U fixture_admin -d postgres && break; sleep 1; done
+          node scripts/test-season1-h0-witness-fixed-catalog-provider.mjs
+          node scripts/test-season1-h0-witness-fixed-catalog-native.mjs "$RUNNER_TEMP/fixed-catalog-deps/node_modules/pg" "$PWD/world-source" "$scratch/server.crt"
