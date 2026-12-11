@@ -108,15 +108,28 @@ export async function getModelRun(userId: string, runId: string) {
   return data as ModelRunRow | null;
 }
 
+export type LibraryRun = Pick<ModelRunRow, "id" | "model_key" | "name" | "created_at" | "parameters" | "results">;
+export type CopyableRun = LibraryRun & Pick<ModelRunRow, "metadata">;
+
+export async function listLibraryRuns(userId: string) {
+  const { data, error } = await client().from("model_runs")
+    .select("id,model_key,name,created_at,parameters,results")
+    .eq("user_id", userId).order("created_at", { ascending: false });
+  fail(error);
+  return (data ?? []) as LibraryRun[];
+}
+
 export async function listModelRuns(userId: string, limit?: number) {
-  let query = client().from("model_runs").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+  let query = client().from("model_runs")
+    .select("id,model_key,name,created_at,parameters,results,metadata")
+    .eq("user_id", userId).order("created_at", { ascending: false });
   if (limit) query = query.limit(limit);
   const { data, error } = await query;
   fail(error);
-  return (data ?? []) as ModelRunRow[];
+  return (data ?? []) as CopyableRun[];
 }
 
-export async function duplicateModelRun(userId: string, run: ModelRunRow) {
+export async function duplicateModelRun(userId: string, run: CopyableRun) {
   return saveModelRun({
     userId,
     modelKey: run.model_key,

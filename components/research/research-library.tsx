@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ResearchPolicyLinks } from "@/components/legal/research-policy-links";
 import { useSearchParams } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlignLeft, ArrowRight, Award, BadgeCheck, BookOpen, CheckCircle2, FileText, LoaderCircle, LockKeyhole, Search, Send, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
@@ -76,16 +76,21 @@ function PdfWebReader({ pdfUrl, title }: { pdfUrl: string; title: string }) {
   const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
   const [error, setError] = useState("");
 
+  const session = useRef<AbortController | null>(null);
+  useEffect(() => () => session.current?.abort(), []);
   const openWebReader = async () => {
+    session.current?.abort();
+    const controller = new AbortController();
+    session.current = controller;
     setError("");
     setProgress({ completed: 0, total: 0 });
     try {
-      const extracted = await extractPdfIntoWebPages(pdfUrl, (completed, total) => setProgress({ completed, total }));
-      setPages(extracted);
+      const extracted = await extractPdfIntoWebPages(pdfUrl, (completed, total) => setProgress({ completed, total }), controller.signal);
+      if (!controller.signal.aborted) setPages(extracted);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "This PDF could not be converted into web text.");
+      if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "This PDF could not be converted into web text.");
     } finally {
-      setProgress(null);
+      if (!controller.signal.aborted) setProgress(null);
     }
   };
 
@@ -161,7 +166,7 @@ export function ResearchPaperDetail() {
     {paper.abstract && <section className="mt-10 max-w-3xl"><p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[var(--accent)]">Abstract</p><h2 className="mt-2 text-2xl font-bold">Abstract</h2><p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-[var(--ink-muted)]">{paper.abstract}</p></section>}
     <section className="mt-12">
       <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[var(--accent)]">Read Paper</p><h2 className="mt-2 text-2xl font-bold">Read Paper</h2></div>{pdfUrl && <a href={pdfUrl} target="_blank" rel="noreferrer"><Button variant="secondary">Open PDF <ArrowRight size={14} /></Button></a>}</div>
-      {pdfUrl ? <><PdfWebReader pdfUrl={pdfUrl} title={paper.title} /><div className="mt-5 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]"><iframe title={`PDF preview: ${paper.title}`} src={pdfUrl} className="h-[72vh] min-h-[34rem] w-full bg-white" /><a href={pdfUrl} target="_blank" rel="noreferrer" className="block px-5 py-3 text-center text-xs font-bold text-[var(--accent)]">Open PDF in a new tab</a></div></> : <Card className="mt-5 p-7 text-sm text-[var(--ink-muted)]">The PDF file is currently unavailable. The author or a reviewer can re-upload it.</Card>}
+      {pdfUrl ? <><PdfWebReader key={pdfUrl} pdfUrl={pdfUrl} title={paper.title} /><div className="mt-5 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]"><iframe title={`PDF preview: ${paper.title}`} src={pdfUrl} className="h-[72vh] min-h-[34rem] w-full bg-white" /><a href={pdfUrl} target="_blank" rel="noreferrer" className="block px-5 py-3 text-center text-xs font-bold text-[var(--accent)]">Open PDF in a new tab</a></div></> : <Card className="mt-5 p-7 text-sm text-[var(--ink-muted)]">The PDF file is currently unavailable. The author or a reviewer can re-upload it.</Card>}
     </section>
   </main>;
 }
