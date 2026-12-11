@@ -10,10 +10,10 @@ import {
   deleteModelRun,
   listFavorites,
   listLearningProgress,
-  listModelRuns,
+  listLibraryRuns,
   type FavoriteRow,
   type LearningProgressRow,
-  type ModelRunRow,
+  type LibraryRun,
 } from "@/lib/supabase/data";
 
 const date = (value: string | null) => value
@@ -22,7 +22,7 @@ const date = (value: string | null) => value
 
 export default function LibraryPage() {
   const { user, loading: authLoading, openAuth } = useAuth();
-  const [runs, setRuns] = useState<ModelRunRow[]>([]);
+  const [runs, setRuns] = useState<LibraryRun[]>([]);
   const [favorites, setFavorites] = useState<FavoriteRow[]>([]);
   const [progress, setProgress] = useState<LearningProgressRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -44,7 +44,7 @@ export default function LibraryPage() {
       setError("");
     });
     void Promise.all([
-      listModelRuns(user.id),
+      listLibraryRuns(user.id),
       listFavorites(user.id),
       listLearningProgress(user.id),
     ])

@@ -33,60 +33,105 @@ function isTextItem(item: unknown): item is TextItem {
   return typeof (item as TextItem).str === "string";
 }
 
-export function paragraphsFromPdfItems(items: unknown[]) {
-  const lines: string[] = [];
-  let line = "";
-  for (const item of items) {
-    if (!isTextItem(item)) continue;
-    const value = item.str.replace(/\s+/g, " ").trim();
-    if (value) line = line ? `${line} ${value}` : value;
-    if (item.hasEOL && line) { lines.push(line); line = ""; }
-  }
-  if (line) lines.push(line);
-
-  // PDF text does not carry HTML paragraphs reliably. Consecutive short lines
-  // are grouped into readable prose while long lines remain their own block.
+function paragraphCollector() {
   const paragraphs: string[] = [];
+  let line = "";
   let paragraph = "";
-  for (const nextLine of lines) {
-    paragraph = paragraph ? `${paragraph} ${nextLine}` : nextLine;
-    if (/[.!?:;]$/.test(nextLine) || paragraph.length > 900) {
+  function finishLine() {
+    if (!line) return;
+    paragraph = paragraph ? `${paragraph} ${line}` : line;
+    if (/[.!?:;]$/.test(line) || paragraph.length > 900) {
       paragraphs.push(paragraph);
       paragraph = "";
     }
+    line = "";
   }
-  if (paragraph) paragraphs.push(paragraph);
-  return paragraphs;
+  return {
+    append(items: unknown[]) {
+      for (const item of items) {
+        if (!isTextItem(item)) continue;
+        const value = item.str.replace(/\s+/g, " ").trim();
+        if (value) line = line ? `${line} ${value}` : value;
+        if (item.hasEOL) finishLine();
+      }
+    },
+    finish() {
+      finishLine();
+      if (paragraph) paragraphs.push(paragraph);
+      return paragraphs;
+    },
+  };
+}
+
+export function paragraphsFromPdfItems(items: unknown[]) {
+  const collector = paragraphCollector();
+  collector.append(items);
+  return collector.finish();
 }
 
 export async function extractPdfIntoWebPages(
   pdfUrl: string,
   onProgress?: (completed: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<WebReaderPage[]> {
-  const response = await fetch(pdfUrl);
-  if (!response.ok) throw new Error("The PDF could not be downloaded for web reading.");
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  signal?.throwIfAborted();
   ensurePdfRuntimeCompatibility();
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
     import.meta.url,
   ).toString();
-  const loadingTask = pdfjs.getDocument({ data: bytes });
-  const document = await loadingTask.promise;
-  try {
-    const pages: WebReaderPage[] = [];
-    for (let number = 1; number <= document.numPages; number += 1) {
-      const page = await document.getPage(number);
-      const text = await page.getTextContent();
-      pages.push({ number, paragraphs: paragraphsFromPdfItems(text.items) });
-      onProgress?.(number, document.numPages);
+  signal?.throwIfAborted();
+  async function read(task: ReturnType<typeof pdfjs.getDocument>) {
+    let destruction: Promise<void> | undefined;
+    const destroy = () => destruction ??= task.destroy();
+    const abort = () => { void destroy().catch(() => {}); };
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      const document = await task.promise;
+      const pages: WebReaderPage[] = [];
+      for (let number = 1; number <= document.numPages; number++) {
+        signal?.throwIfAborted();
+        const page = await document.getPage(number);
+        try {
+          const collector = paragraphCollector();
+          if (document.isPureXfa) {
+            // PDF.js gets XFA form text from the form tree, not the page stream.
+            collector.append((await page.getTextContent()).items);
+          } else {
+            const reader = page.streamTextContent().getReader();
+            try {
+              for (;;) {
+                const { value, done } = await reader.read();
+                signal?.throwIfAborted();
+                if (done) break;
+                collector.append(value.items);
+              }
+            } finally {
+              reader.releaseLock();
+            }
+          }
+          signal?.throwIfAborted();
+          pages.push({ number, paragraphs: collector.finish() });
+          onProgress?.(number, document.numPages);
+        } finally {
+          page.cleanup();
+        }
+      }
+      return pages;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      await destroy();
     }
-    if (!pages.some((page) => page.paragraphs.length)) {
-      throw new Error("This PDF does not contain selectable text. A text-based PDF is required for Web Reader.");
-    }
-    return pages;
-  } finally {
-    await loadingTask.destroy();
   }
+
+  const response = await fetch(pdfUrl, { signal });
+  if (!response.ok) throw new Error("The PDF could not be downloaded for web reading.");
+  const data = new Uint8Array(await response.arrayBuffer());
+  signal?.throwIfAborted();
+  const pages = await read(pdfjs.getDocument({ data }));
+  if (!pages.some((page) => page.paragraphs.length)) {
+    throw new Error("This PDF does not contain selectable text. A text-based PDF is required for Web Reader.");
+  }
+  return pages;
 }
