@@ -4,7 +4,6 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { forward490Canonical as canonical } from "./season1-490-forward.mjs";
 import {
   collectH0ObserverGitHubEvidence,
-  observerInstallAction,
 } from "./season1-h0-observer-github-evidence.mjs";
 import { season1H0ObserverWorldSource as source } from "./season1-490-verified-world-source.mjs";
 import {
@@ -21,6 +20,8 @@ import { verifySeason1NativeRun } from "./world-v2-season1-490-install-review.mj
 import { requireManagedRegistrarPolicy } from "./world-v2-managed-registrar.mjs";
 import { verifySeason1H0ObserverReview } from "./run-world-v2-season1-h0-managed-enrollment.mjs";
 import { h0ObserverConnectionOptions } from "./season1-h0-observer-transport.mjs";
+import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
+import { verifyStage0BrokerEvidence } from "./season1-stage0-signed-preflight-evidence.mjs";
 
 const repo = "samuelq800/econmind-os";
 const workflow = ".github/workflows/release-world-v2-schema.yml";
@@ -31,7 +32,7 @@ export const stage0CredentialRefs = Object.freeze({
   receiptReader: "WORLD_STAGE0_INDEPENDENT_RECEIPT_READER",
 });
 const operations = [
-  "readDispatch",
+  "readBrokerEvidence",
   "readAssignment",
   "readSigned",
   "readBefore",
@@ -155,10 +156,16 @@ export async function runObserverStage0({
     ) && new Set(principals).size === principals.length,
   );
   const key = createPublicKey(trust.witnessPublicKeyPem);
+  const brokerKey = createPublicKey(trust.brokerPublicKeyPem);
+  const issuerKey = createPublicKey(enrolled.observerOwner.issuerPublicKeyPem);
   requireFact(
     key.asymmetricKeyType === "ed25519" &&
+      brokerKey.asymmetricKeyType === "ed25519" &&
       !key.equals(attestor) &&
-      !key.equals(createPublicKey(enrolled.observerOwner.issuerPublicKeyPem)),
+      !key.equals(issuerKey) &&
+      !brokerKey.equals(key) &&
+      !brokerKey.equals(attestor) &&
+      !brokerKey.equals(issuerKey),
   );
   const priorProtection =
     mode === "execute" ? env.SEASON1_STAGE0_PROTECTION : undefined;
@@ -172,13 +179,27 @@ export async function runObserverStage0({
   const os = mode === "preflight" ? evidence.os : evidence;
   verifySeason1NativeRun({ ...enrolled, osCommit: env.GITHUB_SHA }, os);
   const intent = env.SEASON1_OBSERVER_INTENT_SHA256;
-  const dispatch = await services.readDispatch(intent);
-  requireFact(
-    dispatch?.operation === observerInstallAction &&
-      dispatch.intentSha256 === intent &&
-      dispatch.osCommit === env.GITHUB_SHA &&
-      dispatch.dispatcherId === enrolled.dispatcherId,
-  );
+  const { dispatch, assignment } = verifyStage0BrokerEvidence({
+    envelope: await services.readBrokerEvidence(
+      Object.freeze({
+        runId,
+        runAttempt: 1,
+        osCommit: env.GITHUB_SHA,
+        intentSha256: intent,
+      }),
+    ),
+    brokerPublicKeyPem: trust.brokerPublicKeyPem,
+    brokerPolicySha256: trust.brokerPolicySha256,
+    registration: {
+      ...enrolled,
+      osCommit: env.GITHUB_SHA,
+      authorizedManifestSha256: intent,
+    },
+    os,
+    protection: validateProtection(os.environment, os.branchPolicies, {
+      environmentId: 29683682828,
+    }),
+  });
   const expiresAt = dispatch.expiresAt;
   const r = {
     ...enrolled,
@@ -204,7 +225,9 @@ export async function runObserverStage0({
     r,
     os,
     expiresAt,
-    services.readAssignment,
+    // Preflight has a signed assignment, not a production database session.
+    // The protected job checks the independent ledger before any claim.
+    mode === "preflight" ? async () => assignment : services.readAssignment,
   );
   const registration = { ...r, observerOwner: allocated.scoped };
   if (mode === "preflight") {
