@@ -17,7 +17,7 @@ import {
   listRecentActivity,
   type FavoriteRow,
   type LearningProgressRow,
-  type ModelRunRow,
+  type CopyableRun,
   type ProfileRow,
   type RecentActivityRow,
 } from "@/lib/supabase/data";
@@ -30,7 +30,7 @@ export default function DashboardPage() {
   const { user, loading: authLoading, openAuth } = useAuth();
   const openedAuth = useRef(false);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
-  const [runs, setRuns] = useState<ModelRunRow[]>([]);
+  const [runs, setRuns] = useState<CopyableRun[]>([]);
   const [progress, setProgress] = useState<LearningProgressRow[]>([]);
   const [activity, setActivity] = useState<RecentActivityRow[]>([]);
   const [favorites, setFavorites] = useState<FavoriteRow[]>([]);
@@ -84,7 +84,7 @@ export default function DashboardPage() {
   const displayName = profile?.display_name || user?.email?.split("@")[0] || "Economist";
   const favoriteSet = useMemo(() => new Set(favorites.map((item) => item.model_key)), [favorites]);
 
-  async function remove(run: ModelRunRow) {
+  async function remove(run: CopyableRun) {
     if (!user || !window.confirm(`Delete “${run.name}”? This cannot be undone.`)) return;
     try {
       await deleteModelRun(user.id, run.id);
@@ -94,7 +94,7 @@ export default function DashboardPage() {
     }
   }
 
-  async function duplicate(run: ModelRunRow) {
+  async function duplicate(run: CopyableRun) {
     if (!user) return;
     try {
       const copy = await duplicateModelRun(user.id, run);
