@@ -1,10 +1,23 @@
 // Only the new workflow-to-owner boundary. All provider responses are isolated.
+import { X509Certificate } from "node:crypto";
+import { once } from "node:events";
+import { request as httpsRequest } from "node:https";
+import {
+  stage0IssuerHost,
+  stage0EvidenceHost,
+  stage0EvidenceReader,
+} from "./season1-stage0-broker-host.mjs";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
+import { tmpdir } from "node:os";
+import {
+  issueStage0BrokerOrder,
+  readStage0BrokerObject,
+} from "./season1-stage0-broker-service.mjs";
 import { observerOwnerFixture } from "./fixtures/world-v2-season1-h0-scoped-owner.mjs";
 import { forward490Canonical as canonical } from "./season1-490-forward.mjs";
 import {
@@ -215,6 +228,7 @@ const pg =
         process.argv[5],
         dispatch,
         fixture.approvedInstallerRunSha256,
+        true,
       )
     : null;
 if (pg) {
@@ -240,6 +254,289 @@ const github = new Map([
   [base + "/actions/runs/" + os.run.id, os.run],
   [base + "/actions/runs/" + os.run.id + "/approvals", os.approvals],
 ]);
+let closeEvidence;
+if (pg) {
+  const directory = mkdtempSync(path.join(tmpdir(), "stage0-broker-test-"));
+  process.on("exit", () => rmSync(directory, { recursive: true, force: true }));
+  const runId = os.run.id;
+  const runPath = base + "/actions/runs/" + runId;
+  const jobPath = runPath + "/attempts/1/jobs?per_page=100";
+  const job = {
+    name: "observer-preflight",
+    run_id: runId,
+    head_sha: registration.osCommit,
+    status: "in_progress",
+    conclusion: null,
+  };
+  let signatures = 0;
+  const { allocator, witness: ledgerReader, ledger } = pg.brokerSessions;
+  const options = {
+    order: { registration, managed, expiresAt, ledger },
+    runId,
+    directory,
+    allocator,
+    witness: ledgerReader,
+    get: async (route) =>
+      route === jobPath ? { total_count: 1, jobs: [job] } : github.get(route),
+    sign: async (bytes) => {
+      signatures++;
+      return sign(null, bytes, broker.privateKey).toString("base64url");
+    },
+  };
+  const request = {
+    runId,
+    runAttempt: 1,
+    osCommit: registration.osCommit,
+    intentSha256: dispatch.intentSha256,
+  };
+  await assert.rejects(readStage0BrokerObject(directory, request), {
+    code: "ENOENT",
+  });
+  for (const override of [
+    {
+      get: (route) =>
+        route === runPath
+          ? { ...os.run, actor: { id: 258837680 } }
+          : options.get(route),
+    },
+    {
+      get: (route) =>
+        route === jobPath
+          ? { total_count: 1, jobs: [{ ...job, status: "skipped" }] }
+          : options.get(route),
+    },
+    { allocator: ledgerReader, witness: allocator },
+    { allocator: { ...allocator, verifySession: async () => true } },
+    {
+      order: {
+        ...options.order,
+        ledger: { ...ledger, allocator: { ...ledger.allocator, oid: -1 } },
+      },
+    },
+  ])
+    await assert.rejects(issueStage0BrokerOrder({ ...options, ...override }));
+  assert.equal(signatures, 0);
+  const lostReply = {
+    ...allocator,
+    database: {
+      transaction: async (fn) => {
+        await allocator.database.transaction(fn);
+        throw Object.assign(Error("fixture commit reply lost"), {
+          code: "ECONNRESET",
+        });
+      },
+    },
+  };
+  // Ephemeral private CA and three separate certificates. Unix sockets only.
+  const privateDir = mkdtempSync(path.join(tmpdir(), "s0-tls-"));
+  process.on("exit", () =>
+    rmSync(privateDir, { recursive: true, force: true }),
+  );
+  const openssl = (...args) => {
+    const result = spawnSync("openssl", args, {
+      cwd: privateDir,
+      env: { PATH: process.env.PATH },
+    });
+    assert.equal(result.status, 0);
+  };
+  const read = (name) => readFileSync(path.join(privateDir, name));
+  openssl(
+    "req",
+    "-x509",
+    "-newkey",
+    "ec",
+    "-pkeyopt",
+    "ec_paramgen_curve:P-256",
+    "-nodes",
+    "-subj",
+    "/CN=fixture",
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.crt",
+    "-days",
+    "1",
+  );
+  function pair(name) {
+    openssl(
+      "req",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:P-256",
+      "-nodes",
+      "-subj",
+      "/CN=" + name,
+      "-keyout",
+      name + ".key",
+      "-out",
+      name + ".csr",
+    );
+    openssl(
+      "x509",
+      "-req",
+      "-in",
+      name + ".csr",
+      "-CA",
+      "ca.crt",
+      "-CAkey",
+      "ca.key",
+      "-CAcreateserial",
+      "-out",
+      name + ".crt",
+      "-days",
+      "1",
+    );
+    const cert = read(name + ".crt");
+    return { key: read(name + ".key"), cert, ca: read("ca.crt") };
+  }
+  const pin = (p) => new X509Certificate(p.cert).fingerprint256;
+  const tls = pair("localhost"),
+    user = pair("consumer"),
+    operator = pair("operator");
+  const pins = { operator: pin(operator), consumer: pin(user) };
+  const start = async (host, socket) => {
+    host.listen(socket);
+    await once(host, "listening");
+    return host;
+  };
+  const close = (host) =>
+    new Promise((resolve, reject) =>
+      host.close((e) => (e ? reject(e) : resolve())),
+    );
+  const issuePath = path.join(privateDir, "i.sock");
+  const socketPath = path.join(privateDir, "r.sock");
+  const config = { tls, pins, directory, binding: request };
+  const reader = () => stage0EvidenceHost(config);
+  assert.throws(() =>
+    stage0EvidenceHost({
+      ...config,
+      pins: { ...pins, consumer: pins.operator },
+    }),
+  );
+  const channel = {
+    tls: user,
+    host: "localhost",
+    socketPath,
+    serverPin: pin(tls),
+    binding: request,
+  };
+  const readEvidence = stage0EvidenceReader(channel);
+  const issue = await start(
+    stage0IssuerHost({
+      tls,
+      pins,
+      services: { ...options, allocator: lostReply },
+    }),
+    issuePath,
+  );
+  const firstReader = await start(reader(), socketPath);
+  const post = (peer, route = "/v1/issue", body = "") =>
+    new Promise((resolve, reject) => {
+      const req = httpsRequest(
+        {
+          ...peer,
+          socketPath: issuePath,
+          host: "localhost",
+          servername: "localhost",
+          agent: false,
+          method: "POST",
+          path: route,
+          signal: AbortSignal.timeout(5000),
+        },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode));
+        },
+      );
+      req.on("error", reject);
+      req.end(body);
+    });
+  await assert.rejects(readEvidence(request));
+  assert.equal(await post(user), 403);
+  assert.equal(await post(operator, "/v1/issue?run=2"), 403);
+  assert.equal(await post(operator, "/v1/issue", "{}"), 403);
+  assert.equal(signatures, 0);
+  assert.equal(await post(operator), 204);
+  await close(issue);
+  await close(firstReader);
+  const evidenceServer = await start(reader(), socketPath);
+  closeEvidence = () => close(evidenceServer);
+  await assert.rejects(
+    stage0EvidenceReader({ ...channel, tls: operator })(request),
+  );
+  await assert.rejects(
+    stage0EvidenceReader({ ...channel, serverPin: pin(user) })(request),
+  );
+  await assert.rejects(readEvidence({ ...request, runId: runId + 1 }));
+  const issued = await readEvidence(request);
+  assert.deepEqual(await issueStage0BrokerOrder(options), issued);
+  assert.deepEqual(await readStage0BrokerObject(directory, request), issued);
+  assert.equal(signatures, 1);
+  // The CLI can only retrieve the published envelope. No signer or DB handle
+  // is in its reader. A second native run cannot take over the original ticket.
+  const otherRun = runId + 1;
+  const getOther = (route) =>
+    route.endsWith("/attempts/1/jobs?per_page=100")
+      ? { total_count: 1, jobs: [{ ...job, run_id: otherRun }] }
+      : route === base + "/actions/runs/" + otherRun
+        ? { ...os.run, id: otherRun }
+        : options.get(route);
+  await assert.rejects(
+    issueStage0BrokerOrder({ ...options, runId: otherRun, get: getOther }),
+  );
+  assert.equal(signatures, 1);
+  const parallelDirectory = mkdtempSync(
+    path.join(tmpdir(), "stage0-broker-race-"),
+  );
+  try {
+    const unavailableSigner = () => {
+      throw Error("fixture signer offline");
+    };
+    await assert.rejects(
+      issueStage0BrokerOrder({
+        ...options,
+        directory: parallelDirectory,
+        sign: unavailableSigner,
+      }),
+    );
+    await assert.rejects(readStage0BrokerObject(parallelDirectory, request), {
+      code: "ENOENT",
+    });
+    // Use independent native issuer calls without sharing a pg.Client transaction.
+    // Both reach the same immutable destination; race the publication after signing.
+    let arrived = 0;
+    const rendezvous = Promise.withResolvers();
+    const atSigner = Promise.withResolvers();
+    const raceSign = async (bytes) => {
+      atSigner.resolve();
+      if (++arrived === 2) rendezvous.resolve();
+      await rendezvous.promise;
+      return sign(null, bytes, broker.privateKey).toString("base64url");
+    };
+    const first = issueStage0BrokerOrder({
+      ...options,
+      directory: parallelDirectory,
+      sign: raceSign,
+    });
+    // First is blocked signing, after its allocator and witness transactions closed.
+    await Promise.race([atSigner.promise, first]);
+    const second = issueStage0BrokerOrder({
+      ...options,
+      directory: parallelDirectory,
+      sign: raceSign,
+    });
+    const pair = await Promise.all([first, second]);
+    assert.deepEqual(pair[0], pair[1]);
+    assert.deepEqual(
+      await readStage0BrokerObject(parallelDirectory, request),
+      pair[0],
+    );
+  } finally {
+    rmSync(parallelDirectory, { recursive: true, force: true });
+  }
+  services.readBrokerEvidence = readEvidence;
+}
 const env = {
   GITHUB_REPOSITORY: "samuelq800/econmind-os",
   GITHUB_REF: "refs/heads/main",
@@ -328,19 +625,26 @@ await invoke("preflight", {
         assert.fail("preflight acquired credentials"),
       consumeTicket: async () => assert.fail("preflight claimed a ticket"),
       readSigned: async () => assert.fail("preflight read the issuer response"),
-      readBefore: async () => assert.fail("preflight read the production witness"),
+      readBefore: async () =>
+        assert.fail("preflight read the production witness"),
       request: async () => assert.fail("preflight invoked the SQL transport"),
     },
   },
 });
-const reviewComment = "Season1-H0-Observer-Manifest-SHA256: " +
+const reviewComment =
+  "Season1-H0-Observer-Manifest-SHA256: " +
   hash(observerInstallSigningBytes(signed.manifest));
 assert.equal(reviewComment, os.approvals[0].comment);
 assert.deepEqual(summary.trimEnd().split("\n"), [
-  "### Season 1 H0 observer manifest review", "",
-  "Preflight information only. A separate protected environment review is required.", "",
-  `Expires at (UTC): ${signed.manifest.expiresAt}`, "",
-  "```text", reviewComment, "```",
+  "### Season 1 H0 observer manifest review",
+  "",
+  "Preflight information only. A separate protected environment review is required.",
+  "",
+  `Expires at (UTC): ${signed.manifest.expiresAt}`,
+  "",
+  "```text",
+  reviewComment,
+  "```",
 ]);
 assert.match(
   output,
@@ -411,7 +715,9 @@ await reject({
     services: {
       ...services,
       readBrokerEvidence: async () =>
-        brokerEvidence({ expiresAt: new Date(Date.now() - 1000).toISOString() }),
+        brokerEvidence({
+          expiresAt: new Date(Date.now() - 1000).toISOString(),
+        }),
     },
   },
 });
@@ -654,6 +960,7 @@ if (pg) {
       .slice(before)
       .every((r) => r.login === "h0_ticket_witness" && r.ro === "on"),
   );
+  await closeEvidence();
   await pg.close();
 }
 console.log(
@@ -661,6 +968,11 @@ console.log(
     ...(pg
       ? {
           postgresVersionNum: pg.version,
+          isolatedMutualTlsReaderRestart: true,
+          brokerIssuedFromConfirmedAllocation: true,
+          brokerRecoveredLostCommitReply: true,
+          brokerReadOnlyEnvelopeReused: true,
+          concurrentPublicationsConverged: true,
           lockWaitObserved: true,
           raceWinners: 1,
           immutableAllocation: true,
