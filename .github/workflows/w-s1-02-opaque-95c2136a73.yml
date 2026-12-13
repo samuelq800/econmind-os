@@ -1,0 +1,233 @@
+# Review-only probe. A new disposable branch, one push, no approved operation.
+name: W-S1-02 runner-sourced job identity test
+'on':
+  push:
+    branches: ['w-s1-02-opaque-95c2136a73']
+    paths: ['.github/workflows/w-s1-02-opaque-95c2136a73.yml']
+permissions: {}
+jobs:
+  ws102-a: &observation
+    if: >-
+      github.event_name == 'push' &&
+      toJSON(github.event.created) == 'true' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.sha == github.event.after &&
+      github.repository == 'samuelq800/econmind-os' &&
+      github.repository_id == '1308370230' &&
+      github.repository_owner_id == '258837680' &&
+      github.event.repository.id == 1308370230 &&
+      github.event.repository.owner.id == 258837680 &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      github.event.repository.default_branch == 'main' &&
+      github.actor_id == '258837680' &&
+      github.event.sender.id == 258837680 &&
+      github.event.sender.type == 'User' &&
+      github.ref_type == 'branch' &&
+      github.ref == 'refs/heads/w-s1-02-opaque-95c2136a73' &&
+      github.ref == github.event.ref &&
+      github.workflow_ref == 'samuelq800/econmind-os/.github/workflows/w-s1-02-opaque-95c2136a73.yml@refs/heads/w-s1-02-opaque-95c2136a73' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+      actions: read
+    steps:
+      - name: Compare signed check identity to the two jobs in this attempt
+        shell: bash
+        env:
+          JOB_LIST_TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          exec 2>/dev/null
+          ulimit -c 0
+          unset NODE_OPTIONS NODE_DEBUG NODE_DEBUG_NATIVE NODE_EXTRA_CA_CERTS NODE_TLS_REJECT_UNAUTHORIZED NODE_V8_COVERAGE SSLKEYLOGFILE
+          unset NODE_USE_ENV_PROXY NODE_USE_SYSTEM_CA NODE_REDIRECT_WARNINGS NODE_COMPILE_CACHE SSL_CERT_FILE SSL_CERT_DIR OPENSSL_CONF
+          unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+          exec node --input-type=module - <<'JS'
+          import { readFileSync } from 'node:fs'
+          import { createHash, createPublicKey, verify, X509Certificate } from 'node:crypto'
+          const e = process.env, repo = 'samuelq800/econmind-os', repoID = '1308370230', ownerID = '258837680'
+          const branch = 'w-s1-02-opaque-95c2136a73', ref = 'refs/heads/' + branch
+          const flow = repo + '/.github/workflows/' + branch + '.yml@' + ref
+          const iss = 'https://token.actions.githubusercontent.com', api = 'https://api.github.com/repos/' + repo
+          const aud = 'urn:ws102:observation-only:7ccc50c0-7d05-4179-b3d9-9dc31c0d1e0d'
+          const job = e.GITHUB_JOB, peer = job === 'ws102-a' ? 'ws102-b' : 'ws102-a'
+          const sha = e.GITHUB_SHA, run = e.GITHUB_RUN_ID, actor = e.GITHUB_ACTOR_ID
+          const fields = [
+            'contextMatch','endpointMatch','headerMatch','signatureValid','issuerAudienceMatch',
+            'subjectMatch','immutableSubjectMatch','timeMatch','repoOwnerMatch','actorMatch',
+            'workflowRefShaMatch','eventRefMatch','attemptMatch','noEnvironment','reusableRefPresent',
+            'reusableShaPresent','reusableMatch','checkIdPresent','checkIdTypeMatch','checkIdFormatMatch',
+            'attemptListMatch','ownInProgress','ownCheckMatch','otherJobRejected','passed'
+          ]
+          const out = Object.fromEntries(fields.map(k => [k, false]))
+          const require = ok => { if (ok !== true) throw Error() }
+          const has = (o,k) => Object.hasOwn(o,k)
+          const id = v => typeof v === 'string' && /^[1-9][0-9]{0,17}$/.test(v)
+          const exactID = v => id(v) && Number.isSafeInteger(Number(v))
+          const obj = b => {
+            const x = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b))
+            require(!!x && typeof x === 'object' && !Array.isArray(x))
+            return x
+          }
+          const decode = x => {
+            const b = Buffer.from(x, 'base64url')
+            require(b.length > 0 && b.toString('base64url') === x)
+            return b
+          }
+          const thumb = x => typeof x === 'string' && /^[A-Za-z0-9_-]{27}$/.test(x) &&
+            Buffer.from(x,'base64url').length === 20 && Buffer.from(x,'base64url').toString('base64url') === x
+          let reason = 'CONTEXT'
+          // Only this hosted step's injected request URL. Do not accept a caller URL.
+          function runnerRequest() {
+            const raw = process.env.ACTIONS_ID_TOKEN_REQUEST_URL
+            reason = 'NO_INJECTION'
+            require(typeof raw === 'string' && raw.length > 0)
+            reason = 'URL_STRUCTURE'
+            require(!/[\s\\\u0000-\u001f\u007f]/u.test(raw))
+            const u = new URL(raw)
+            reason = 'AUTHORITY'
+            // Check the original authority too. URL parsing hides :443 and empty userinfo.
+            const a = /^https:\/\/([a-z0-9.-]+)(?=[/?]|$)/i.exec(raw)
+            require(!!a && a[1].toLowerCase() === u.hostname && !raw.includes('#') &&
+              u.protocol === 'https:' && !u.username && !u.password && !u.port && !u.hash)
+            reason = 'HOST_POLICY'
+            require(/^(?:[a-z0-9-]+\.)+actions\.githubusercontent\.com$/.test(u.hostname) &&
+              u.hostname.length <= 253 && u.hostname.split('.').every(x => x.length <= 63 && !/^-|-$/.test(x)) &&
+              u.origin !== iss)
+            // Never retarget a credential through path normalization. Do not infer route syntax.
+            reason = 'PATH_REWRITTEN'
+            require((raw.slice(a[0].length).split('?',1)[0] || '/') === u.pathname)
+            reason = 'PRIOR_AUDIENCE'
+            require(![...u.searchParams.keys()].some(k => /^(aud|audience)$/i.test(k)))
+            reason = 'APPEND'
+            const suffix = (raw.includes('?') ? '&' : '?') + 'audience=' + encodeURIComponent(aud)
+            const t = new URL(raw + suffix)
+            require(t.origin === u.origin && t.pathname === u.pathname && t.href === u.href + suffix &&
+              t.searchParams.getAll('audience').length === 1 && t.searchParams.get('audience') === aud)
+            return t.href
+          }
+          async function get(url,headers) {
+            const r = await fetch(url,{method:'GET',redirect:'error',cache:'no-store',credentials:'omit',
+              referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000),headers})
+            require(r.status === 200 && r.redirected === false && r.url === String(url))
+            const blocks = []
+            let n = 0
+            for await (const block of r.body) {
+              require((n += block.length) <= 131072)
+              blocks.push(block)
+            }
+            return obj(Buffer.concat(blocks))
+          }
+          try {
+            const ev = obj(readFileSync(e.GITHUB_EVENT_PATH))
+            out.contextMatch = process.argv.length === 2 && process.argv[1] === '-' &&
+              e.GITHUB_ACTIONS === 'true' && e.GITHUB_SERVER_URL === 'https://github.com' &&
+              actor === ownerID && e.GITHUB_ACTOR === 'samuelq800' &&
+              e.GITHUB_EVENT_NAME === 'push' && ev.created === true && ev.forced === false &&
+              ev.deleted === false && ev.before === '0'.repeat(40) && ev.after === sha && /^[a-f0-9]{40}$/.test(sha) &&
+              e.GITHUB_REF === ref && ev.ref === ref && e.GITHUB_REF_TYPE === 'branch' &&
+              e.GITHUB_REPOSITORY === repo && e.GITHUB_REPOSITORY_ID === repoID &&
+              e.GITHUB_REPOSITORY_OWNER_ID === ownerID && e.GITHUB_REPOSITORY_OWNER === 'samuelq800' &&
+              ev.repository.full_name === repo && ev.repository.id === Number(repoID) &&
+              ev.repository.owner.id === Number(ownerID) && ev.repository.default_branch === 'main' &&
+              ev.repository.fork === false && ev.sender.type === 'User' && exactID(actor) &&
+              ev.sender.id === Number(actor) && ev.sender.login === e.GITHUB_ACTOR &&
+              e.GITHUB_ACTOR === e.GITHUB_TRIGGERING_ACTOR && e.GITHUB_RUN_ATTEMPT === '1' && exactID(run) &&
+              e.GITHUB_WORKFLOW_REF === flow && e.GITHUB_WORKFLOW_SHA === sha &&
+              e.GITHUB_API_URL === 'https://api.github.com' && ['ws102-a','ws102-b'].includes(job) &&
+              e.RUNNER_ENVIRONMENT === 'github-hosted' && e.RUNNER_DEBUG !== '1'
+            require(out.contextMatch)
+            const u = runnerRequest()
+            out.endpointMatch = true
+            reason = 'AUTH_MATERIAL'
+            require([e.ACTIONS_ID_TOKEN_REQUEST_TOKEN,e.JOB_LIST_TOKEN].every(
+              v => typeof v === 'string' && /^[!-~]+$/.test(v)))
+            reason = 'ISSUANCE_OR_TRANSPORT'
+            const { value } = await get(u,{authorization:'Bearer ' + e.ACTIONS_ID_TOKEN_REQUEST_TOKEN})
+            reason = 'PROOF_OR_METADATA'
+            require(typeof value === 'string' && value.length <= 8192 && value.split('.').length === 3)
+            const [h,p,s] = value.split('.'), header = obj(decode(h)), sig = decode(s)
+            out.headerMatch = header.alg === 'RS256' && typeof header.kid === 'string' &&
+              /^[a-zA-Z0-9_.-]{1,128}$/.test(header.kid) && (!has(header,'typ') || header.typ === 'JWT') &&
+              (!has(header,'x5t') || thumb(header.x5t)) &&
+              Object.keys(header).every(k => ['alg','typ','kid','x5t'].includes(k))
+            require(out.headerMatch)
+            const {keys} = await get(iss + '/.well-known/jwks',{})
+            require(Array.isArray(keys) && keys.length > 0 && keys.length <= 32)
+            const selected = keys.filter(k => k.kid === header.kid)
+            require(selected.length === 1)
+            const k = selected[0]
+            require(k.kty === 'RSA' && k.use === 'sig' && (!has(k,'alg') || k.alg === 'RS256') &&
+              !['d','dp','dq','p','q','qi','oth','x5u','jku'].some(f => has(k,f)))
+            const pk = createPublicKey({key:k,format:'jwk'}), bits = pk.asymmetricKeyDetails.modulusLength
+            require(pk.asymmetricKeyType === 'rsa' && bits >= 2048 && bits <= 4096)
+            // Optional consistency check only. Never use x5t to select a key, fetch a URL or trust a CA.
+            if (has(k,'x5t')) {
+              out.headerMatch = thumb(k.x5t) && (!has(header,'x5t') || header.x5t === k.x5t)
+              require(out.headerMatch)
+            }
+            if (has(header,'x5t') && has(k,'x5c')) {
+              out.headerMatch = false
+              require(Array.isArray(k.x5c) && typeof k.x5c[0] === 'string')
+              const der = Buffer.from(k.x5c[0],'base64'), leaf = new X509Certificate(der)
+              out.headerMatch = der.toString('base64') === k.x5c[0] && leaf.raw.equals(der) &&
+                leaf.publicKey.equals(pk) && createHash('sha1').update(der).digest('base64url') === header.x5t
+              require(out.headerMatch)
+            }
+            // No thumbprint source in the JWKS: signed, format-checked header only. RS256 remains mandatory.
+            out.signatureValid = verify('RSA-SHA256',Buffer.from(h+'.'+p),pk,sig)
+            require(out.signatureValid)
+            const c = obj(decode(p)), now = () => Math.floor(Date.now()/1000)
+            out.issuerAudienceMatch = c.iss === iss && c.aud === aud
+            out.subjectMatch = c.sub === 'repo:'+repo+':ref:'+ref
+            out.immutableSubjectMatch = c.sub === 'repo:samuelq800@'+ownerID+'/econmind-os@'+repoID+':ref:'+ref
+            out.timeMatch = [c.iat,c.nbf,c.exp].every(Number.isSafeInteger) && c.nbf <= now() &&
+              c.iat <= now() && now() < c.exp && c.exp - c.iat <= 600 &&
+              typeof c.jti === 'string' && c.jti.length > 0 && c.jti.length <= 256
+            out.repoOwnerMatch = c.repository === repo && c.repository_id === repoID &&
+              c.repository_owner === 'samuelq800' && c.repository_owner_id === ownerID
+            out.actorMatch = c.actor_id === actor && (!has(c,'actor') || c.actor === e.GITHUB_ACTOR)
+            out.workflowRefShaMatch = c.workflow_ref === flow && c.workflow_sha === sha && c.sha === sha
+            out.eventRefMatch = c.event_name === 'push' && c.ref === ref && c.ref_type === 'branch' &&
+              c.runner_environment === 'github-hosted'
+            out.attemptMatch = c.run_id === run && c.run_attempt === '1'
+            out.noEnvironment = !has(c,'environment') && !has(c,'environment_node_id')
+            out.reusableRefPresent = has(c,'job_workflow_ref')
+            out.reusableShaPresent = has(c,'job_workflow_sha')
+            out.reusableMatch = (!out.reusableRefPresent && !out.reusableShaPresent) ||
+              (c.job_workflow_ref === flow && c.job_workflow_sha === sha)
+            out.checkIdPresent = has(c,'check_run_id')
+            out.checkIdTypeMatch = typeof c.check_run_id === 'string'
+            out.checkIdFormatMatch = id(c.check_run_id)
+            // subjectMatch reports the legacy spelling for diagnostics only. No fallback.
+            require(out.issuerAudienceMatch && out.immutableSubjectMatch && out.timeMatch && out.repoOwnerMatch &&
+              out.actorMatch && out.workflowRefShaMatch && out.eventRefMatch && out.attemptMatch &&
+              out.noEnvironment && out.reusableMatch && out.checkIdFormatMatch)
+            const list = await get(api + '/actions/runs/' + run + '/attempts/1/jobs?per_page=100',
+              {authorization:'Bearer ' + e.JOB_LIST_TOKEN,accept:'application/vnd.github+json','X-GitHub-Api-Version':'2026-03-10'})
+            const js = list.jobs, prefix = api + '/check-runs/'
+            out.attemptListMatch = list.total_count === 2 && Array.isArray(js) && js.length === 2 &&
+              [job,peer].every(n => js.filter(j => j.name === n).length === 1) &&
+              js[0].id !== js[1].id && js[0].check_run_url !== js[1].check_run_url &&
+              js.every(j => Number.isSafeInteger(j.id) && j.id > 0 && j.run_id === Number(run) &&
+                (!has(j,'run_attempt') || j.run_attempt === 1) && j.head_sha === sha &&
+                typeof j.check_run_url === 'string' && j.check_run_url.startsWith(prefix) &&
+                id(j.check_run_url.slice(prefix.length)))
+            require(out.attemptListMatch)
+            const own = js.find(j => j.name === job), other = js.find(j => j.name === peer)
+            const matches = j => j.check_run_url === prefix + c.check_run_id
+            out.ownInProgress = own.status === 'in_progress' && own.conclusion === null &&
+              own.completed_at === null && typeof own.started_at === 'string' && Math.floor(Date.parse(own.started_at)/1000) <= c.iat
+            out.ownCheckMatch = matches(own)
+            out.otherJobRejected = !matches(other)
+            out.timeMatch = now() < c.exp
+            out.passed = out.ownInProgress && out.ownCheckMatch && out.otherJobRejected && out.timeMatch
+          } catch { out.passed = false }
+          process.stdout.write(JSON.stringify({...out,reason:out.passed ? 'MATCH' : reason}) + '\n')
+          process.exitCode = out.passed ? 0 : 1
+          JS
+  ws102-b: *observation
