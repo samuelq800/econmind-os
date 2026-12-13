@@ -1,0 +1,117 @@
+# Private review candidate. Passive metadata only, never an authorization check.
+name: W-S1-02 passive runner input classification
+'on':
+  push:
+    branches: ['w-s1-02-passive-e28efdb77496d8ce6b0b']
+    paths: ['.github/workflows/w-s1-02-passive-e28efdb77496d8ce6b0b.yml']
+permissions: {}
+jobs:
+  ws102-passive:
+    if: >-
+      github.event_name == 'push' &&
+      toJSON(github.event.created) == 'true' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.sha == github.event.after &&
+      github.repository == 'samuelq800/econmind-os' &&
+      github.repository_id == '1308370230' &&
+      github.repository_owner_id == '258837680' &&
+      github.event.repository.id == 1308370230 &&
+      github.event.repository.owner.id == 258837680 &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      github.event.repository.default_branch == 'main' &&
+      github.actor_id == '258837680' &&
+      github.event.sender.id == 258837680 &&
+      github.event.sender.type == 'User' &&
+      github.ref_type == 'branch' &&
+      github.ref == 'refs/heads/w-s1-02-passive-e28efdb77496d8ce6b0b' &&
+      github.ref == github.event.ref &&
+      github.workflow_ref == 'samuelq800/econmind-os/.github/workflows/w-s1-02-passive-e28efdb77496d8ce6b0b.yml@refs/heads/w-s1-02-passive-e28efdb77496d8ce6b0b' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions:
+      id-token: write
+    steps:
+      - name: Classify injected inputs locally
+        shell: bash
+        run: |
+          set +x
+          exec 2>/dev/null
+          ulimit -c 0
+          unset NODE_OPTIONS NODE_DEBUG NODE_DEBUG_NATIVE NODE_EXTRA_CA_CERTS NODE_REDIRECT_WARNINGS NODE_V8_COVERAGE NODE_COMPILE_CACHE SSLKEYLOGFILE
+          if ! command -v node >/dev/null; then
+            printf '%s\n' '{"nodeAvailable":false}'
+            exit 1
+          fi
+          exec node --input-type=module - <<'JS'
+          const out = {
+            contextMatch: false,
+            inputShapeKnown: false, urlVariablePresent: false, urlNotBlank: false,
+            requestAuthPresent: false, jobListAuthPresent: false,
+            urlParses: false, https: false, suffixMatches: false,
+            pathFamilyMatches: false, trailingSlashVariant: false,
+            queryPresent: false, priorAudience: false,
+            noUserInfo: false, noFragment: false, noPort: false,
+            originalEndpointMatch: false,
+            explicitAuthority: false, noLiteralUserInfo: false,
+            noLiteralFragment: false, noExplicitPort: false,
+            noWhitespaceOrBackslash: false, hostSpellingPreserved: false,
+            pathSpellingPreserved: false
+          }
+          try {
+            const e = process.env
+            out.contextMatch =
+              e.GITHUB_EVENT_NAME === 'push' && e.GITHUB_RUN_ATTEMPT === '1' &&
+              e.GITHUB_REPOSITORY === 'samuelq800/econmind-os' &&
+              e.GITHUB_REPOSITORY_ID === '1308370230' && e.GITHUB_REPOSITORY_OWNER_ID === '258837680' &&
+              e.GITHUB_ACTOR_ID === '258837680' && e.GITHUB_ACTOR === 'samuelq800' &&
+              e.GITHUB_TRIGGERING_ACTOR === e.GITHUB_ACTOR && e.GITHUB_JOB === 'ws102-passive' &&
+              e.GITHUB_REF_TYPE === 'branch' && e.GITHUB_REF === 'refs/heads/w-s1-02-passive-e28efdb77496d8ce6b0b' &&
+              e.GITHUB_WORKFLOW_REF === 'samuelq800/econmind-os/.github/workflows/w-s1-02-passive-e28efdb77496d8ce6b0b.yml@refs/heads/w-s1-02-passive-e28efdb77496d8ce6b0b' &&
+              /^[0-9a-f]{40}$/.test(e.GITHUB_SHA) && e.GITHUB_WORKFLOW_SHA === e.GITHUB_SHA &&
+              e.RUNNER_ENVIRONMENT === 'github-hosted' && e.RUNNER_DEBUG !== '1'
+            if (out.contextMatch) {
+              // No job-list credential is provided or inspected. Its legacy flag stays false.
+              out.requestAuthPresent = typeof e.ACTIONS_ID_TOKEN_REQUEST_TOKEN === 'string' &&
+                e.ACTIONS_ID_TOKEN_REQUEST_TOKEN.length > 0
+              const text = e.ACTIONS_ID_TOKEN_REQUEST_URL
+              out.inputShapeKnown = text === undefined || typeof text === 'string'
+              out.urlVariablePresent = typeof text === 'string'
+              out.urlNotBlank = out.urlVariablePresent && text.trim().length > 0
+              if (out.urlNotBlank) {
+                const u = new URL(text)
+                out.urlParses = true
+                out.https = u.protocol === 'https:'
+                out.noUserInfo = !u.username && !u.password
+                out.noFragment = !u.hash
+                out.noPort = !u.port
+                out.suffixMatches = /^(?:[a-z0-9-]+\.)+actions\.githubusercontent\.com$/.test(u.hostname)
+                out.pathFamilyMatches = /\/idtoken$/i.test(u.pathname)
+                out.trailingSlashVariant = /\/idtoken\/$/i.test(u.pathname)
+                out.queryPresent = u.search.length > 0
+                out.priorAudience = [...u.searchParams.keys()].some(k => k.toLowerCase() === 'audience')
+                out.originalEndpointMatch = out.https && out.noUserInfo && out.noPort &&
+                  out.noFragment && out.suffixMatches && out.pathFamilyMatches && !out.priorAudience
+                // Preserve raw-form distinctions lost to URL normalization, as flags only.
+                out.noLiteralFragment = !text.includes('#')
+                out.noWhitespaceOrBackslash = !/[\s\\\u0000-\u001f\u007f]/u.test(text)
+                const parts = /^[a-z][a-z\d+.-]*:\/\/([^/?#\\]+)([^?#\\]*)/i.exec(text)
+                if (parts && out.noWhitespaceOrBackslash) {
+                  out.explicitAuthority = true
+                  out.noLiteralUserInfo = !parts[1].includes('@')
+                  const authority = parts[1].slice(parts[1].lastIndexOf('@') + 1)
+                  out.noExplicitPort = authority.startsWith('[') ?
+                    authority.endsWith(']') : !authority.includes(':')
+                  out.hostSpellingPreserved = authority.toLowerCase() === u.host
+                  out.pathSpellingPreserved = parts[2] === u.pathname
+                }
+              }
+            }
+          } catch {
+            // Parse errors can embed the input. Report only the predeclared flags.
+          }
+          process.stdout.write(JSON.stringify(out) + '\n')
+          if (!out.contextMatch || !out.originalEndpointMatch || !out.requestAuthPresent) process.exitCode = 1
+          JS
