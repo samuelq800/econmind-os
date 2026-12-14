@@ -113,3 +113,14 @@ test("access fails closed after disablement, permission verification failure or 
   time = 300_000;
   await verifyDenied(base, headers);
 });
+
+test("Archive cannot surface without its own explicit protected configuration", async (t) => {
+  const url = await start(t);
+  const session = await exchange(url, "superme-one");
+  assert.equal(session.status,204);
+  const headers={ Cookie:session.headers.get("set-cookie").split(";")[0] };
+  const status = await fetch(url+"/beta/api/status",{headers});
+  assert.deepEqual(await status.json(),{releases:[]});
+  assert.equal((await fetch(url+"/beta/archive",{headers})).status,404);
+  assert.equal((await fetch(url+"/beta/archive/client.js",{headers})).status,404);
+});
