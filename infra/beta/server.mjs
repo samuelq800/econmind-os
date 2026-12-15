@@ -41,7 +41,7 @@ export function createBetaServer({
     try {
       const user = await fetcher(`${supabaseOrigin}/auth/v1/user`, options);
       if (!user.ok || typeof (await user.json())?.id !== "string") return false;
-      const role = await fetcher(`${supabaseOrigin}/rest/v1/rpc/is_credential_source_observer`, {
+      const role = await fetcher(`${supabaseOrigin}/rest/v1/rpc/has_econmind_beta_access`, {
         ...options,
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
