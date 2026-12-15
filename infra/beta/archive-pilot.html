@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>活动留证 · EconMind OS Beta</title>
+    <style>
+      body {
+        font: 1rem system-ui;
+        background: #f5f7f6;
+        color: #182b23;
+        margin: 0;
+        padding: 1.25rem;
+      }
+      main {
+        max-width: 46rem;
+        margin: auto;
+      }
+      header,
+      form,
+      article {
+        background: white;
+        border: 1px solid #bccac1;
+        border-radius: 0.75rem;
+        padding: 1rem;
+        margin: 1rem 0;
+      }
+      header a {
+        color: #225a41;
+      }
+      label {
+        display: block;
+        margin: 0.66rem 0;
+      }
+      input:not([type="checkbox"]),
+      textarea {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.45rem;
+        border: 1px solid #879c8e;
+        border-radius: 0.25rem;
+        font: inherit;
+      }
+      button {
+        min-height: 2.75rem;
+        padding: 0.45rem 0.75rem;
+        margin: 0.15rem 0.3rem 0.15rem 0;
+        background: #226047;
+        color: white;
+        border: 0;
+        border-radius: 0.3rem;
+        font: inherit;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #009150;
+      }
+      #status {
+        min-height: 1.5em;
+      }
+      #activities h2 {
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 420px) {
+        body {
+          padding: 0.6rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/beta">返回 OS Beta</a>
+        <h1>活动留证</h1>
+        <p>
+          仅限受邀管理员测试。请只使用合成素材，不上传真实学生资料。文件默认私有，待核验的文件不能分享或下载。
+        </p>
+      </header>
+      <p id="status" role="status"></p>
+      <form id="new-activity">
+        <h2>新增活动</h2>
+        <label>活动名称<input name="title" maxlength="140" required /></label>
+        <label>活动日期<input name="date" type="date" /></label>
+        <label>学校<input name="school" maxlength="140" /></label>
+        <label>地点 / 城市<input name="city" maxlength="120" /></label>
+        <label
+          >参与人数<input name="count" type="number" min="0" max="1000000"
+        /></label>
+        <label>说明<textarea name="notes" maxlength="5000"></textarea></label>
+        <label>附件（可同时选择照片、视频和文档，单件 6 MiB 以内）
+          <input name="file" type="file" multiple />
+        </label>
+        <button type="submit">私有保存</button>
+      </form>
+      <button type="button" id="refresh">刷新档案</button>
+      <section aria-label="活动列表" id="activities"></section>
+    </main>
+    <script type="module" src="/beta/archive/client.js"></script>
+  </body>
+</html>
