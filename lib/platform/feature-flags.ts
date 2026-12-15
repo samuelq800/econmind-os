@@ -38,7 +38,7 @@ export type PlatformNavigationItem = {
  * working. Simulation and League retain their dedicated secondary navigation.
  */
 export type NavigationSection = {
-  id: "home" | "about" | "explore" | "learn" | "lab" | "simulation" | "league" | "season1" | "world" | "competition" | "teams" | "community-legal" | "workspace";
+  id: "home" | "about" | "explore" | "learn" | "lab" | "simulation" | "league" | "season1" | "world" | "competition" | "activity-archive" | "teams" | "community-legal" | "workspace";
   label: string;
   href: string;
   system: ProductSystem;
@@ -127,6 +127,11 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
       { href: "/competition/lobby", label: "Matching lobby", system: "shared", description: "Find teams, players and your latest activity." },
       { href: "/competition/team", label: "My team", system: "shared" },
     ],
+  },
+  {
+    id: "activity-archive", label: "Activity Archive", href: "/activity-archive", system: "shared",
+    description: "Open the protected activity archive Beta.",
+    children: [],
   },
   {
     id: "teams", label: "Teams", href: "/team", system: "shared",

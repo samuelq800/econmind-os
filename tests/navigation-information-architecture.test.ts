@@ -21,6 +21,7 @@ const expectedTopLevelLabels = [
   "Enter World",
   "Season 1",
   "Competition",
+  "Activity Archive",
   "Teams",
   "Community & Legal",
   "Workspace",
@@ -86,6 +87,18 @@ describe("Phase 2 information architecture", () => {
     ]);
     expect(navbar).toContain('"season1", "competition"');
     expect(isNavigationSectionActive(competition!, "/competition/lobby/teams")).toBe(true);
+  });
+
+  it("presents the protected Activity Archive Beta as a direct desktop and mobile destination", () => {
+    const archive = NAVIGATION_SECTIONS.find((section) => section.id === "activity-archive");
+    expect(archive?.href).toBe("/activity-archive");
+    expect(archive?.children).toEqual([]);
+    expect(navbar).toMatch(/compactDesktopSectionIds = new Set\([^\n]+"activity-archive"/);
+    expect(MOBILE_NAVIGATION_GROUPS.find((group) => group.label === "Activity Archive")?.href).toBe(archive?.href);
+    expect(isNavigationSectionActive(archive!, "/activity-archive/")).toBe(true);
+    const page = readFileSync("app/activity-archive/page.tsx", "utf8");
+    expect(page).toContain("https://econmind-activity-archive-beta.sweet-bow-0694.chatgpt.site");
+    expect(page).toContain("Approved account required");
   });
 
   it("resolves specific Team routes before the broad League root", () => {
