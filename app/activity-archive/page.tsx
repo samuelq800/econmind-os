@@ -4,6 +4,7 @@ const archiveBetaUrl = "https://econmind-activity-archive-beta.sweet-bow-0694.ch
 
 export const metadata: Metadata = {
   title: "Activity Archive",
+  robots: { index: false, follow: false },
   description: "Open the protected EconMind Activity Archive Beta.",
 };
 
