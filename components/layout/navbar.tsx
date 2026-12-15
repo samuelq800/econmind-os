@@ -58,7 +58,7 @@ export function Navbar() {
     return () => { active = false; };
   }, [user, roleLoading, profileError, worldSupervisor, open, accountOpen]);
   const betaCandidateId = !loading && !viewerLoading && !viewerAccess && !roleLoading && !profileError &&
-    platformRole === "platform_admin" ? user?.id : undefined;
+    user && !user.is_anonymous ? user.id : undefined;
   const betaEdition = useBetaEdition(betaCandidateId, accountOpen || open);
 
   useEffect(() => {
