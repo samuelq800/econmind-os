@@ -130,7 +130,7 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
   },
   {
     id: "activity-archive", label: "Activity Archive", href: "/activity-archive", system: "shared",
-    description: "Open the protected activity archive Beta.",
+    description: "Manage private activity records and share them with selected members.",
     children: [],
   },
   {

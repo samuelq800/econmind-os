@@ -59,7 +59,7 @@ export const PAGE_ACCESS_RULES: readonly PageAccessRule[] = [
   // Public editorial and explanatory pages.
   { path: "/", audience: "public" },
   { path: "/about", audience: "public" },
-  // Only the static archive information page is public; the Beta enforces its own access.
+  // The archive introduction is public. Private records and files require active OS accounts.
   { path: "/activity-archive", audience: "public" },
   { path: "/community", audience: "public" },
   { path: "/legal", match: "prefix", audience: "public" },
