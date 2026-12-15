@@ -19,7 +19,7 @@ import { useTheme } from "./theme-provider";
 import { getWorldAdministrationRole } from "@/lib/supabase/season1-world-administration";
 
 const navigationSections = availableNavigationSections();
-const compactDesktopSectionIds = new Set(["home", "explore", "learn", "lab", "simulation", "league", "world", "season1", "competition"]);
+const compactDesktopSectionIds = new Set(["home", "explore", "learn", "lab", "simulation", "league", "world", "season1", "competition", "activity-archive"]);
 const DESIGNATED_ACCOUNT_MODERATOR_ID = "ffc87a95-f535-4781-9c2d-c2fac962ea9e";
 
 export function Navbar() {
