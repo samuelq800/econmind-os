@@ -3,7 +3,7 @@
 import type { User } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
 import {
-  season1LoginReturn,
+  accountLoginReturn,
   shouldGoHomeAfterAuth,
   takeGooglePlayerReturn,
 } from "@/lib/supabase/post-auth-navigation";
@@ -196,7 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         )
       ) {
         setAuthOpen(false);
-        const target = googleReturn ?? season1LoginReturn(currentUrl) ?? "/";
+        const target = googleReturn ?? accountLoginReturn(currentUrl) ?? "/";
         queueMicrotask(() => {
           if (active) router.replace(target);
         });

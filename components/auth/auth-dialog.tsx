@@ -31,7 +31,7 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   rememberGooglePlayerReturn,
-  season1LoginReturn,
+  accountLoginReturn,
 } from "@/lib/supabase/post-auth-navigation";
 import { googleSignInRedirectUrl } from "@/lib/supabase/google-sign-in";
 import { verifyStableEmailCode } from "@/lib/supabase/stable-email-verification";
@@ -328,7 +328,7 @@ export function AuthDialog() {
       if (registering) rememberOAuthRegistrationConsent(legalAcceptance);
       else clearOAuthRegistrationConsent();
       rememberGooglePlayerReturn(
-        registering ? null : season1LoginReturn(new URL(window.location.href)),
+        registering ? null : accountLoginReturn(new URL(window.location.href)),
       );
       const redirectTo = new URL(
         googleSignInRedirectUrl(window.location.origin),
