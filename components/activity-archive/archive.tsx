@@ -551,7 +551,7 @@ function Workspace({ client }: { client: Client }) {
         {entry.attendance !== null && (
           <p className={s.muted}>
             <UsersRound size={15} />
-            {entry.attendance.toLocaleString("en")} participants
+            {entry.attendance.toLocaleString("en")} participants (self-reported)
           </p>
         )}
         {entry.notes && <p className={s.notes}>{entry.notes}</p>}
@@ -900,7 +900,8 @@ function Workspace({ client }: { client: Client }) {
                 <strong>{entry.title}</strong>
                 <span>
                   {[
-                    formatDate.format(new Date(entry.date + "T00:00:00Z")),
+                    "Archive date · " +
+                      formatDate.format(new Date(entry.date + "T00:00:00Z")),
                     entry.school,
                     entry.venue,
                   ]

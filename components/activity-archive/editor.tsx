@@ -14,6 +14,10 @@ import {
   type Activity,
   type Fields,
 } from "@/lib/activity-archive/client";
+import {
+  localArchiveDate,
+  suggestedTitle,
+} from "@/lib/activity-archive/suggestions";
 import s from "./archive.module.css";
 
 export function Modal({
@@ -72,6 +76,10 @@ export function Editor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [title, setTitle] = useState(activity?.title);
+  const [initialDate] = useState(
+    () => activity?.date ?? localArchiveDate(new Date()),
+  );
   const close = () => {
     if (!saving) onClose();
   };
@@ -116,25 +124,61 @@ export function Editor({
     <Modal title={activity ? "Edit activity" : "New activity"} onClose={close}>
       <form onSubmit={save}>
         <fieldset disabled={saving} className={s.form}>
+          <div className={s.wide}>
+            <label className={s.picker}>
+              <FilePlus2 size={18} />
+              Add photos, videos or documents
+              <input
+                type="file"
+                multiple
+                accept={accept}
+                onChange={(e) => {
+                  pick(Array.from(e.target.files ?? []));
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {!activity && (
+              <p className={s.hint}>
+                Just a video? Choose it and save. You can edit the suggested
+                title and add details later.
+              </p>
+            )}
+            <p className={s.hint}>{fileHelp}</p>
+            {files.map((file, i) => (
+              <div className={s.file} key={i}>
+                <span>{file.name}</span>
+                <button
+                  type="button"
+                  className={s.icon}
+                  aria-label={"Remove " + file.name}
+                  onClick={() => setFiles(files.filter((_, n) => i !== n))}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
           <label className={s.wide}>
             Activity title
             <input
               required
               name="title"
               maxLength={150}
-              defaultValue={activity?.title}
-              placeholder="What did you do?"
+              value={title ?? suggestedTitle(files[0]?.name)}
+              onChange={(event) => setTitle(event.currentTarget.value)}
+              placeholder="Choose a file or enter a title"
             />
           </label>
           <label>
-            Date
+            Archive date
             <input
               type="date"
               name="date"
               required
               min="0001-01-01"
               max="9999-12-31"
-              defaultValue={activity?.date}
+              defaultValue={initialDate}
             />
           </label>
           <label>
@@ -149,6 +193,10 @@ export function Editor({
               placeholder="Number of participants"
             />
           </label>
+          <p className={s.wide + " " + s.hint}>
+            {activity ? "" : "The date defaults to today. You can change it. "}
+            Archive dates and attendance are excluded from official totals.
+          </p>
           <label>
             School or group <span>Optional</span>
             <input
@@ -175,35 +223,6 @@ export function Editor({
               placeholder="Highlights, decisions or reflections"
             />
           </label>
-          <div className={s.wide}>
-            <label className={s.picker}>
-              <FilePlus2 size={18} />
-              Add photos, videos or documents
-              <input
-                type="file"
-                multiple
-                accept={accept}
-                onChange={(e) => {
-                  pick(Array.from(e.target.files ?? []));
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            <p className={s.hint}>{fileHelp}</p>
-            {files.map((file, i) => (
-              <div className={s.file} key={i}>
-                <span>{file.name}</span>
-                <button
-                  type="button"
-                  className={s.icon}
-                  aria-label={"Remove " + file.name}
-                  onClick={() => setFiles(files.filter((_, n) => i !== n))}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
           <p className={s.wide + " " + s.hint}>
             {activity?.recipients.length
               ? "Saving changes ends existing shares. You can approve them again after saving."
