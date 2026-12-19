@@ -13,6 +13,7 @@ import {
   Mail,
   Search,
   ShieldCheck,
+  TreePine,
   Trophy,
   UserLock,
   X,
@@ -32,9 +33,12 @@ type Tool = {
   detail: string;
   icon: LucideIcon;
   visible: boolean;
-} & ({ href: string } | { action: "moderation" | "memorial" });
+} & ({ href: string } | { action: "moderation" | "memorial" | "christmas" });
 
-type DirectoryProps = Pick<ReturnType<typeof useAuth>, "role" | "platformRole"> & { userId: string };
+type DirectoryProps = Pick<
+  ReturnType<typeof useAuth>,
+  "role" | "platformRole"
+> & { userId: string };
 
 type Section = { title: string; tools: Tool[] };
 
@@ -72,8 +76,11 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
     const request = new AbortController();
     const checkObserver = async () => {
       try {
-        const { data, error } = await client.rpc("is_credential_source_observer").abortSignal(request.signal);
-        if (!request.signal.aborted && !error && data === true) setVerifiedObserver(true);
+        const { data, error } = await client
+          .rpc("is_credential_source_observer")
+          .abortSignal(request.signal);
+        if (!request.signal.aborted && !error && data === true)
+          setVerifiedObserver(true);
       } catch {
         // Extra controls stay hidden unless the server confirms this account.
       }
@@ -83,7 +90,8 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
   }, [admin]);
 
   const observer = admin && verifiedObserver;
-  const designatedAccountModerator = admin && userId === DESIGNATED_ACCOUNT_MODERATOR_ID;
+  const designatedAccountModerator =
+    admin && userId === DESIGNATED_ACCOUNT_MODERATOR_ID;
   const roles = [
     admin && "Platform administrator",
     platformRole === "school_leader" && "School leader",
@@ -179,6 +187,14 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
           visible: observer,
         },
         {
+          title: "Christmas mode",
+          detail:
+            "Holiday television and wish reviews, December 19–26 (UTC+8). Memorial mode takes priority.",
+          icon: TreePine,
+          action: "christmas",
+          visible: observer,
+        },
+        {
           title: "Memorial mode",
           detail: "Switch the entire site to its memorial theme.",
           icon: Lamp,
@@ -193,11 +209,19 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
     .map(({ title, tools }) => ({
       title,
       tools: tools.filter(
-        (tool) => tool.visible && [title, tool.title, tool.detail].join(" ").toLowerCase().includes(search),
+        (tool) =>
+          tool.visible &&
+          [title, tool.title, tool.detail]
+            .join(" ")
+            .toLowerCase()
+            .includes(search),
       ),
     }))
     .filter((section) => section.tools.length);
-  const count = matches.reduce((total, section) => total + section.tools.length, 0);
+  const count = matches.reduce(
+    (total, section) => total + section.tools.length,
+    0,
+  );
 
   return (
     <main className="mx-auto min-h-[75vh] max-w-6xl px-5 py-9 sm:px-9 sm:py-14">
@@ -213,7 +237,11 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
         </div>
         {admin && (
           <div className="flex w-full items-center gap-3 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-4 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)] sm:w-80">
-            <Search size={17} className="shrink-0 text-[var(--ink-muted)]" aria-hidden />
+            <Search
+              size={17}
+              className="shrink-0 text-[var(--ink-muted)]"
+              aria-hidden
+            />
             <input
               ref={input}
               type="search"
@@ -246,7 +274,10 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
           <section key={title}>
             <h2 className="mb-3 flex items-center gap-3 text-lg font-bold tracking-tight">
               {title}
-              <span aria-hidden className="font-mono text-xs font-normal text-[var(--ink-muted)]">
+              <span
+                aria-hidden
+                className="font-mono text-xs font-normal text-[var(--ink-muted)]"
+              >
                 {String(tools.length).padStart(2, "0")}
               </span>
             </h2>
@@ -287,13 +318,19 @@ function ToolRow({ tool, onModerate }: { tool: Tool; onModerate: () => void }) {
         <Icon size={19} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-bold leading-5">{tool.title}</span>
-        <span className="mt-1 block text-[13px] leading-5 text-[var(--ink-muted)]">{tool.detail}</span>
+        <span className="block text-[15px] font-bold leading-5">
+          {tool.title}
+        </span>
+        <span className="mt-1 block text-[13px] leading-5 text-[var(--ink-muted)]">
+          {tool.detail}
+        </span>
       </span>
     </>
   );
-  const row = "flex w-full items-center gap-3 rounded-xl p-4 text-left sm:gap-4 sm:px-5";
-  const interactive = row + " group transition-colors hover:bg-[var(--surface-subtle)]";
+  const row =
+    "flex w-full items-center gap-3 rounded-xl p-4 text-left sm:gap-4 sm:px-5";
+  const interactive =
+    row + " group transition-colors hover:bg-[var(--surface-subtle)]";
   const arrow = (
     <ArrowRight
       size={17}
@@ -311,35 +348,52 @@ function ToolRow({ tool, onModerate }: { tool: Tool; onModerate: () => void }) {
     );
   if (tool.action === "moderation")
     return (
-      <button type="button" aria-haspopup="dialog" onClick={onModerate} className={interactive}>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={onModerate}
+        className={interactive}
+      >
         {label}
         {arrow}
       </button>
     );
   return (
-    <div className={row}>
-      {label}
-      <MemorialSwitch />
-    </div>
+    <>
+      <div className={row}>
+        {label}
+        <ThemeSwitch theme={tool.action} title={tool.title} />
+      </div>
+      {tool.action === "christmas" && <WishReviews />}
+    </>
   );
 }
 
-function MemorialSwitch() {
+function ThemeSwitch({
+  theme,
+  title,
+}: {
+  theme: "memorial" | "christmas";
+  title: string;
+}) {
   const memorial = useMemorialMode();
+  const active = theme === "memorial" ? memorial.enabled : memorial.christmas;
+  if (theme === "christmas" && (!memorial.seasonal || !memorial.shared))
+    return <small>Unavailable</small>;
   return (
     <div>
       <button
         type="button"
         role="switch"
-        aria-checked={memorial.enabled}
-        aria-label="Memorial mode"
+        aria-checked={active}
+        aria-label={title}
         disabled={memorial.busy}
-        onClick={() => void memorial.toggle()}
+        onClick={() => void memorial.toggle(theme)}
         className="flex min-h-11 items-center gap-2 text-xs font-semibold disabled:opacity-50"
       >
-        <span>{memorial.enabled ? "On" : "Off"}</span>
+        <span>{active ? "On" : "Off"}</span>
         <span
-          className={`flex h-6 w-11 items-center rounded-full p-1 ${memorial.enabled ? "justify-end bg-[var(--accent)]" : "bg-[var(--ink-muted)]"}`}
+          className={`flex h-6 w-11 items-center rounded-full p-1 ${active ? "justify-end bg-[var(--accent)]" : "bg-[var(--ink-muted)]"}`}
         >
           <span className="size-4 rounded-full bg-[var(--on-accent)]" />
         </span>
@@ -349,6 +403,66 @@ function MemorialSwitch() {
           {memorial.error}
         </p>
       )}
+    </div>
+  );
+}
+
+function WishReviews() {
+  const mode = useMemorialMode();
+  const [pending, setPending] = useState<{ id: string; content: string }[]>([]);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!mode.shared || mode.enabled || !mode.christmas || !mode.seasonal)
+    return null;
+  async function review(id?: string, approved?: boolean) {
+    const client = getSupabaseBrowserClient();
+    if (!client || busy) return;
+    setBusy(true);
+    setStatus("");
+    try {
+      if (id) {
+        const { error } = await client.rpc("review_christmas_wish", {
+          p_id: id,
+          p_approved: approved,
+        });
+        if (error) throw error;
+      }
+      const { data, error } = await client.rpc("pending_christmas_wishes");
+      if (error || !Array.isArray(data)) throw error;
+      setPending(data);
+      if (!data.length) setStatus("No wishes awaiting review.");
+    } catch {
+      setPending([]);
+      setStatus("Review unavailable. Refresh the queue.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="px-5 pb-4 text-sm">
+      <button
+        className="font-semibold underline"
+        disabled={busy}
+        onClick={() => void review()}
+      >
+        Review pending wishes
+      </button>
+      <span role="status" className="ml-2">
+        {status}
+      </span>
+      {pending.map((w) => (
+        <div key={w.id} className="flex items-center gap-4 py-3">
+          <p dir="auto" className="min-w-0 flex-1 break-all">
+            {w.content}
+          </p>
+          <button disabled={busy} onClick={() => void review(w.id, true)}>
+            Approve
+          </button>
+          <button disabled={busy} onClick={() => void review(w.id, false)}>
+            Reject
+          </button>
+        </div>
+      ))}
     </div>
   );
 }
