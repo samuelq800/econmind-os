@@ -11,6 +11,8 @@ import {
   TreePine,
   Sparkles,
   Snowflake,
+  Hand,
+  HandFist,
   Gift,
   Mail,
   Volume2,
@@ -38,6 +40,23 @@ const scriptFont = localFont({
   preload: false,
 });
 const WishBoard = dynamic(() => import("./christmas-wishes"));
+
+function Pinch() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M13 11V4a1.5 1.5 0 0 1 3 0v7m0-5a1.5 1.5 0 0 1 3 0v6m0-3a1.5 1.5 0 0 1 3 0v5a8 8 0 0 1-8 8h-2c-3 0-5-2-7-5l-2-3a2 2 0 0 1 3-2l3 3" />
+      <path d="m5 12-1-1a2 2 0 0 1 1-3l3-1q2 0 5 5m-5 2-1.5-3 2-.5L10 13l-1 2" />
+    </svg>
+  );
+}
 
 function startBells() {
   const audio = new AudioContext();
@@ -131,6 +150,7 @@ function Television({
   const all = [...wishes, ...houseWishes];
   const wish = all.find((w) => w.id === selected?.id);
   const reading = focus && !!wish;
+  const guide = !road && !reading;
   function choose(entry: Wish | null) {
     setWish(entry);
     setFocus(!!entry);
@@ -406,7 +426,8 @@ function Television({
               )}
             </div>
             {!board && (
-              <div className="tree-controls">
+              <div className="tree-controls" data-guide={guide}>
+                {guide && <h2 className="gesture-title">Hand gestures</h2>}
                 <div className="tree-dock">
                   <button
                     aria-pressed={!scattered && !reading}
@@ -415,8 +436,8 @@ function Television({
                       choose(null);
                     }}
                   >
-                    <TreePine size={16} />
-                    Gather tree
+                    {guide ? <HandFist /> : <TreePine size={16} />}
+                    <span>{guide && <strong>Fist</strong>}Gather tree</span>
                   </button>
                   <button
                     aria-pressed={scattered && !reading}
@@ -425,12 +446,18 @@ function Television({
                       choose(null);
                     }}
                   >
-                    <Sparkles size={16} />
-                    Scatter gifts
+                    {guide ? <Hand /> : <Sparkles size={16} />}
+                    <span>
+                      {guide && <strong>Open palm</strong>}Scatter gifts
+                    </span>
                   </button>
                   <button aria-pressed={reading} onClick={unwrap}>
-                    <Gift size={16} />
-                    {complete ? "Play again" : "Open wish"} · {opened.length}/3
+                    {guide && !complete ? <Pinch /> : <Gift size={16} />}
+                    <span>
+                      {guide && !complete && <strong>Pinch</strong>}
+                      {complete ? "Play again" : "Open wish"} · {opened.length}
+                      /3
+                    </span>
                   </button>
                   <button onClick={() => openBoard("write")}>
                     <Mail size={16} />
@@ -440,6 +467,13 @@ function Television({
                     Choose a wish
                   </button>
                 </div>
+                {guide && (
+                  <small className="gesture-secret">
+                    Hold palms together for 1s or tap{" "}
+                    <Snowflake size={14} aria-label="the snowflake" /> for a
+                    surprise.
+                  </small>
+                )}
                 {!road && (
                   <ChristmasCamera
                     autoStart={autoStart}

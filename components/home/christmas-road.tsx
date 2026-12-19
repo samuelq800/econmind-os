@@ -215,24 +215,25 @@ function Lesson({ close }: { close: () => void }) {
         {zh ? (
           <>
             <p>
-              刚刚那辆红色货车上，一个字也没有。如果你想到了可口可乐，这就是品牌联想。
+              看到刚才那辆红色货车，要是你第一反应就是可口可乐，那正是品牌联想在起作用。
             </p>
             <p>
-              早在可口可乐的圣诞广告出现之前，圣诞老人就穿过红衣。1931
-              年起，插画家海顿·桑德布洛姆为可口可乐画下了笑容可掬、身穿红衣的白胡子老人。年复一年的广告，让这个形象走进了更多家庭。
+              圣诞老人穿红衣服，其实不是可口可乐的发明，早在它的圣诞广告出现之前就有了。不过从
+              1931
+              年起，插画家海顿·桑德布洛姆开始为可口可乐画圣诞老人：白胡子，笑眯眯，一身红袍。广告一年接一年地投，这个形象也就慢慢走进了越来越多的家庭。
             </p>
             <p>
-              对一家卖冷饮的公司，难题是冬天。把汽水画进圣诞夜的客厅，就为消费者添了一个在寒冬买冷饮的理由。
+              对一家卖冷饮的公司来说，冬天是个麻烦，天一冷，谁还想喝冰汽水？于是他们把汽水画进了圣诞夜的客厅，让人在大冷天也有理由开一瓶。
               <strong>
-                如果同样的价格下，人们在冬天愿意多买，冬季需求曲线就会向右移动。
+                如果价格不变，人们在冬天也愿意多买一些，冬季的需求曲线就整体向右移动了。
               </strong>
             </p>
           </>
         ) : (
           <>
             <p>
-              The red truck carried no lettering. If you thought of Coca-Cola,
-              you just experienced brand association.
+              If Coca-Cola came to mind the moment you saw that red truck,
+              that’s brand association at work.
             </p>
             <p>
               Santa had worn red long before Coca-Cola’s Christmas ads. In 1931,

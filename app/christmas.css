@@ -209,6 +209,18 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
   pointer-events: none;
   background: radial-gradient(ellipse, transparent 43%, #0003 72%, #000a 100%);
 }
+/* Leave room for the guide and blend the canvas edges into the tube. */
+.xmas:has([data-guide="true"]) .tv-set::after {
+  background: #030605;
+}
+.xmas:has([data-guide="true"]) .tv-glass {
+  inset: 6% 0 max(0px, 224px - 16%);
+}
+.xmas:has([data-guide="true"]) .tv-glass::after {
+  background-image:
+    linear-gradient(#030605, transparent 9% 91%, #030605),
+    radial-gradient(ellipse, transparent 43%, #0003 72%, #000a 100%);
+}
 .xmas .tv-game-title {
   margin: 0;
   position: absolute;
@@ -284,6 +296,59 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
 }
 .tree-dock button:nth-child(4) {
   border: 1px solid #d5aa5880;
+}
+.gesture-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 4px;
+  color: #ffe4a1;
+  font:
+    bold 16px/1.2 "Courier New",
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  text-shadow:
+    0 0 10px #ffba4059,
+    0 2px 4px #000;
+}
+.gesture-title::before,
+.gesture-title::after {
+  content: "";
+  width: 60px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #eac679);
+}
+.gesture-title::after {
+  transform: rotate(180deg);
+}
+[data-guide="true"] .tree-dock button:nth-child(-n + 3) {
+  min-height: 52px;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+[data-guide="true"] .tree-dock button:nth-child(-n + 3) svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.tree-dock strong {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 2px;
+}
+.gesture-secret {
+  margin-top: 4px;
+  font:
+    12px/1.3 Georgia,
+    serif;
+  color: #d4c5a9;
+}
+.gesture-secret svg {
+  display: inline;
+  vertical-align: -2px;
 }
 .tv-gestures {
   display: flex;
@@ -664,6 +729,9 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
   .xmas[data-playing="true"] {
     min-height: max(670px, calc(100svh - 65px));
   }
+  .xmas[data-playing="true"]:where(:has([data-guide="true"])) {
+    min-height: max(510px, calc(100svh - 65px));
+  }
   .tv-glass {
     bottom: 8%;
   }
@@ -692,8 +760,29 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
     flex-wrap: wrap;
     max-width: 98%;
   }
-  .tv-gestures p {
-    flex-basis: 100%;
+  .gesture-title {
+    font-size: 14px;
+  }
+  [data-guide="true"] .tree-dock {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  [data-guide="true"] .tree-dock button {
+    grid-column: span 3;
+  }
+  [data-guide="true"] .tree-dock button:nth-child(-n + 3) {
+    grid-column: span 2;
+    flex-direction: column;
+    padding: 5px 0;
+    font-size: clamp(11px, 3vw, 13px);
+    text-align: center;
+    border-radius: 18px;
+  }
+  .tree-dock strong {
+    font-size: 15px;
+  }
+  .xmas:has([data-guide="true"]) .tv-glass {
+    inset: 7% 0 max(12%, 300px - 14%);
   }
   .tv-time,
   .tv-date {
@@ -707,6 +796,9 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
   }
 }
 @media (min-width: 801px) and (max-width: 1090px) {
+  .xmas .tv-game-title {
+    font-size: 3.65cqw;
+  }
   .xmas[data-playing="true"] :is(.tv-time, .tv-date) {
     bottom: 2%;
     font-size: 12px;
@@ -780,6 +872,43 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
     gap: 4px;
     width: min(23vw, 158px);
     font-size: 12px;
+  }
+  .tree-controls[data-guide="true"] {
+    display: grid;
+    grid-template-columns: min(25vw, 162px) min(25vw, 162px);
+    align-content: center;
+  }
+  .gesture-title {
+    display: block;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+  [data-guide="true"] .tree-dock {
+    grid-area: 1 / 2 / 4;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    align-self: center;
+  }
+  [data-guide="true"] .tree-dock button:nth-child(-n + 3) {
+    flex-direction: row;
+    min-height: clamp(40px, 11svh, 52px);
+    padding: 0;
+    font-size: 11px;
+    text-align: left;
+  }
+  [data-guide="true"] .tree-dock button:nth-child(-n + 3) svg {
+    width: 24px;
+    height: 24px;
+  }
+  .tree-dock strong {
+    font-size: 14px;
+  }
+  .xmas:has([data-guide="true"]) .tv-glass {
+    inset: 0;
+  }
+  .gesture-secret {
+    grid-row: 3;
   }
   .xmas .wish-card {
     top: auto;

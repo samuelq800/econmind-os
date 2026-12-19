@@ -194,7 +194,6 @@ export function ChristmasCamera({
         {enabled ? "Stop camera" : "Enable gestures"}
       </button>
       <span>{message || "Video stays on this device."}</span>
-      {enabled && <p>Palm · scatter　 Pinch · read　 Fist · gather</p>}
     </div>
   );
 }
