@@ -1,0 +1,25 @@
+{
+  "name": "econmind-os-beta-christmas-203",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "routes": [
+    { "pattern": "https://econmind.group/beta/christmas", "zone_name": "econmind.group" },
+    { "pattern": "https://econmind.group/beta/christmas/check", "zone_name": "econmind.group" }
+  ],
+  "assets": {
+    "directory": "./private-assets",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "vars": {
+    "ECONMIND_BETA_CHRISTMAS_ASSET_TAG": "bd0c1d97e4c306384314288bb45b62b4",
+    "ECONMIND_BETA_ENABLED": "false",
+    "ECONMIND_BETA_SITE_ORIGIN": "https://econmind.group"
+  }
+}
