@@ -22,7 +22,7 @@ import { withBasePath } from "@/lib/base-path";
 import { useAuth } from "@/components/auth/auth-provider";
 import ChristmasRoad from "./christmas-road";
 import { ChristmasCamera } from "./christmas-camera";
-import { nearestGift, type Gesture } from "@/lib/christmas-gestures";
+import { type Gesture } from "@/lib/christmas-gestures";
 import {
   drawWish,
   treeWishes,
@@ -135,7 +135,7 @@ function Television({
   const [crt, setCrt] = useState(true);
   const [playing, setPlaying] = useState(true);
   const [scattered, setScattered] = useState(false);
-  const [opened, setOpened] = useState<number[]>([]);
+  const [opened, setOpened] = useState(0);
   const [selected, setWish] = useState<Wish | null>(null);
   const [board, setBoard] = useState<"write" | "browse" | null>(null);
   const [focus, setFocus] = useState(false);
@@ -171,16 +171,13 @@ function Television({
     setBoard(null);
     setFocus(false);
   }
-  const complete = opened.length === 3;
+  const complete = opened >= 3;
   const drawn = useRef(new Set<string>());
-  function pick(i: number) {
-    if (opened.includes(i)) return;
-    const next = [...opened, i];
-    setOpened(next);
+  function pick() {
+    setOpened((previous) => Math.min(previous + 1, 3));
     const chosen = drawWish(wishes, drawn.current);
     drawn.current.add(chosen.id);
     choose(chosen);
-    if (next.length === 3) setScattered(false);
   }
   function gesture(
     action: Gesture | null,
@@ -188,7 +185,6 @@ function Television({
     vertical?: number,
   ) {
     scene.current?.hand(position, vertical ?? null);
-    const i = position === null ? undefined : nearestGift(position, opened);
     if (!action) return;
     if (action === "fist") {
       setScattered(false);
@@ -199,8 +195,7 @@ function Television({
       setScattered(true);
     }
     if (action === "pinch" && !focus) {
-      if (i !== undefined) pick(i);
-      else choose(wish ?? all[0]);
+      pick();
       setFocus(true);
     }
   }
@@ -268,22 +263,14 @@ function Television({
     scene.current?.hand(null, null);
     if (!playing) {
       void load();
-      setOpened([]);
+      setOpened(0);
       setScattered(false);
       setWish(null);
     }
     setPlaying(!playing);
   }
   function unwrap() {
-    if (complete) {
-      setOpened([]);
-      drawn.current.clear();
-      setScattered(false);
-      choose(null);
-      void load();
-      return;
-    }
-    pick(nearestGift(0.5, opened)!);
+    pick();
   }
   return (
     <section
@@ -452,11 +439,10 @@ function Television({
                     </span>
                   </button>
                   <button aria-pressed={reading} onClick={unwrap}>
-                    {guide && !complete ? <Pinch /> : <Gift size={16} />}
+                    {guide ? <Pinch /> : <Gift size={16} />}
                     <span>
-                      {guide && !complete && <strong>Pinch</strong>}
-                      {complete ? "Play again" : "Open wish"} · {opened.length}
-                      /3
+                      {guide && <strong>Pinch</strong>}
+                      Open wish
                     </span>
                   </button>
                   <button onClick={() => openBoard("write")}>

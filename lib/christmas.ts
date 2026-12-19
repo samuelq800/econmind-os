@@ -94,6 +94,10 @@ export function drawWish(
 ) {
   const available = (w: Wish) => !drawn.has(w.id);
   const community = wishes.filter(available);
-  const pool = community.length ? community : houseWishes.filter(available);
+  let pool = community.length ? community : houseWishes.filter(available);
+  if (!pool.length) {
+    drawn.clear();
+    pool = wishes.length ? wishes : houseWishes;
+  }
   return pool[Math.floor(random * pool.length)];
 }

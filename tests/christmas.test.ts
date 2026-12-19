@@ -7,6 +7,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   drawWish,
+  houseWishes,
   treeWishes,
   wishLabel,
   localWishes,
@@ -87,6 +88,15 @@ describe("Christmas TV", () => {
       opened.add(wish.id);
     }
     expect(opened.size).toBe(3);
+  });
+  it("keeps drawing after the available wishes are exhausted", () => {
+    const opened = new Set<string>();
+    for (let i = 0; i < houseWishes.length * 3; i++) {
+      const wish = drawWish([], opened, 0);
+      expect(wish).toBeDefined();
+      expect(opened.has(wish.id)).toBe(false);
+      opened.add(wish.id);
+    }
   });
   it("shows my pending wish once, replaces it on approval and drops it on rejection", () => {
     const own = {
