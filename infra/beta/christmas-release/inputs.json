@@ -1,0 +1,113 @@
+{
+  "upstream": "12847a94468b446c0e74c93c008f848ecee9866e",
+  "blobs": {
+    "app/christmas.css": [
+      25714,
+      "30f3045a32b73129cf0f938fd1f3ce34406ab440"
+    ],
+    "app/globals.css": [
+      84690,
+      "12984e72601f787a4100ddc7a225bf6307971130"
+    ],
+    "components/home/christmas-camera.tsx": [
+      6262,
+      "37167b0bcb6f236d99c52fdece1319066af1ee35"
+    ],
+    "components/home/christmas-hero.tsx": [
+      13652,
+      "f02bcbc134333cb6c300f128b8fe84f4e450bc95"
+    ],
+    "components/home/christmas-road.tsx": [
+      13347,
+      "c169f6f0d9c2a52ec2c2f521fd9abed6c80fb796"
+    ],
+    "components/home/christmas-scene.d.ts": [
+      435,
+      "57bc013f978cc55069681c51e50b772c57e16d61"
+    ],
+    "components/home/christmas-scene.js": [
+      81378,
+      "8ac2c1ea29c90bbbaf59af3bf809500fe4a1e693"
+    ],
+    "components/home/christmas-software.js": [
+      5533,
+      "10bd2f7b12768b1ab79a9fa9740312cbdacd0a8f"
+    ],
+    "components/home/christmas-tree.tsx": [
+      2308,
+      "021b76afd0bbd487b845a38bf1cfbc47aa99dc15"
+    ],
+    "components/home/christmas-wishes.tsx": [
+      7351,
+      "1cba6cd689e5221016d2d62c3c8c5a4ff180ec0d"
+    ],
+    "components/home/lobster.woff2": [
+      33844,
+      "656ed22de808e0f3f33c81778ea715457a929bb4"
+    ],
+    "lib/christmas-camera.ts": [
+      2348,
+      "a9d5aa052a048bb0873077665ef890dabe6e6f0a"
+    ],
+    "lib/christmas-gestures.ts": [
+      3409,
+      "527a566aad5e31230e13996889728219bd1a1050"
+    ],
+    "lib/christmas-highway.ts": [
+      9103,
+      "a77131b67404ff6af60bbe20ec5d9346b63b0542"
+    ],
+    "lib/christmas-performance.ts": [
+      946,
+      "ce93a2a1c0601c0050c76d2e81bb98dc3c558a72"
+    ],
+    "lib/christmas.ts": [
+      3316,
+      "b581825ef88c2f71d610b0d703e1484068f3d25b"
+    ],
+    "public/christmas-hands/LICENSE.txt": [
+      11358,
+      "d645695673349e3947e8e5ae42332d0ac3164cd7"
+    ],
+    "public/christmas-hands/loader.bin": [
+      51201,
+      "a6e019b7d159ac4afb6794586c8a114b1928dec8"
+    ],
+    "public/christmas-hands/model.bin": [
+      5796145,
+      "6c308f000f835301b62a88ad4611b64f48a4fdd9"
+    ],
+    "public/christmas-hands/runtime.bin": [
+      113772,
+      "ce905cde4b582d79a5962ac43f5f200b71783024"
+    ],
+    "public/christmas-hands/wasm.bin": [
+      2667209,
+      "1af6f98a1871b5d225cc136e28b7219c29b74954"
+    ],
+    "public/images/christmas/LICENSE.txt": [
+      4429,
+      "9bca8fc0bed77d543e3b82548892ca71664f0182"
+    ],
+    "public/images/christmas/convoy.webp": [
+      195134,
+      "8bb99bf1eb03e15aea0d7c2098908fa03bc64298"
+    ],
+    "public/images/christmas/drift.webp": [
+      79140,
+      "d545f095442f0db99da031948fc46197f2e854c1"
+    ],
+    "public/images/christmas/receiver.webp": [
+      393728,
+      "08ab9337b7e032e26b7e0c5500b8ed1c677b790e"
+    ],
+    "public/images/christmas/rig.webp": [
+      186668,
+      "ba15a502db838d9067adc18ca673114f14d2129f"
+    ],
+    "public/images/christmas/utah.webp": [
+      289480,
+      "2ffd831bee9fc438e680ddb6370e0e8c4f0f1851"
+    ]
+  }
+}

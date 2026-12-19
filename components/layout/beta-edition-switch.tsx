@@ -1,10 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Edition = "public" | "beta";
 type VerifiedEdition = { userId: string; edition: Edition };
+
+// Navbar is the only owner of the edition switch. It publishes a presentation
+// choice after the existing eligibility check. The Beta service checks each read.
+let selected: string | null = null;
+const subscribers = new Set<() => void>();
+
+function publish(userId: string | null) {
+  selected = userId;
+  subscribers.forEach((notify) => notify());
+}
+
+function subscribe(notify: () => void) {
+  subscribers.add(notify);
+  return () => { subscribers.delete(notify); };
+}
+
+export function useBetaSelected(account: string | null) {
+  return useSyncExternalStore(subscribe, () => !!account && account === selected, () => false);
+}
 
 function preference(userId: string, edition?: Edition): Edition {
   const key = `econmind.edition.${userId}`;
@@ -74,6 +93,13 @@ export function useBetaEdition(userId: string | undefined, menuOpen: boolean) {
 
   const current = userId && verified?.userId === userId ? verified : null;
 
+  const selectedAccount = current?.edition === "beta" ? current.userId : null;
+  useEffect(() => {
+    if (!selectedAccount) return;
+    publish(selectedAccount);
+    return () => publish(null);
+  }, [selectedAccount]);
+
   async function toggle() {
     if (!current || busy) return;
     const { userId, edition } = current;
@@ -123,7 +149,7 @@ export function BetaEditionSwitch({ available, enabled, busy, toggle }: ReturnTy
         <span>Beta edition</span>
         <span aria-hidden="true" className="text-[var(--ink-muted)]">{enabled ? "On" : "Off"}</span>
       </button>
-      {enabled && <p className="px-3 pb-1 text-[11px] text-[var(--ink-muted)]">No Beta releases yet.</p>}
+      {enabled && <p className="px-3 pb-1 text-[11px] text-[var(--ink-muted)]">Eligible previews appear on the homepage.</p>}
     </div>
   );
 }
