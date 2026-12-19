@@ -1,0 +1,6 @@
+/private-assets/
+/.wrangler/
+/.dev.vars*
+/.env*
+/node_modules/
+*.episode

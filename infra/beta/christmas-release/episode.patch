@@ -1,0 +1,874 @@
+diff --git a/components/home/christmas-camera.tsx b/components/home/christmas-camera.tsx
+index 37167b0bcb6f236d99c52fdece1319066af1ee35..dd8c8e13ad1f846c127556a9bc555d0bbbe485ca 100644
+--- a/components/home/christmas-camera.tsx
++++ b/components/home/christmas-camera.tsx
+@@ -1 +1 @@
+-import { useEffect, useEffectEvent, useState } from "react";
++import { useEffect, useEffectEvent, useState, useRef } from "react";
+@@ -11,5 +11,8 @@ import {
+-export function ChristmasCamera({
+-  onHand,
+-  onReveal,
+-  autoStart,
+-}: {
++const seenKey="econmind.christmas.guide.v2.prompted";
++function remember() {
++  try { localStorage.setItem(seenKey,"1");return localStorage.getItem(seenKey)==="1"; }
++  catch { return false; }
++}
++type State = "idle" | "asking" | "starting" | "live" | "off" | "blocked";
++type CameraProps = {
++  intro: boolean; allowed: boolean;
+@@ -17,7 +20,5 @@ export function ChristmasCamera({
+-  autoStart: { current: boolean } | null;
+-  onHand: (
+-    pose: Gesture | null,
+-    position: number | null,
+-    vertical?: number,
+-  ) => void;
+-}) {
++  onHand: (pose: Gesture | null, position: number | null, vertical?: number)=>void;
++};
++export type Camera = ReturnType<typeof useChristmasCamera>;
++
++export function useChristmasCamera({onHand,onReveal,intro,allowed}:CameraProps) {
+@@ -26,14 +27,33 @@ export function ChristmasCamera({
+-  useEffect(() => {
+-    let active = true;
+-    function enter() {
+-      if (active && autoStart?.current && !document.hidden) {
+-        autoStart.current = false;
+-        setMessage("Allow camera access for gestures");
+-        setEnabled(true);
+-      }
+-    }
+-    queueMicrotask(enter);
+-    document.addEventListener("visibilitychange", enter);
+-    return () => {
+-      active = false;
+-      document.removeEventListener("visibilitychange", enter);
++  const [state,setState]=useState<State>("idle");
++  const cancelled = useRef(false);
++  const cleanup = useRef<(()=>void)|null>(null);
++  function cancelAutomatic() { cancelled.current=true;remember(); }
++  function disable(){
++    cancelAutomatic();
++    cleanup.current?.();
++    setEnabled(false);setState("off");
++    setMessage("已关闭 · Camera off");
++  }
++  function toggle(){
++    cancelAutomatic();
++    if(enabled){ disable();onHand(null,null);return; }
++    if(document.hidden || !allowed)return;
++    setMessage("请允许相机访问 · Allow camera access");
++    setState("asking");setEnabled(true);
++  }
++  // First visit only. If persistence is unavailable, the action remains manual.
++  useEffect(()=>{
++    if(!intro||!allowed||cancelled.current)return;
++    try { if(localStorage.getItem(seenKey)!==null)return; }catch {return;}
++    let timer=0;
++    const delay=()=>{
++      window.clearTimeout(timer);
++      if(document.visibilityState!=="visible"||cancelled.current)return;
++      timer=window.setTimeout(()=>{
++        if(document.visibilityState!=="visible"||cancelled.current)return;
++        const box=document.getElementById("camera-notice")?.getBoundingClientRect();
++        if(!box || box.width<1 || box.top<0 || box.bottom>innerHeight || !remember())return;
++        cancelled.current=true;
++        setMessage("请允许相机访问 · Allow camera access");
++        setState("asking");setEnabled(true);
++      },1900);
+@@ -41 +61,4 @@ export function ChristmasCamera({
+-  }, [autoStart]);
++    const frame = requestAnimationFrame(delay);
++    document.addEventListener("visibilitychange",delay);
++    return ()=>{cancelAnimationFrame(frame);clearTimeout(timer);document.removeEventListener("visibilitychange",delay);};
++  },[intro,allowed]);
+@@ -45 +68,2 @@ export function ChristmasCamera({
+-    if (!enabled) return;
++    if (!enabled || !allowed) return;
++    if(document.hidden){setEnabled(false);setState("off");return;}
+@@ -58,0 +83 @@ export function ChristmasCamera({
++      if (signal.aborted) return;
+@@ -67,0 +93 @@ export function ChristmasCamera({
++      if (signal.aborted) return;
+@@ -68,0 +95 @@ export function ChristmasCamera({
++      setState(text.startsWith("Camera off")?"off":"blocked");
+@@ -90,0 +118 @@ export function ChristmasCamera({
++          setState("live");
+@@ -114,0 +143 @@ export function ChristmasCamera({
++      if (document.hidden){end("Camera off");return;}
+@@ -130 +159 @@ export function ChristmasCamera({
+-        if (signal.aborted) {
++        if (signal.aborted || document.hidden) {
+@@ -140 +169,2 @@ export function ChristmasCamera({
+-        setMessage("Starting gesture controls…");
++        setState("starting");
++        setMessage("正在启动 · Starting gestures…");
+@@ -172 +202 @@ export function ChristmasCamera({
+-    const hero = document.querySelector('.xmas[data-playing="true"]');
++    const hero = document.getElementById("root") ?? document.querySelector(".pilot-content");
+@@ -176,0 +207 @@ export function ChristmasCamera({
++    cleanup.current=stop;
+@@ -180,20 +211,16 @@ export function ChristmasCamera({
+-    return stop;
+-  }, [enabled]);
+-  return (
+-    <div className="tv-gestures">
+-      <button
+-        type="button"
+-        aria-pressed={enabled}
+-        onClick={() => {
+-          setMessage(enabled ? "" : "Allow camera access for gestures");
+-          if (enabled) onHand(null, null);
+-          setEnabled(!enabled);
+-        }}
+-      >
+-        {enabled ? <VideoOff size={17} /> : <Video size={17} />}
+-        {enabled ? "Stop camera" : "Enable gestures"}
+-      </button>
+-      <span>{message || "Video stays on this device."}</span>
+-      {enabled && <p>Palm · scatter　 Pinch · read　 Fist · gather</p>}
+-    </div>
+-  );
++    return ()=>{stop();if(cleanup.current===stop)cleanup.current=null;};
++  }, [enabled,allowed]);
++  const status = state==="live" && intro ? "相机已就绪 · Camera ready" :
++      state==="blocked" && intro ? "摄像头不可用，可手动玩 · Use manual controls" :
++      state==="idle" ? "" : message;
++  return {active:enabled,state,status,disable,toggle,cancelAutomatic};
++}
++export function ChristmasCamera({camera}:{camera:Camera}){
++  return <div className="tv-gestures">
++    <button type="button" aria-pressed={camera.active} onClick={camera.toggle}>
++      {camera.active?<VideoOff size={17}/>:<Video size={17}/>}
++      {camera.active?"Stop camera":"Enable gestures"}
++    </button>
++    <span>{camera.status || "Video stays on this device."}</span>
++    {camera.active && <p>Palm · scatter　 Pinch · read　 Fist · gather</p>}
++  </div>
+diff --git a/components/home/christmas-guide.tsx b/components/home/christmas-guide.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..34426603dddfa6188d0f9f39fba9fbd307794aa6
+--- /dev/null
++++ b/components/home/christmas-guide.tsx
+@@ -0,0 +1,60 @@
++import { Sparkles, TreePine, Mail, Video, VideoOff, ArrowRight, Star, Volume2, VolumeX } from 'lucide-react';
++import type { Camera } from './christmas-camera';
++
++function Sign({index}:{index:number}){
++  return <svg className="air-sign" viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth="2.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
++  {index===0 ? <>
++    <path d="M32 83 31 73C18 63 15 53 15 43V32a7 7 0 0 1 14 0v9m0-10v-7c0-10 15-10 15-1v15m0-15v-6c0-10 15-9 15 1v19m0-13c0-10 15-10 15 1v18c0 9-13 10-14 1m-2-7c-2 6-10 5-13 1m28 0c8 6 7 19-2 30l-6 7-1 8"/>
++    <path d="M17 42q1 8 12 7m0-11c0 10 11 11 14 1m17 10-12-10c-7-6-12 3-8 8l9 10q-10-1-13 6m13-6q9 0 10 9m-26 9 14 2M31 82l33 1"/>
++    <path strokeWidth="1.8" d="M10 21 5 16m12-2-3-8m65 12 5-5m-3 14 8-2"/>
++  </> : index===1 ? <>
++    <path d="M35 85 33 74Q22 65 18 52l-7-13c-3-7 5-11 10-4l10 11-7-28c-2-9 8-11 11-3l7 23-1-29c0-8 11-9 12-1l1 29 5-25c2-8 12-6 11 3l-4 26 7-14c4-8 12-3 9 5l-7 25q-2 11-11 18l-1 10Z"/>
++    <path d="M31 46q13 3 16 17m-4-16q13-5 21-1M39 77q9 2 18 0"/>
++    <path strokeWidth="1.8" d="m14 23-8-3m11-3-4-6m63 5 6-6m-2 11 8-1"/>
++  </> : <>
++    <path d="m31 85-1-9q-9-8-13-18l-6-10q-3-5 2-8l13-6c7-3 12 6 6 10l-7 5 9 6 10-6q2-10-3-17l-8-7-10 1c-7 1-10-8-3-10l14-2q4-1 8 3l10 10-1-18c0-8 11-8 11 0l1 25 5-13c3-7 12-4 10 4l-3 18 5-6c4-5 11 0 8 6L75 64l-11 11-1 10Z"/>
++    <path d="M34 55q11 5 13 13m-13 9q11 3 21 0M52 27l4 13M22 26l4 8"/>
++    <path strokeWidth="1.9" d="M8 28h7m-5-6-4-3m5 15-6 3"/>
++    <circle cx="24" cy="30" r="3.4" fill="currentColor"/>
++  </>}
++  </svg>;
++}
++const signs=[
++  ['握拳，聚成圣诞树','Fist · Gather the tree', TreePine],
++  ['张掌，散开彩饰','Palm · Scatter ornaments', Sparkles],
++  ['拇指食指捏合，读心愿','Pinch · Open the lit wish', Mail],
++] as const;
++
++export function ChristmasGuide({camera, entering, enter,sound,music,unlock}:{sound:()=>void;music:boolean;unlock:()=>void;camera:Camera;entering:boolean;enter:(manual:boolean)=>void}){
++  return <section className="tv-guide lobster" aria-label="Christmas TV" data-tuning={entering}>
++    <div className="table-snow" aria-hidden="true"/>
++    <div className="tv-cabinet">
++      <div className="wood-frame" aria-hidden="true"/>
++      <div className="guide-glass">
++        <div className="guide-copy">
++          <div className="dial-line"><span>ECONMIND</span><span className="guide-cn">圣诞心愿</span><button className="music-pref" aria-label={music?"Mute sound":"Enable sound"} aria-pressed={music} onClick={sound}>{music?<Volume2/>:<VolumeX/>}CH 25</button></div>
++          <h1><Star fill="currentColor" aria-hidden="true"/>Christmas Wishes<Star fill="currentColor" aria-hidden="true"/></h1>
++          <ol className="signs">{signs.map(([cn,en,Icon],i)=><li key={cn}>
++            <Sign index={i}/>
++            <div className="sign-label"><b lang="zh-CN">{cn}</b><span>{en}</span></div>
++            <span className="sign-result"><Icon strokeWidth={1.65} aria-hidden="true"/></span>
++          </li>)}</ol>
++          <div id="camera-notice" className="privacy">
++            <p lang="zh-CN">摄像头仅用于手势。视频只在浏览器本地处理，不收音、不录制、不保存、不上传。</p>
++            <p>Gestures use your camera. Video stays in this browser. No audio, recording, saving or uploads.</p>
++          </div>
++          <div className="guide-actions">
++            <button type="button" className="enter-tv" onClick={()=>enter(false)}><span>进入圣诞树 <small>Enter tree</small></span><ArrowRight size={18}/></button>
++            <button type="button" className="camera-button" aria-pressed={camera.active} aria-describedby="camera-notice" onClick={()=>{unlock();camera.toggle()}}>
++              {camera.active?<VideoOff size={17}/>:<Video size={17}/>}
++              <span>{camera.active?'关闭摄像头':'开启摄像头'} <small>{camera.active?'Stop camera':'Enable camera'}</small></span>
++            </button>
++          </div>
++          <button className="manual-entry" onClick={()=>enter(true)}>跳过摄像头，手动玩 <span>Skip camera · Manual play</span></button>
++          <div className="guide-status" role="status" data-state={camera.state}>{camera.status}</div>
++        </div>
++      </div>
++      <div className="bezel-panel" aria-hidden="true"><div className="speaker"/><i className="pilot-led"/><div className="knob"/><div className="knob"/></div>
++    </div>
++  </section>
++}
+diff --git a/components/home/christmas-hero.tsx b/components/home/christmas-hero.tsx
+index f02bcbc134333cb6c300f128b8fe84f4e450bc95..651cc6c7ea53cfba5d3ab52e3441062662ebd776 100644
+--- a/components/home/christmas-hero.tsx
++++ b/components/home/christmas-hero.tsx
+@@ -3,3 +2,0 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
+-import localFont from "next/font/local";
+-import Link from "next/link";
+-import dynamic from "next/dynamic";
+@@ -7 +3,0 @@ import {
+-  ArrowRight,
+@@ -20 +15,0 @@ import { withBasePath } from "@/lib/base-path";
+-import { useAuth } from "@/components/auth/auth-provider";
+@@ -22 +17,2 @@ import ChristmasRoad from "./christmas-road";
+-import { ChristmasCamera } from "./christmas-camera";
++import { ChristmasGuide } from "./christmas-guide";
++import { ChristmasCamera,useChristmasCamera } from "./christmas-camera";
+@@ -25,2 +21 @@ import {
+-  drawWish,
+-  treeWishes,
++  wishLabel,
+@@ -31 +25,0 @@ import {
+-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+@@ -35,6 +29,2 @@ import { ChristmasTree } from "./christmas-tree";
+-const scriptFont = localFont({
+-  src: "./lobster.woff2",
+-  variable: "--christmas-script",
+-  preload: false,
+-});
+-const WishBoard = dynamic(() => import("./christmas-wishes"));
++import WishBoard from "./christmas-wishes";
++const scriptFont = { variable: "lobster" };
+@@ -73,11 +63,7 @@ function startBells() {
+-export function ChristmasHero({ shared }: { shared: boolean }) {
+-  const { user, loading } = useAuth();
+-  const autoStart = useRef(true);
+-  return (
+-    <Television
+-      key={user?.id ?? "guest"}
+-      autoStart={loading ? null : autoStart}
+-      shared={shared}
+-      signedIn={Boolean(user && !user.is_anonymous)}
+-    />
+-  );
++const preferencesKey="econmind.christmas.tv.12847a94.preferences";
++function getPreferences() {
++  try {const p=JSON.parse(localStorage.getItem(preferencesKey)??"{}");return {music:p?.music!==false,crt:p?.crt!==false};}
++  catch{return {music:true,crt:true};}
++}
++function savePreferences(music:boolean,crt:boolean){
++  try{localStorage.setItem(preferencesKey,JSON.stringify({music,crt}));}catch{}
+@@ -106,9 +92,5 @@ function TapeCounter() {
+-function Television({
+-  autoStart,
+-  shared,
+-  signedIn,
+-}: {
+-  autoStart: { current: boolean } | null;
+-  shared: boolean;
+-  signedIn: boolean;
+-}) {
++export function ChristmasHero(){
++  const [screen,setScreen]=useState<"guide"|"tuning"|"tree">("guide");
++  const intro=screen!=="tree";
++  const [offset,setOffset]=useState(0);
++  const [litIndex,setLitIndex]=useState(0);
+@@ -128 +110 @@ function Television({
+-  const [music, setMusic] = useState(false);
++  const [music, setMusic] = useState(true);
+@@ -144,0 +127 @@ function Television({
++    if(camera.active)camera.disable();
+@@ -155,4 +138,6 @@ function Television({
+-  const drawn = useRef(new Set<string>());
+-  function pick(i: number) {
+-    if (opened.includes(i)) return;
+-    const next = [...opened, i];
++  const choices = [0,1,2].map(i=>all[(i+offset)%all.length]!);
++  const lit = nearestGift(litIndex/2,opened) ?? litIndex;
++  const highlighted=choices[lit]!;
++  function pick(i:number){
++    if(opened.includes(i))return;
++    const next=[...opened,i];
+@@ -160,4 +145,2 @@ function Television({
+-    const chosen = drawWish(wishes, drawn.current);
+-    drawn.current.add(chosen.id);
+-    choose(chosen);
+-    if (next.length === 3) setScattered(false);
++    choose(choices[i]!);
++    if(next.length===3)setScattered(false);
+@@ -169,0 +153 @@ function Television({
++    if (intro || road || board || !playing) return;
+@@ -171,0 +156 @@ function Television({
++    if (i!==undefined && i!==lit && !focus && action!=="pinch") setLitIndex(i);
+@@ -182,3 +167,2 @@ function Television({
+-      if (i !== undefined) pick(i);
+-      else choose(wish ?? all[0]);
+-      setFocus(true);
++      if (complete) choose(highlighted);
++      else pick(lit);
+@@ -187,11 +171,26 @@ function Television({
+-  const [offline, setOffline] = useState(false);
+-  useEffect(() => () => stop.current?.(), []);
+-  function sound() {
+-    if (stop.current) {
+-      stop.current();
+-      stop.current = null;
+-      setMusic(false);
+-    } else {
+-      stop.current = startBells();
+-      setMusic(true);
+-    }
++  const camera=useChristmasCamera({intro:screen==="guide",allowed:playing && !board && !road,onHand:gesture,onReveal:reveal});
++  const [audioError,setAudioError]=useState(false);
++  useEffect(()=>{
++    const prefs=getPreferences();
++    setMusic(prefs.music);setCrt(prefs.crt);
++    return ()=>stop.current?.();
++  },[]);
++  function unlock(enabled=music){
++    if(!enabled||stop.current)return;
++    try{stop.current=startBells();setAudioError(false);}
++    catch{setAudioError(true);}
++  }
++  function sound(){
++    if(stop.current){stop.current();stop.current=null;}
++    const enabled=audioError||!music;
++    setMusic(enabled);
++    savePreferences(enabled,crt);
++    if(enabled)unlock(true);
++  }
++  function enter(manual:boolean){
++    if(screen!=="guide")return;
++    camera.cancelAutomatic();
++    if(manual)camera.disable();
++    unlock();
++    setScreen(matchMedia("(prefers-reduced-motion: reduce)").matches?"tree":"tuning");
++    showScreen();
+@@ -199,2 +198,7 @@ function Television({
+-  const request = useRef(0);
+-  const [loading, setLoading] = useState(false);
++  useEffect(()=>{
++    if(screen==="tuning"){
++      const timer=setTimeout(()=>setScreen("tree"),380);
++      return ()=>clearTimeout(timer);
++    }
++    if(screen==="tree")document.querySelector<HTMLElement>(".tv-channel")?.focus({preventScroll:true});
++  },[screen]);
+@@ -202 +206 @@ function Television({
+-    drawn.current.clear();
++
+@@ -208,18 +211,0 @@ function Television({
+-    if (!shared) return;
+-    const token = ++request.current;
+-    setLoading(true);
+-    try {
+-      const client = getSupabaseBrowserClient()!;
+-      const [feed, mine] = await Promise.all([
+-        client.rpc("get_christmas_wishes"),
+-        signedIn ? client.rpc("get_my_christmas_wish") : null,
+-      ]);
+-      if (token !== request.current) return;
+-      if (feed.error || !Array.isArray(feed.data)) throw feed.error;
+-      setOffline(Boolean(mine?.error));
+-      setWishes((prev) => treeWishes(prev, feed.data, mine?.data ?? null));
+-    } catch {
+-      if (token === request.current) setOffline(true);
+-    } finally {
+-      if (token === request.current) setLoading(false);
+-    }
+@@ -238 +224 @@ function Television({
+-  }, [shared]);
++  }, []);
+@@ -239,0 +226,2 @@ function Television({
++    if(intro||!playing||road||board)return;
++    if(camera.active)camera.disable();
+@@ -246,0 +235 @@ function Television({
++    if(camera.active)camera.disable();
+@@ -260 +249 @@ function Television({
+-      drawn.current.clear();
++      setOffset((offset+3)%all.length);setLitIndex(0);
+@@ -266 +255 @@ function Television({
+-    pick(nearestGift(0.5, opened)!);
++    pick(lit);
+@@ -267,0 +257 @@ function Television({
++  if(intro)return <ChristmasGuide camera={camera} entering={screen==="tuning"} enter={enter} sound={sound} music={music&&!audioError} unlock={unlock}/>;
+@@ -272,0 +263 @@ function Television({
++      data-scattered={scattered}
+@@ -324 +315 @@ function Television({
+-        <button onClick={() => setCrt(!crt)} aria-pressed={crt}>
++        <button onClick={() => {setCrt(!crt);savePreferences(music,!crt)}} aria-pressed={crt}>
+@@ -327,3 +318,3 @@ function Television({
+-        <button onClick={sound} aria-pressed={music}>
+-          {music ? <Volume2 size={17} /> : <VolumeX size={17} />} Sound{" "}
+-          {music ? "on" : "off"}
++        <button onClick={sound} aria-pressed={music&&!audioError}>
++          {music&&!audioError ? <Volume2 size={17} /> : <VolumeX size={17} />} Sound{" "}
++          {music&&!audioError ? "on" : "off"}
+@@ -355,3 +345,0 @@ function Television({
+-              <Link href="/season1/my-team/#world-office">
+-                Enter World <ArrowRight size={16} />
+-              </Link>
+@@ -367,4 +354,0 @@ function Television({
+-                    shared={shared}
+-                    signedIn={signedIn}
+-                    offline={offline}
+-                    loading={loading}
+@@ -392,0 +377 @@ function Television({
++                  <strong className="wish-signature"><bdi>{wish.author}</bdi><small>{wishLabel(wish)}</small></strong>
+@@ -409,0 +395,4 @@ function Television({
++                {!reading&&!road&&!complete&&<div className="wish-beacon" data-scattered={scattered}>
++                    <span>✦ {scattered?"捏合或点击 · Pinch or tap":"心愿 · Wish from"}</span>
++                    <button onClick={unwrap} dir="auto"><Mail size={16}/><bdi>{highlighted.author}</bdi><small>{wishLabel(highlighted)}</small></button>
++                </div>}
+@@ -443,7 +432 @@ function Television({
+-                {!road && (
+-                  <ChristmasCamera
+-                    autoStart={autoStart}
+-                    onHand={gesture}
+-                    onReveal={reveal}
+-                  />
+-                )}
++                {!road&&<ChristmasCamera camera={camera}/>}
+diff --git a/components/home/christmas-tree.tsx b/components/home/christmas-tree.tsx
+index 021b76afd0bbd487b845a38bf1cfbc47aa99dc15..7fc6c9adc920505c5f300017864435c8da4661fb 100644
+--- a/components/home/christmas-tree.tsx
++++ b/components/home/christmas-tree.tsx
+@@ -28 +28 @@ export function ChristmasTree({
+-        note: wishLabel(w) || "EconMind · Christmas 2026",
++        note: w.author + "  ·  " + wishLabel(w).split(" · ")[0],
+diff --git a/components/home/christmas-wishes.tsx b/components/home/christmas-wishes.tsx
+index 1cba6cd689e5221016d2d62c3c8c5a4ff180ec0d..fd0bff9fca82b709e96a55412d04a5e287f8ee41 100644
+--- a/components/home/christmas-wishes.tsx
++++ b/components/home/christmas-wishes.tsx
+@@ -2,3 +2 @@ import { useState, type Dispatch, type SetStateAction } from "react";
+-import { Heart, X } from "lucide-react";
+-import { useAuth } from "@/components/auth/auth-provider";
+-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
++import { X } from "lucide-react";
+@@ -6,0 +5 @@ import {
++  displayName,
+@@ -13,4 +11,0 @@ export default function WishBoard({
+-  shared,
+-  signedIn,
+-  offline,
+-  loading,
+@@ -25,4 +19,0 @@ export default function WishBoard({
+-  shared: boolean;
+-  signedIn: boolean;
+-  offline: boolean;
+-  loading: boolean;
+@@ -37 +28 @@ export default function WishBoard({
+-  const { openAuth } = useAuth();
++  const [name, setName] = useState("");
+@@ -41 +32 @@ export default function WishBoard({
+-  const [busy, setBusy] = useState(false);
++  const busy = false;
+@@ -44 +35 @@ export default function WishBoard({
+-    w.content.toLowerCase().includes(search.trim().toLowerCase()),
++    (w.author + " " + w.content).toLowerCase().includes(search.trim().toLowerCase()),
+@@ -49,0 +41 @@ export default function WishBoard({
++      author: displayName(name),
+@@ -75,0 +68 @@ export default function WishBoard({
++      setName("");
+@@ -81,46 +73,0 @@ export default function WishBoard({
+-  async function submit(id?: string) {
+-    if (busy) return;
+-    setBusy(true);
+-    setStatus("");
+-    try {
+-      const client = getSupabaseBrowserClient()!;
+-      if (id) {
+-        const { data, error } = await client.rpc("heart_christmas_wish", {
+-          p_id: id,
+-        });
+-        if (error || typeof data !== "number") throw error;
+-        update((rows) =>
+-          rows.map((w) =>
+-            w.id === id ? { ...w, hearts: data, liked: true } : w,
+-          ),
+-        );
+-      } else {
+-        const { data, error } = await client.rpc("send_christmas_wish", {
+-          p_content: draft.trim(),
+-        });
+-        if (error?.code === "23505") {
+-          setStatus("You have already submitted your Christmas wish.");
+-          return;
+-        }
+-        if (error || !data?.id || !data.content) throw error;
+-        if (data.approved === false) {
+-          setStatus("Your wish was reviewed and was not published.");
+-          return;
+-        }
+-        update((rows) => [data, ...rows.filter((w) => w.id !== data.id)]);
+-        setStatus(
+-          data.approved
+-            ? "Published."
+-            : "Saved. Only you and reviewers can see it until approved.",
+-        );
+-        setDraft("");
+-        setSearch("");
+-        changeMode("browse");
+-        choose(data);
+-      }
+-    } catch {
+-      setStatus("Could not confirm. Please try again.");
+-    } finally {
+-      setBusy(false);
+-    }
+-  }
+@@ -148,5 +95,4 @@ export default function WishBoard({
+-          <p>
+-            {shared
+-              ? "One public wish per account, reviewed before posting. Keep personal details out."
+-              : "Saved only on this browser. Anyone using it can read your wishes."}
+-          </p>
++          <p>只保存在这台设备。Anyone using this browser can read your wishes.</p>
++          <label className="wish-name">昵称 · Nickname <span>可选 / Optional</span>
++          <input aria-label="Nickname" placeholder="匿名 · Anonymous" autoComplete="off" type="text" value={name} maxLength={18} onChange={e=>setName(e.currentTarget.value)}/>
++          </label>
+@@ -162,19 +107,0 @@ export default function WishBoard({
+-            {shared &&
+-              (signedIn ? (
+-                <button
+-                  className="tv-red"
+-                  disabled={busy || loading || !draft.trim()}
+-                  onClick={() => void submit()}
+-                >
+-                  Send for review
+-                </button>
+-              ) : (
+-                <button
+-                  onClick={() => {
+-                    close();
+-                    openAuth("sign-in");
+-                  }}
+-                >
+-                  Sign in to share
+-                </button>
+-              ))}
+@@ -192,3 +118,0 @@ export default function WishBoard({
+-          {offline && (
+-            <p>Community wishes are unavailable. Reopen the game to retry.</p>
+-          )}
+@@ -198 +122 @@ export default function WishBoard({
+-            placeholder="Search wishes"
++            placeholder="Search names or wishes"
+@@ -212 +136,2 @@ export default function WishBoard({
+-                  {w.content}
++                  <strong className="from-name"><bdi>{w.author}</bdi></strong>
++                  <span>{w.content}</span>
+@@ -222,15 +147 @@ export default function WishBoard({
+-                ) : w.approved === null ? (
+-                  <small>{wishLabel(w)}</small>
+-                ) : w.id.startsWith("house-") ? (
+-                  <small>EconMind OS</small>
+-                ) : (
+-                  <button
+-                    aria-label="Send a heart"
+-                    aria-pressed={w.liked}
+-                    disabled={!signedIn || busy || w.liked}
+-                    onClick={() => void submit(w.id)}
+-                  >
+-                    <Heart size={16} fill={w.liked ? "currentColor" : "none"} />{" "}
+-                    {w.hearts}
+-                  </button>
+-                )}
++                ) : <small>{wishLabel(w)}</small>}
+diff --git a/entry.tsx b/entry.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..41997e6b0abfc47aba5ba15d055858e50ac5bc3a
+--- /dev/null
++++ b/entry.tsx
+@@ -0,0 +1,3 @@
++import {hydrateRoot} from "react-dom/client";
++import {ChristmasHero} from "./components/home/christmas-hero";
++hydrateRoot(document.getElementById("root")!, <ChristmasHero/>);
+diff --git a/intro.css b/intro.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..00093ab3a93176554c298d9efa6aaba9ea368635
+--- /dev/null
++++ b/intro.css
+@@ -0,0 +1,193 @@
++/* The guide is its own screen, preceding the intact Channel 25 renderer. */
++body[data-christmas="on"] .pilot-content:has(.tv-guide)>header { display:none }
++.tv-guide {
++  color:#ffe19d; min-height:100svh; width:100%; position:relative;
++  background:radial-gradient(ellipse at 46% 47%,#2a3b4d,#080f1c 76%);
++  display:grid;place-items:center;overflow:hidden;isolation:isolate;
++  padding:2.1svh 0;font:500 16px/1.3 Arial,"PingFang SC","Noto Sans CJK SC",sans-serif;
++}
++.tv-guide:before,.tv-guide:after,.wood-frame:before,.guide-glass:before,.guide-glass:after{
++  content:"";position:absolute;inset:0;pointer-events:none;
++}
++.tv-guide:before{
++  z-index:-2;background:linear-gradient(90deg,#04112075,#04112044,#04081788),url("./images/christmas/utah.webp") 45% 64%/cover;
++  filter:blur(4px) saturate(.82);transform:scale(1.045)
++}
++.tv-guide:after{z-index:-1;background:radial-gradient(ellipse at center,#03081b00 44%,#01091295 99%),
++  radial-gradient(ellipse at 50% 100%,#0d111680,transparent 45%)}
++.table-snow{position:absolute;inset:0;pointer-events:none;
++ background:radial-gradient(ellipse at 49% 94%,#03091287 2%,transparent 57%),url("./images/christmas/drift.webp") center bottom/130% 20% no-repeat;opacity:.95}
++.tv-cabinet{position:relative; isolation:isolate;width:min(96vw,143svh,1330px);aspect-ratio:1551/1014;
++ filter:drop-shadow(0 16px 16px #01091699);container-type:inline-size}
++.wood-frame{position:absolute;inset:0;background:url("./images/christmas/receiver.webp") center/100% 100% no-repeat;pointer-events:none}
++.bezel-panel{display:none}
++.guide-glass{
++  --bulb:#ffd776;--ink:#fff2c9;
++  position:absolute;left:8.62%;top:14.16%;width:66.02%;height:73.5%;
++  border-radius:48% 48% 44% 44% / 9% 9% 10% 10%;
++  background:radial-gradient(ellipse at 52% 5%,#2d443458,transparent 57%),
++     radial-gradient(ellipse at center,#183c2b 2%,#0f2e23 44%,#0a201a 74%,#021413 95%);
++  box-shadow:0 0 .85cqw #03060a,inset 0 0 4.6cqw #030605af;
++  overflow:hidden;container-type:inline-size;isolation:isolate;
++  clip-path:polygon(0 50%,.35% 25%,1.5% 13%,3.4% 7%,7% 4%,21% 1%,50% 0,79% 1%,93% 4%,96.6% 7%,98.5% 13%,99.65% 25%,100% 50%,99.65% 75%,98.5% 87%,96.6% 93%,93% 96%,79% 99%,50% 100%,21% 99%,7% 96%,3.4% 93%,1.5% 87%,.35% 75%);
++}
++.guide-glass:before {z-index:-1;background:radial-gradient(ellipse 65% 20% at 34% 0,#dce7ca24,transparent),
++  linear-gradient(128deg,#e9e9ba0a 1%,transparent 23%,transparent 80%,#ffcb5810)}
++.guide-glass:after {z-index:2;background:repeating-linear-gradient(#0106050c 0px 1px,transparent 1px 3px);
++  border-radius:inherit;box-shadow:inset 0 0 1.2cqw #ffe9a610}
++.guide-copy{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;height:100%;
++ padding:4.05cqw 5.4cqw 2.5cqw;justify-content:space-between;text-shadow:0 0 1.9cqw #ffcf6329}
++.dial-line{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-items:start;width:92%;gap:2cqw;
++ font:700 1.7cqw/1.35 "Courier New",monospace;letter-spacing:.16em;color:#ecc57b}
++.guide-cn{font:600 2.15cqw/1.25 Georgia,"Noto Serif CJK SC",serif;letter-spacing:.38em;text-indent:.38em;
++ display:flex;align-items:center;gap:1.85cqw}
++.guide-cn:before,.guide-cn:after{content:"";width:7cqw;height:1px;background:linear-gradient(90deg,transparent,#d6b569)}
++.guide-cn:after{transform:rotate(180deg)}
++.music-pref{justify-self:end;display:inline-flex;align-items:center;gap:.9cqw;letter-spacing:.08em;padding:0 .4cqw;position:relative}
++.music-pref:after{content:"";position:absolute;inset:-1.35cqw -.8cqw}
++.music-pref svg{width:2.5cqw;height:2.5cqw}
++.tv-guide h1{display:flex;justify-content:center;align-items:center;gap:2.2cqw;
++ font:400 8.62cqw/1.08 var(--christmas-script),Georgia,serif;color:#ffdf86;letter-spacing:.005em;
++ text-shadow:0 0 1.6cqw #ffc33149,0 .22cqw .16cqw #8b5106; margin:0}
++.tv-guide h1 svg{width:1.75cqw;height:1.75cqw;transform:rotate(-8deg)}
++.tv-guide h1 svg:last-child{transform:rotate(8deg)}
++.signs{list-style:none;display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;margin:0;padding:0}
++.signs li{display:flex;flex-direction:column;align-items:center;position:relative;gap:1.2cqw;padding:.62cqw .2cqw}
++.signs li+li:before{content:"";position:absolute;left:0;top:5%;width:1px;height:90%;background:linear-gradient(transparent,#fff1a457,transparent)}
++.air-sign{height:11.4cqw;width:11.4cqw;color:#ffdc81;filter:drop-shadow(0 0 .6cqw #ffaa2766)}
++.air-sign path:first-child{fill:#ffca5b14}
++.sign-result{width:4.9cqw;height:4.9cqw;position:absolute;top:7.2cqw;right:4.85cqw;border:1px solid #ffe49aba;border-radius:50%;
++display:grid;place-items:center;background:#2e3823;box-shadow:0 0 .8cqw #00160ccc}
++.sign-result svg{height:2.95cqw;width:2.95cqw;color:#ffe59e}
++.sign-label{display:flex;flex-direction:column;gap:.64cqw}
++.sign-label b{font:600 2.34cqw/1.27 Georgia,"Noto Serif CJK SC",serif;letter-spacing:.02em;color:var(--ink)}
++.sign-label span{font:400 2.07cqw/1.17 Georgia,serif;color:#f1cf8c}
++.privacy {padding-top:1.45cqw;border-top:1px solid #efce7a42;width:93%;color:#f7e3b0;line-height:1.42;font-size:1.95cqw}
++.privacy p+p{font:400 1.93cqw/1.3 Georgia,serif;color:#e4d4b1;margin:.58cqw auto 0;max-width:98%}
++.guide-actions {display:flex;justify-content:center;gap:1.85cqw;width:100%;align-items:stretch}
++.guide-actions button{display:flex;justify-content:center;align-items:center;gap:1.18cqw;padding:1.1cqw 2.35cqw;
++ font-weight:600;font-size:2.03cqw;line-height:1.26;min-height:6.8cqw;border:1px solid #efc879bc;border-radius:7cqw}
++.guide-actions button svg{width:2.6cqw;height:2.6cqw}
++.guide-actions button small{font:600 2cqw/1.26 Georgia,serif;margin-left:.36em}
++.enter-tv {color:#241904;background:linear-gradient(#ffedb3,#f2bd50);box-shadow:inset 0 1px 1px #fffad0,0 .4cqw 2cqw #ffc02a24}
++.camera-button{color:#ffe29c;background:#3926012b}
++.camera-button[aria-pressed=true]{background:#173d35}
++.camera-button[aria-pressed=true] svg{color:#aaffd8}
++.manual-entry{font:500 1.92cqw/1.34 Arial,"Noto Sans CJK SC",sans-serif;color:#ffeab4;
++ text-decoration:underline;text-decoration-color:#ecd18c73;text-underline-offset:.28em;
++ padding:.7cqw 1cqw .8cqw}
++.manual-entry span{font-family:Georgia,serif;margin-left:.56em}
++.guide-status {min-height:2.5cqw;line-height:1.25;font-size:1.72cqw;color:#f0cb86}
++.guide-status[data-state=live]{color:#aeffda}
++.tv-guide button:hover{filter:brightness(1.12)}
++.tv-guide button:focus-visible{outline:2px solid #ffefbc;outline-offset:2px}
++.tv-guide[data-tuning=true]{pointer-events:none}
++.tv-guide[data-tuning=true] .tv-cabinet {animation:enter-receiver .38s ease-in both;transform-origin:41.5% 50%}
++@keyframes enter-receiver{0%{transform:scale(1)}75%{opacity:1}100%{transform:scale(1.62);opacity:0}}
++@media(prefers-reduced-motion:reduce){.tv-guide[data-tuning=true] .tv-cabinet{animation:none}}
++@media (orientation:portrait) and (max-width:930px), (max-width:690px) and (min-height:520px) {
++ .tv-guide{padding:1.4svh 0}
++ .tv-cabinet{width:min(97vw,530px);height:clamp(544px,94svh,790px);max-height:192vw;min-height:540px;aspect-ratio:auto;
++ background:repeating-linear-gradient(3deg,#56392644 0 1px,#2e1a1300 3px 6px),linear-gradient(104deg,#3d322c,#774d38 16%,#39271e 41%,#71442a 79%,#2b1e18);
++ border-radius:6% / 4%;box-shadow:inset 0 0 0 .4cqw #47322b,inset 0 .6cqw 1cqw #c69a76,inset 0 -1.7cqw 2cqw #150c09,inset 1cqw 0 2cqw #171215bd}
++ .wood-frame{top:-1.4cqw;bottom:auto;height:7cqw;background-size:100% auto;background-position:center top;mask-image:linear-gradient(#000 61%,transparent)}
++ .guide-glass{clip-path:none;left:4.5%;width:91%;top:3.6%;height:84.5%;border-radius:10% / 6%;
++  box-shadow:0 0 0 .6cqw #121718,0 0 0 1.4cqw #554e49,0 0 0 1.86cqw #1c1715,0 0 0 2.2cqw #c79d78,
++  0 .8cqw 1.5cqw 2.5cqw #241106ad,inset 0 0 5cqw #050e0a}
++ .bezel-panel{display:flex;position:absolute;inset:90% 5.5% 2%;align-items:center;gap:3cqw;justify-content:center}
++ .speaker{flex:1;height:9cqw;max-height:80%;border-radius:.85cqw;background:repeating-linear-gradient(#170e0b,#1b1414 .8cqw,#70442d 1.1cqw,#5f3c28 1.57cqw);box-shadow:inset 1px 2px 4px #140906,0 1px 1px #9c785c}
++ .pilot-led{width:1.75cqw;height:1.75cqw;background:#fff4b1;box-shadow:0 0 .4cqw .45cqw #ffab1d,0 0 2.2cqw 1.4cqw #ff691898;border-radius:50%}
++ .knob{height:12cqw;max-height:95%;aspect-ratio:1;border-radius:50%;background:url("./images/christmas/receiver.webp") 90.8% 17.13% / 837% auto no-repeat;
++ box-shadow:0 .65cqw .9cqw #150d09,0 0 0 1px #a87951}
++ .knob:last-child{transform:rotate(45deg)}
++ .guide-copy{padding:5cqw 4.6cqw 3.9cqw}
++ .dial-line{font-size:3.1cqw;letter-spacing:.08em;width:94%}
++ .guide-cn{font-size:3.88cqw;letter-spacing:.18em}
++ .guide-cn:before,.guide-cn:after{width:3cqw}
++ .music-pref svg{width:4.5cqw;height:4.5cqw}
++ .music-pref:after{inset:-2.4cqw -1.7cqw}
++ .tv-guide h1{font-size:9.9cqw;gap:2.5cqw}
++ .tv-guide h1 svg{width:2.4cqw;height:2.4cqw}
++ .signs{display:flex;flex-direction:column;width:98%;gap:clamp(4px,1.2svh,14px)}
++ .signs li{display:grid;grid-template-columns:17cqw 1fr 10cqw;gap:2.2cqw;padding:.8cqw 1.5cqw;text-align:left}
++ .signs li+li:before{width:95%;height:1px;top:calc(-.55svh);left:2%;background:linear-gradient(90deg,transparent,#efc57f50,transparent)}
++ .air-sign{height:clamp(38px,7.7svh,68px);width:100%}
++ .sign-result{position:static;width:9.2cqw;height:9.2cqw}
++ .sign-result svg{height:5.4cqw;width:5.4cqw}
++ .sign-label{gap:.85cqw}
++ .sign-label b{font-size:4.33cqw;letter-spacing:0}
++ .sign-label span{font-size:4cqw}
++ .privacy{width:100%;font-size:3.75cqw;line-height:1.4;padding-top:2cqw}
++ .privacy p+p{font-size:3.66cqw;line-height:1.26;margin-top:1.25cqw;max-width:100%}
++ .guide-actions{gap:2.6cqw;width:100%}
++ .guide-actions button{padding:1.5cqw .6cqw;flex:1;font-size:4.14cqw;min-height:13.8cqw;border-radius:3.8cqw;gap:1.4cqw}
++ .guide-actions button small{display:block;font-size:3.7cqw;margin-left:0}
++ .guide-actions button svg{width:5cqw;height:5cqw}
++ .manual-entry{min-height:38px;padding:.8cqw 0;font-size:3.7cqw}
++ .manual-entry span{margin-left:.35em}
++ .guide-status{font-size:3.36cqw;min-height:4.3cqw}
++ .tv-guide[data-tuning=true] .tv-cabinet{transform-origin:50% 37%}
++ .table-snow{background-size:auto,205% 15%}
++}
++@media (orientation:portrait) and (min-width:440px) and (max-width:930px) and (max-height:790px){
++ .tv-cabinet{width:min(96vw,58svh)}
++}
++@media (orientation:landscape) and (max-height:540px){
++ .tv-guide{padding:2svh 0;min-height:310px}
++ .tv-cabinet{width:min(98vw,146svh);aspect-ratio:auto;height:max(94svh,298px)}
++ .guide-glass{left:7%;top:13%;height:75%;width:68%;clip-path:none;border-radius:9%}
++ .guide-copy{padding:2cqw 4cqw}
++ .dial-line{font-size:2cqw}
++ .guide-cn{font-size:2.45cqw}
++ .tv-guide h1{font-size:5.8cqw}
++ .signs li{gap:.7cqw}
++ .air-sign{width:8.2cqw;height:8.2cqw}
++ .sign-result{top:4cqw;right:6cqw}
++ .sign-label b{font-size:2.55cqw}
++ .sign-label span,.privacy,.privacy p+p{font-size:2.23cqw;line-height:1.18}
++ .privacy{padding-top:1cqw;width:98%}
++ .guide-actions button{font-size:2.4cqw;min-height:7.2cqw}
++ .guide-actions button small{font-size:2.4cqw}
++ .manual-entry{font-size:2.35cqw}
++ .guide-status{font-size:2.2cqw}
++}
++.wish-beacon{position:absolute;right:max(5%,14cqw);bottom:calc(50svh - 82px);display:flex;align-items:center;flex-direction:column;gap:6px;
++ text-shadow:0 2px 5px #000;max-width:min(32vw,270px);color:#ffe5a1}
++.wish-beacon>span{font-size:13px;letter-spacing:.07em}
++.wish-beacon>button{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;background:linear-gradient(135deg,#172a1cf5,#0c160fef);
++ padding:11px 18px;box-shadow:0 0 27px #e9b43724,inset 0 0 0 3px #0f1d16,inset 0 0 0 4px #fdcb5847;
++ border:1px solid #efc675ab;border-radius:14px;pointer-events:auto;
++ font:600 19px/1.25 Georgia,"Noto Serif CJK SC",serif;overflow-wrap:anywhere;max-width:100%}
++.wish-beacon small{width:100%;font-size:12px;font-weight:400;color:#e0c598}
++.wish-beacon[data-scattered=true]>button,.wish-beacon>button:hover {box-shadow:0 0 28px #f2b53860,inset 0 0 0 3px #182313,inset 0 0 0 4px #ffd67590;border-color:#ffdf93}
++.wish-signature{font:600 16px/1.12 Georgia,"Noto Serif CJK SC",serif;display:grid;gap:4px;margin-left:10px;max-width:min(42vw,250px);overflow-wrap:anywhere;text-align:center}
++.wish-signature small{color:#dec393;font:400 11px/1.1 Georgia,serif}
++.xmas .wish-card{z-index:1;padding:6px 7px}
++.wish-select{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
++.wish-select .from-name{color:#892f1e;font-size:15px}
++.wish-name{display:block;color:#634020;font-size:14px;font-weight:bold;margin:10px 0}
++.wish-name>span{font-size:12px;opacity:.86;font-weight:400}
++.wish-name>input{margin-top:4px;font-weight:normal}
++.wish-board textarea,.wish-board input{font-size:16px}
++@media(max-width:1030px) or (min-aspect-ratio:2/1){
++ .wish-beacon{inset:auto auto calc(100% + 4px);max-width:87vw;gap:3px}
++ .wish-beacon>span{font-size:12px}
++ .wish-beacon>button{gap:4px 7px;padding:8px 12px;min-height:38px;font-size:15px}
++ .wish-beacon small{width:auto;font-size:11px}
++}
++@media(max-width:800px) and (orientation:portrait){
++ .xmas .wish-card{top:16%;bottom:auto;gap:1px;max-width:96%}
++ .xmas .wish-card button{padding:0 7px;min-height:36px}
++ .wish-signature{font-size:14px;max-width:41vw}
++ .wish-signature small{font-size:10px}
++ .wish-card div{gap:3px;font-size:12px}
++ .wish-board{max-height:calc(100svh - 124px);overflow:auto}
++}
++@media(orientation:landscape) and (max-height:540px){
++ .wish-beacon{position:static;max-width:100%}
++ .wish-beacon button{font-size:13px;padding:5px;min-height:34px}
++ .wish-beacon>span,.wish-beacon small,.wish-beacon svg{display:none}
++ .wish-signature{font-size:13px;max-width:26vw}
++ .wish-card div{gap:2px}
++ .xmas .wish-card{padding:2px}
++}
+diff --git a/lib/base-path.ts b/lib/base-path.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb2c052fed592b13b35561115ee10eaa98420ddc
+--- /dev/null
++++ b/lib/base-path.ts
+@@ -0,0 +1,2 @@
++const allowed = /^\/(?:images\/christmas\/(?:convoy|receiver|rig|utah|drift)\.webp|christmas-hands\/(?:loader|model|runtime|wasm)\.bin)$/;
++export function withBasePath(p:string){if (!allowed.test(p)) throw new Error('Unknown scene resource');return '.'+p}
+diff --git a/lib/christmas.ts b/lib/christmas.ts
+index b581825ef88c2f71d610b0d703e1484068f3d25b..932046ff0b0197a4721f002290c4ed25038e6be7 100644
+--- a/lib/christmas.ts
++++ b/lib/christmas.ts
+@@ -8,0 +9 @@ export type Wish = {
++  author: string;
+@@ -14,14 +15,4 @@ export type Wish = {
+-// Only the signed-in author's receipt carries moderation state.
+-export function treeWishes(
+-  current: Wish[],
+-  feed: Wish[],
+-  receipt: Wish | null,
+-) {
+-  const local = current.filter((w) => w.id.startsWith("local-"));
+-  if (!receipt || receipt.approved === false) return [...local, ...feed];
+-  const published = feed.find((w) => w.id === receipt.id);
+-  return [
+-    published ?? receipt,
+-    ...local,
+-    ...feed.filter((w) => w.id !== receipt.id),
+-  ];
++export function displayName(value?: unknown) {
++  return (typeof value === "string"
++    ? Array.from(value.replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/gu, "").trim()).slice(0,18).join("")
++    : "") || "匿名 · Anonymous";
+@@ -30,3 +21 @@ export function wishLabel(entry: Wish) {
+-  if (entry.approved === null) return "Your wish · Pending review";
+-  if (entry.id.startsWith("local-")) return "On this device";
+-  return "";
++  return entry.id.startsWith("house-") ? "示例 · Sample" : "本机 · On this device";
+@@ -33,0 +23 @@ export function wishLabel(entry: Wish) {
++const examples = ["雪松 · Cedar", "银铃 · Chime", "枫糖 · Maple", "月光 · Luna", "星尘 · Stardust"];
+@@ -40 +30 @@ export const houseWishes: Wish[] = [
+-].map((content, i) => ({ id: "house-" + i, content, hearts: 0, liked: false }));
++].map((content, i) => ({ id: "house-" + i, content, author: examples[i]!, hearts: 0, liked: false }));
+@@ -42 +32 @@ export const houseWishes: Wish[] = [
+-export const localWishKey = "econmind.christmas.2026.wish";
++export const localWishKey = "econmind.christmas.2026.preview.12847a94.wish";
+@@ -44 +34 @@ export function localWishes(storage: Storage, now: number): Wish[] {
+-  if (!christmasSeason(now)) {
++  if (!process.env.NEXT_PUBLIC_CHRISTMAS_STANDALONE && !christmasSeason(now)) {
+@@ -51 +41 @@ export function localWishes(storage: Storage, now: number): Wish[] {
+-  let entries: { id: string; content: string }[] = [
++  let entries: { id: string; content: string; author?: string }[] = [
+@@ -72,0 +63 @@ export function localWishes(storage: Storage, now: number): Wish[] {
++      author: displayName(w.author),
+@@ -80 +71 @@ export function storeLocalWishes(storage: Storage, rows: Wish[]) {
+-    .map(({ id, content }) => ({ id, content }));
++    .map(({ id, content, author }) => ({ id, content, author: displayName(author) }));
+@@ -85,15 +75,0 @@ export function storeLocalWishes(storage: Storage, rows: Wish[]) {
+-export function readWish(storage: Storage, now: number) {
+-  return localWishes(storage, now)[0]?.content ?? null;
+-}
+-
+-// Prefer community and device wishes. House cards keep all three gifts playable offline.
+-export function drawWish(
+-  wishes: Wish[],
+-  drawn: Set<string>,
+-  random = Math.random(),
+-) {
+-  const available = (w: Wish) => !drawn.has(w.id);
+-  const community = wishes.filter(available);
+-  const pool = community.length ? community : houseWishes.filter(available);
+-  return pool[Math.floor(random * pool.length)];
+-}
+diff --git a/prerender.tsx b/prerender.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9712c05259a9f3ad783a07074915de3d42bd11ba
+--- /dev/null
++++ b/prerender.tsx
+@@ -0,0 +1,3 @@
++import {renderToString} from "react-dom/server";
++import {ChristmasHero} from "./components/home/christmas-hero";
++process.stdout.write(renderToString(<ChristmasHero/>));

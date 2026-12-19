@@ -1,3 +1,4 @@
+import { episodeSha256, inChristmasWindow, readChristmasEpisode } from "./christmas.mjs";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
@@ -11,6 +12,7 @@ const responseHeaders = {
   "X-Content-Type-Options": "nosniff",
   "X-Robots-Tag": "noindex, nofollow",
   "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  "Permissions-Policy": "camera=(), microphone=()",
   "Referrer-Policy": "no-referrer",
 };
 
@@ -28,26 +30,37 @@ export function createBetaServer({
   siteOrigin,
   supabaseOrigin,
   supabaseKey,
+  christmasFile,
   fetcher = fetch,
   now = Date.now,
 } = {}) {
   const configured = enabled && siteOrigin && supabaseOrigin && supabaseKey;
   const sessions = new Map();
+  const episode = configured ? readChristmasEpisode(christmasFile) : null;
 
-  async function isAuthorized(token) {
+  async function isAuthorized(token, holidayUser = null) {
     if (!configured || !token) return false;
     const headers = { apikey: supabaseKey, Authorization: `Bearer ${token}` };
     const options = { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4000) };
     try {
       const user = await fetcher(`${supabaseOrigin}/auth/v1/user`, options);
-      if (!user.ok || typeof (await user.json())?.id !== "string") return false;
+      if (!user.ok) return false;
+      const identity = await user.json();
+      if (typeof identity?.id !== "string") return false;
+      if (holidayUser !== null && (identity.id !== holidayUser || identity.is_anonymous !== false)) return false;
       const role = await fetcher(`${supabaseOrigin}/rest/v1/rpc/has_econmind_beta_access`, {
         ...options,
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: "{}",
       });
-      return role.ok && (await role.json()) === true;
+      if (!role.ok || (await role.json()) !== true) return false;
+      if (holidayUser === null) return true;
+      // The existing memorial flag has priority. Never fall back to a guest/local release.
+      const memorial = await fetcher(`${supabaseOrigin}/rest/v1/rpc/get_memorial_mode`, {
+        ...options, method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}",
+      });
+      return memorial.ok && (await memorial.json()) === false;
     } catch {
       return false;
     }
@@ -58,6 +71,19 @@ export function createBetaServer({
     const { method } = request;
     const sessionKey = request.headers.cookie?.split(/;\s*/).find((part) => part.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
     if (!configured) return send(response, 404);
+
+    // POST only. No GET route, public preview URL, or token-bearing query string.
+    if (path === "/beta/christmas" || path === "/beta/christmas/check") {
+      const account = request.headers["x-econmind-account"];
+      if (!episode || method !== "POST" || request.url !== path ||
+        request.headers.origin !== siteOrigin || typeof account !== "string" || !account ||
+        !inChristmasWindow(now())) return send(response, 404);
+      const token = /^Bearer ([^\s,]+)$/.exec(request.headers.authorization ?? "")?.[1];
+      if (!(await isAuthorized(token, account)) || !inChristmasWindow(now())) return send(response, 404);
+      const receipt = { "X-EconMind-Episode": episodeSha256 };
+      if (path.endsWith("/check")) return send(response, 204, "", receipt);
+      return send(response, 200, episode, { ...receipt, "Content-Type": "application/octet-stream" });
+    }
 
     if (path === "/beta/session" && ["POST", "DELETE"].includes(method)) {
       if (request.headers.origin !== siteOrigin) return send(response, 404);
@@ -123,6 +149,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const supabaseKey = process.env.ECONMIND_BETA_SUPABASE_PUBLISHABLE_KEY;
   const enabled = process.env.ECONMIND_BETA_ENABLED === "true";
   const port = Number(process.env.ECONMIND_BETA_PORT ?? 3093);
-  createBetaServer({ enabled, siteOrigin, supabaseOrigin, supabaseKey })
+  createBetaServer({ enabled, siteOrigin, supabaseOrigin, supabaseKey,
+    christmasFile: process.env.ECONMIND_BETA_CHRISTMAS_FILE })
     .listen(port, "127.0.0.1", () => console.log(`EconMind Beta server on loopback port ${port}`));
 }
