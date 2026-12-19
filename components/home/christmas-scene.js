@@ -6,8 +6,18 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+import {
+  mobileScene,
+  renderScale,
+  framePressure,
+} from "@/lib/christmas-performance";
 import { createSoftwareView } from "./christmas-software";
-export function createChristmasScene(container, onChoose) {
+export function createChristmasScene(
+  container,
+  onChoose,
+  onLost,
+  forceSoftware = false,
+) {
   let width = Math.max(1, container.clientWidth),
     height = Math.max(1, container.clientHeight);
   let frame = 0,
@@ -17,19 +27,20 @@ export function createChristmasScene(container, onChoose) {
     active = true,
     disposed = false;
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("webgl2", {
-    antialias: true,
-    alpha: false,
-    powerPreference: "high-performance",
-  });
+  const mobile = mobileScene();
+  const pressure = framePressure();
+  let backoff = false;
+  const context =
+    !forceSoftware &&
+    canvas.getContext("webgl2", {
+      antialias: !mobile,
+      alpha: false,
+      powerPreference: mobile ? "default" : "high-performance",
+    });
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const controller = new AbortController();
   const ratio = () =>
-    Math.min(
-      window.devicePixelRatio,
-      1.75,
-      Math.sqrt(2100000 / (width * height)),
-    );
+    renderScale(width, height, window.devicePixelRatio, mobile, backoff);
   const CONFIG = {
     colors: {
       bg: 0x030605,
@@ -143,11 +154,10 @@ export function createChristmasScene(container, onChoose) {
       renderer = new THREE.WebGLRenderer({
         canvas,
         context,
-        antialias: true,
+        antialias: !mobile,
         alpha: false,
       });
-      renderer.setPixelRatio(ratio());
-      renderer.setSize(width, height, false);
+      renderer.setDrawingBufferSize(width, height, ratio());
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -256,6 +266,18 @@ export function createChristmasScene(container, onChoose) {
       0.82, // threshold — only true specular gold, star & fairy lights bloom
     );
 
+    // Bloom only filters a full-screen quad. Its eleven scratch targets
+    // never need depth buffers. Keep the actual 3D scene at full resolution.
+    if (mobile) {
+      for (const target of [
+        bloomPass.renderTargetBright,
+        ...bloomPass.renderTargetsHorizontal,
+        ...bloomPass.renderTargetsVertical,
+      ])
+        target.depthBuffer = false;
+      const sizeBloom = bloomPass.setSize.bind(bloomPass);
+      bloomPass.setSize = (w, h) => sizeBloom(w * 0.72, h * 0.72);
+    }
     const outputPass = new OutputPass();
 
     composer = new EffectComposer(renderer);
@@ -588,20 +610,22 @@ export function createChristmasScene(container, onChoose) {
 
   // Helper: safely convert & merge geometries with identical attributes
   function mergeParts(geometries) {
-    const normalized = geometries.map((g) => {
-      const nonIdx = g.index ? g.toNonIndexed() : g.clone();
-      if (!nonIdx.attributes.normal) nonIdx.computeVertexNormals();
+    // Keep shared vertices indexed when merging bows and bauble caps.
+    for (const part of geometries) {
+      if (!part.attributes.normal) part.computeVertexNormals();
+      if (!part.index)
+        part.setIndex(
+          Array.from({ length: part.attributes.position.count }, (_, i) => i),
+        );
       // Keep only position + normal so mismatched UV layouts never fail merge
-      for (const key of Object.keys(nonIdx.attributes)) {
+      for (const key of Object.keys(part.attributes)) {
         if (key !== "position" && key !== "normal") {
-          nonIdx.deleteAttribute(key);
+          part.deleteAttribute(key);
         }
       }
-      g.dispose();
-      return nonIdx;
-    });
-    const merged = mergeGeometries(normalized, false);
-    normalized.forEach((g) => g.dispose());
+    }
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((g) => g.dispose());
     return merged;
   }
 
@@ -638,7 +662,12 @@ export function createChristmasScene(container, onChoose) {
     // 4 sculpted 3D ribbon bow loops (lean segment counts for silky 60 FPS)
     for (let i = 0; i < 4; i++) {
       const angle = (i * Math.PI) / 2 + Math.PI / 4;
-      const loop = new THREE.TorusGeometry(0.148, 0.036, 5, 10);
+      const loop = new THREE.TorusGeometry(
+        0.148,
+        0.036,
+        mobile ? 3 : 5,
+        mobile ? 6 : 10,
+      );
       loop.scale(1.25, 0.72, 0.62);
       loop.rotateZ(0.45);
       loop.translate(0.14, 0.54, 0);
@@ -654,7 +683,13 @@ export function createChristmasScene(container, onChoose) {
       new THREE.Vector3(0.55, 0.18, 0.34),
       new THREE.Vector3(0.62, -0.1, 0.25),
     ]);
-    const tail1 = new THREE.TubeGeometry(tailCurve1, 8, 0.029, 4, false);
+    const tail1 = new THREE.TubeGeometry(
+      tailCurve1,
+      mobile ? 4 : 8,
+      0.029,
+      mobile ? 3 : 4,
+      false,
+    );
     trimParts.push(tail1);
 
     const tailCurve2 = new THREE.CatmullRomCurve3([
@@ -664,7 +699,13 @@ export function createChristmasScene(container, onChoose) {
       new THREE.Vector3(-0.54, 0.14, 0.26),
       new THREE.Vector3(-0.48, -0.14, 0.36),
     ]);
-    const tail2 = new THREE.TubeGeometry(tailCurve2, 8, 0.027, 4, false);
+    const tail2 = new THREE.TubeGeometry(
+      tailCurve2,
+      mobile ? 4 : 8,
+      0.027,
+      mobile ? 3 : 4,
+      false,
+    );
     trimParts.push(tail2);
 
     const trimGeo = mergeParts(trimParts);
@@ -678,7 +719,12 @@ export function createChristmasScene(container, onChoose) {
     const collar = new THREE.CylinderGeometry(0.1, 0.135, 0.13, 8);
     collar.translate(0, 0.46, 0);
 
-    const ring = new THREE.TorusGeometry(0.068, 0.017, 5, 10);
+    const ring = new THREE.TorusGeometry(
+      0.068,
+      0.017,
+      mobile ? 3 : 5,
+      mobile ? 6 : 10,
+    );
     ring.translate(0, 0.56, 0);
 
     return mergeParts([collar, ring]);
@@ -851,7 +897,11 @@ export function createChristmasScene(container, onChoose) {
     );
 
     // 5. Mirror-Polished Champagne Gold Baubles with Crown Caps (金属金圣诞球)
-    const sphereGeo = new THREE.SphereGeometry(0.45, 16, 14);
+    const sphereGeo = new THREE.SphereGeometry(
+      0.45,
+      mobile ? 9 : 16,
+      mobile ? 7 : 14,
+    );
     const goldSphereMat = new THREE.MeshPhysicalMaterial({
       color: CONFIG.colors.warmGold,
       metalness: 0.98,
@@ -924,7 +974,13 @@ export function createChristmasScene(container, onChoose) {
       new THREE.Vector3(0.46, 0.5, 0),
       new THREE.Vector3(0.44, 0.3, 0),
     ]);
-    const caneGeo = new THREE.TubeGeometry(caneCurve, 26, 0.095, 10, false);
+    const caneGeo = new THREE.TubeGeometry(
+      caneCurve,
+      mobile ? 16 : 26,
+      0.095,
+      mobile ? 6 : 10,
+      false,
+    );
     const caneMat = new THREE.MeshPhysicalMaterial({
       map: caneTexture,
       roughness: 0.25,
@@ -1541,6 +1597,7 @@ export function createChristmasScene(container, onChoose) {
       const photoMesh = new THREE.Mesh(photoGeo, photoMat);
       photoMesh.position.z = 0.046;
       photoMesh.userData.photoCard = this;
+      this.photoMaterial = photoMat;
       this.group.add(photoMesh);
 
       // 4. Elegant engraved gold backplate (visible when tumbling in Scatter!)
@@ -1735,9 +1792,11 @@ export function createChristmasScene(container, onChoose) {
     const canvas = document.createElement("canvas");
     const w = cardConfig.aspect >= 1 ? 640 : 520;
     const h = Math.round(w / cardConfig.aspect);
-    canvas.width = w;
-    canvas.height = h;
+    const scale = cardConfig.thumbnail ? 0.25 : 1;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
     const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
 
     // Rich velvety gradient backdrop
     const bg = ctx.createRadialGradient(
@@ -1868,7 +1927,26 @@ export function createChristmasScene(container, onChoose) {
     if (document.hidden || (onRoad && !stillNeeded && morphFactor < 0.025))
       return;
     const now = performance.now();
-    if (now - last < (onRoad || motion.matches ? 75 : 1000 / 50)) return;
+    const interval =
+      onRoad || motion.matches
+        ? 75
+        : mobile
+          ? software
+            ? 40
+            : 1000 / 30 - 1
+          : 1000 / 50;
+    if (now - last < interval) return;
+    if (
+      mobile &&
+      !onRoad &&
+      !motion.matches &&
+      !backoff &&
+      last &&
+      pressure(now - last)
+    ) {
+      backoff = true;
+      resize();
+    }
     last = now;
     stillNeeded = false;
     const dt = Math.min(clock.getDelta(), 0.09);
@@ -1995,6 +2073,7 @@ export function createChristmasScene(container, onChoose) {
     mainGroup.updateMatrixWorld();
 
     // 3. Morph factor (crisp rotational burst out, smooth vortex gather back)
+    const wasMoving = morphFactor > 0.0001;
     const targetMorph = STATE.mode === "TREE" ? 0.0 : 1.0;
     const morphSpeed = STATE.mode === "TREE" ? 2.1 : 1.9;
     morphFactor = motion.matches
@@ -2006,8 +2085,11 @@ export function createChristmasScene(container, onChoose) {
         );
 
     // 4. Update Instanced Ornament Batches (with synchronized helical burst)
-    for (let i = 0; i < instancedSystems.length; i++) {
-      instancedSystems[i].update(dt, elapsed, STATE.mode, morphFactor);
+    // Once settled, the parent still rotates and all lights keep twinkling.
+    // Leave the 2,800 local matrices resident until the next burst.
+    if (STATE.mode !== "TREE" || wasMoving) {
+      for (const batch of instancedSystems)
+        batch.update(dt, elapsed, STATE.mode, morphFactor);
     }
 
     // 5. Update Photo Cards
@@ -2131,15 +2213,17 @@ export function createChristmasScene(container, onChoose) {
     camera.updateProjectionMatrix();
     if (software) software.resize(width, height, ratio());
     else {
-      renderer.setPixelRatio(ratio());
-      renderer.setSize(width, height, false);
+      renderer.setDrawingBufferSize(width, height, ratio());
       composer.setPixelRatio(ratio());
       composer.setSize(width, height);
     }
     for (const system of [garlandSystem, stardustSystem, nebulaMistSystem])
       system.material.uniforms.uPixelRatio.value = ratio();
   }
-  const resizeObserver = new ResizeObserver(resize);
+  const resizeObserver = new ResizeObserver(() => {
+    if (container.clientWidth !== width || container.clientHeight !== height)
+      resize();
+  });
   const visibility = new IntersectionObserver(([entry]) => {
     if (active === entry.isIntersecting || disposed) return;
     active = entry.isIntersecting;
@@ -2154,9 +2238,12 @@ export function createChristmasScene(container, onChoose) {
     cancelAnimationFrame(frame);
     scene?.traverse(release);
     environment?.dispose();
+    bloomPass?.materialHighPassFilter.dispose();
     composer?.passes.forEach((pass) => pass.dispose?.());
     composer?.dispose();
     renderer?.dispose();
+    if (mobile && renderer && !context.isContextLost())
+      renderer.forceContextLoss();
     canvas.remove();
   }
   const palettes = [
@@ -2173,19 +2260,31 @@ export function createChristmasScene(container, onChoose) {
     photoItems.length = 0;
     cards.forEach((entry, i) => {
       let card = previous.get(entry.id);
-      if (!card || card.title !== entry.content || card.note !== entry.note) {
-        card?.dispose();
-        const [bgLight, bgDark] = palettes[i % 3];
-        const texture = createLuxuryHolidayCardTexture({
+      const thumbnail = mobile && entry.id !== focusId;
+      const [bgLight, bgDark] = palettes[i % 3];
+      const makeTexture = () =>
+        createLuxuryHolidayCardTexture({
           ...entry,
           bgLight,
           bgDark,
           aspect: 1,
+          thumbnail,
         });
+      if (!card || card.title !== entry.content || card.note !== entry.note) {
+        card?.dispose();
+        const texture = makeTexture();
         card = new PhotoCard(texture, entry.content, 1, i, cards.length);
         card.id = entry.id;
         card.note = entry.note;
-      } else card.assignLayout(i, cards.length);
+      } else {
+        // Swap only the texture; retain the card's current pose during zoom.
+        if (card.thumbnail !== thumbnail) {
+          card.texture.dispose();
+          card.texture = card.photoMaterial.map = makeTexture();
+        }
+        card.assignLayout(i, cards.length);
+      }
+      card.thumbnail = thumbnail;
       previous.delete(entry.id);
       photoItems.push(card);
     });
@@ -2204,6 +2303,7 @@ export function createChristmasScene(container, onChoose) {
   function listen(type, fn) {
     canvas.addEventListener(type, fn, { signal: controller.signal });
   }
+  if (context) listen("webglcontextlost", onLost);
   listen("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointer.dragging = true;
@@ -2268,10 +2368,10 @@ export function createChristmasScene(container, onChoose) {
     createNebulaMist();
     createScatterAmbiance();
     if (context) setupPostProcessing();
-    resize();
+    else resize();
     resizeObserver.observe(container);
     visibility.observe(container);
-    animate();
+    frame = requestAnimationFrame(animate);
   } catch (e) {
     dispose();
     throw e;

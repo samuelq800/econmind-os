@@ -1,3 +1,17 @@
+// The DOM picture and the cabinet share a 4:3 plane. Interpolate distance
+// instead of scaling the horizontal and vertical axes independently.
+export const tubeWidth = 960;
+export const tubeHeight = (tubeWidth * 3) / 4;
+
+export function tubeProjection(width: number, height: number, pull: number) {
+  const start = Math.max(width / tubeWidth, height / tubeHeight);
+  const end =
+    Math.min(width * (width < height ? 0.33 : 0.295), height * 0.445) /
+    tubeWidth;
+  const scale = 1 / ((1 - pull) / start + pull / end);
+  return { scale, perspective: tubeWidth * scale * 3.2 };
+}
+
 // A pinhole camera looking along the highway. All vehicle coordinates are
 // in metres, with z measured back from the front bumper. Only the two
 // visible faces of each panel are drawn. No second WebGL context is needed.
@@ -5,6 +19,24 @@ type Paint = string | CanvasGradient;
 type Point3 = [number, number, number];
 type Pen = CanvasRenderingContext2D;
 
+// The truck has over a hundred small lamps. Reuse their falloff maps
+// instead of allocating hundreds of gradients on every frame.
+const halos = new Map<string, HTMLCanvasElement>();
+function lamp(color: string) {
+  let sheet = halos.get(color);
+  if (!sheet) {
+    sheet = document.createElement("canvas");
+    sheet.width = sheet.height = 96;
+    const ctx = sheet.getContext("2d")!;
+    const g = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "transparent");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 96, 96);
+    halos.set(color, sheet);
+  }
+  return sheet;
+}
 export function glow(
   c: Pen,
   x: number,
@@ -15,15 +47,10 @@ export function glow(
   strength = 1,
 ) {
   c.save();
-  c.translate(x, y);
-  c.scale(rx, ry);
-  const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-  g.addColorStop(0, color);
-  g.addColorStop(1, "transparent");
+
   c.globalCompositeOperation = "lighter";
   c.globalAlpha *= strength;
-  c.fillStyle = g;
-  c.fillRect(-1, -1, 2, 2);
+  c.drawImage(lamp(color), x - rx, y - ry, 2 * rx, 2 * ry);
   c.restore();
 }
 
@@ -43,7 +70,7 @@ export function passingTruck(
     vanishX + (focal * (x + lane)) / depth(z);
   const py = (y: number, z: number) => vanishY + (focal * (eye - y)) / depth(z);
   const unit = focal / depth(0);
-  if (distance < -17 || px(1.8, 17) < -20) return;
+  if (distance >= 88 || distance < -17 || px(1.8, 17) < -20) return;
   function panel(color: Paint, ...pts: Point3[]) {
     c.beginPath();
     for (const [x, y, z] of pts) c.lineTo(px(x, z), py(y, z));
@@ -83,6 +110,7 @@ export function passingTruck(
     const u = px(x, z),
       v = py(y, z),
       s = Math.max(0.75, (r * focal) / depth(z));
+    if (u + s * 5 < 0) return;
     glow(c, u, v, s * 5, s * 4, col, 0.48);
     glow(c, u, v, s * 1.7, s * 1.7, col);
     c.fillStyle = "#fff7cd";

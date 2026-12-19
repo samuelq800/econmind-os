@@ -11,4 +11,6 @@ export type Scene = {
 export function createChristmasScene(
   host: HTMLDivElement,
   onChoose: (id: string | null) => void,
+  onLost: () => void,
+  forceSoftware?: boolean,
 ): Scene;

@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
+import { mobileScene } from "@/lib/christmas-performance";
 import { withBasePath } from "@/lib/base-path";
-import { passingTruck, glow } from "@/lib/christmas-highway";
+import {
+  passingTruck,
+  glow,
+  tubeWidth,
+  tubeHeight,
+  tubeProjection,
+} from "@/lib/christmas-highway";
 
 const asset = (name: string) =>
   withBasePath("/images/christmas/" + name + ".webp");
@@ -22,7 +29,11 @@ function nightDrive(
   rig: HTMLImageElement,
   onArrive: () => void,
 ) {
-  const glass = page.querySelector<HTMLElement>(".tv-glass");
+  const mobile = mobileScene();
+  if (mobile) {
+    receiver.style.width = tubeWidth / 2 + "px";
+    receiver.style.height = tubeHeight / 2 + "px";
+  }
   const c = back.getContext("2d", { alpha: false })!;
   const s = front.getContext("2d")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -40,12 +51,13 @@ function nightDrive(
     near: Math.random() ** 2,
   }));
   function resize() {
+    if (width === window.innerWidth && height === window.innerHeight) return;
     width = window.innerWidth;
     height = window.innerHeight;
     const ratio = Math.min(
       devicePixelRatio,
-      1.45,
-      Math.sqrt(1850000 / (width * height)),
+      mobile ? 1.35 : 1.45,
+      Math.sqrt((mobile ? 620000 : 1850000) / (width * height)),
     );
     for (const canvas of [back, front]) {
       const scale = canvas === front ? Math.min(1, ratio) : ratio;
@@ -58,45 +70,16 @@ function nightDrive(
   function paint() {
     const portrait = width < height;
     const pull = ease(time / 6.8);
-    // The lens eases back more slowly near the end. Both faces share a single
-    // projection, so the real, clipped homepage stays registered with the glass.
-    const screenWidth = Math.min(
-      width * (portrait ? 0.33 : 0.295),
-      height * 0.445,
-    );
-    const targetX = screenWidth / width,
-      targetY = (screenWidth * 0.74) / height;
-    const scaleX = 1 / (1 + pull * (1 / targetX - 1));
-    const scaleY = 1 / (1 + pull * (1 / targetY - 1));
+    const { scale, perspective } = tubeProjection(width, height, pull);
     const drift = ease((time - 0.85) / 6.1);
     const dx = width * (portrait ? 0.155 : 0.18) * drift,
       dy = height * (portrait ? 0.091 : 0.054) * drift;
     const turn = ease((time - 0.3) / 5.7);
-    const p = Math.max(550, width * 0.95);
-    const transform =
-      "translate(" +
-      dx +
-      "px," +
-      dy +
-      "px) perspective(" +
-      p +
-      "px) rotateY(" +
-      -14 * turn +
-      "deg) rotateX(" +
-      -6 * turn +
-      "deg) rotateZ(" +
-      1.65 * turn +
-      "deg) scale3d(" +
-      scaleX +
-      "," +
-      scaleY +
-      "," +
-      scaleX +
-      ")";
-    page.style.transform = receiver.style.transform = transform;
-    // Compensate for fitting a tall phone viewport inside 4:3 glass.
-    if (glass)
-      glass.style.transform = "scaleX(" + Math.min(1, scaleY / scaleX) + ")";
+    const transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px) perspective(${perspective}px) rotateY(${-14 * turn}deg) rotateX(${-6 * turn}deg) rotateZ(${1.65 * turn}deg) scale(${scale})`;
+    page.style.transform = transform;
+    // The cabinet can use half-size textures on mobile while keeping
+    // exactly the same projected aperture and centre as the page.
+    receiver.style.transform = mobile ? transform + " scale(2)" : transform;
     const curve = 4 + 8 * turn;
     page.style.borderRadius = curve + "% / " + (curve + 2) + "%";
     // The photographic horizon and shoulder fix the vehicle's vanishing point.
@@ -107,7 +90,18 @@ function nightDrive(
     const top = (height - h) * 0.44;
     const vx = left + w * 0.445,
       vy = top + h * 0.438;
-    c.drawImage(land, left, top, w, h);
+    // Only sample the visible section of the wide road in portrait mode.
+    c.drawImage(
+      land,
+      (-left * land.naturalWidth) / w,
+      (-top * land.naturalHeight) / h,
+      (width * land.naturalWidth) / w,
+      (height * land.naturalHeight) / h,
+      0,
+      0,
+      width,
+      height,
+    );
     const z = still ? 12 : (10.7 - time) * 9.5;
     const headlight = clamp(1 - Math.abs(z - 4) / 14) ** 2;
     const tail = clamp(1 - Math.abs(z + 12) / 8) ** 2;
@@ -196,9 +190,9 @@ function nightDrive(
       tick(performance.now());
     },
     dispose() {
-      if (glass) glass.style.removeProperty("transform");
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", layout);
+      back.width = front.width = 0;
     },
   };
 }
@@ -298,6 +292,8 @@ export default function ChristmasRoad({ close }: { close: () => void }) {
         box.style.setProperty("--cabinet", 'url("' + imgs[1].src + '")');
         box.style.setProperty("--snowbank", 'url("' + imgs[2].src + '")');
         page.inert = true;
+        document.body.style.setProperty("--tube-width", tubeWidth + "px");
+        document.body.style.setProperty("--tube-height", tubeHeight + "px");
         document.body.dataset.snowRoad = "on";
         setPhase("playing");
         drive.current = nightDrive(
@@ -318,6 +314,8 @@ export default function ChristmasRoad({ close }: { close: () => void }) {
       drive.current?.dispose();
       drive.current = null;
       delete document.body.dataset.snowRoad;
+      document.body.style.removeProperty("--tube-width");
+      document.body.style.removeProperty("--tube-height");
       page.inert = wasInert;
       page.style.transform = previous;
       page.style.borderRadius = radius;

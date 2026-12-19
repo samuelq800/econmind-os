@@ -8,9 +8,15 @@ When the seasonal homepage becomes visible and the initial login state is ready,
 
 On CH 25, hold both palms together with fingertips up for about a second or select the snowflake (Snowy road). This stops capture. The whole page recedes into a roadside television. A red truck passes before the Click to explore ring opens a bilingual note on Coca-Cola, holiday advertising and seasonal demand. Skip and reduced motion show the truck in a still frame. Replay starts the full sequence. Escape closes the note or returns to CH 25.
 
-The four WebP files for the highway load on demand. The tree finishes gathering and pauses, redrawing if the viewport changes. Two 2D canvases split the road and projected vehicle from the foreground snow. The background is capped at 1.85 megapixels and stops repainting after the drive. No additional WebGL context or external media service is needed.
+The four WebP files for the highway load on demand. The tree finishes gathering and pauses. Inside the television, the homepage uses a fixed 960 × 720 layout. The picture and cabinet follow the same 4:3 projection throughout the pullback, including after rotation. Returning to the tree restores the responsive layout. Two 2D canvases split the road and projected vehicle from the foreground snow. The background is capped at 1.85 megapixels and stops repainting after the drive. No additional WebGL context or external media service is needed.
 
 The four gzip-compressed files in public/christmas-hands are loaded after camera permission is granted. runtime.bin, loader.bin and wasm.bin are the unmodified vision_bundle.mjs, wasm/vision_wasm_internal.js and wasm/vision_wasm_internal.wasm from @mediapipe/tasks-vision 0.10.3. model.bin is [Google's hand landmarker v1](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task), uncompressed SHA-256 fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1. The standalone presentation embeds the four assets and skips the event date restriction. Its local notes remain on the viewer's browser until removed.
+
+## Mobile rendering
+
+Touch-first or narrow views use the same scene and ornament counts with lower tessellation, a smaller bloom pass and a 30 fps target. The tree uses up to 580,000 pixels and may step down once to 340,000 under sustained load. Unfocused cards use thumbnails. The focused card uses the original texture resolution. If the WebGL context is lost, the game switches to the 2D renderer and retains the selected wish and progress. The road background is capped at 620,000 pixels on mobile.
+
+For network previews, serve the page with compression and separate assets. The self-contained HTML is for offline sharing and embeds the gesture model even where the browser cannot grant camera access. The camera needs a secure context. The snowflake and touch controls work without it.
 
 ## Storage and operations
 

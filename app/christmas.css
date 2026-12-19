@@ -726,6 +726,89 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
     animation: none;
   }
 }
+/* Short landscape screens: keep the picture centred and use the sides
+   for controls instead of drawing an offscreen portrait-sized tree. */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 560px) {
+  .xmas[data-playing="true"] {
+    min-height: max(280px, calc(100svh - 65px));
+  }
+  .xmas[data-playing="true"] .tv-glass {
+    bottom: 0;
+  }
+  .xmas[data-playing="true"] .tv-game-title {
+    top: 3%;
+    font-size: clamp(16px, 2.6cqw, 23px);
+  }
+  .xmas[data-playing="true"] .tv-options {
+    top: 0;
+    right: 2%;
+    gap: 9px;
+    font-size: 11px;
+  }
+  .xmas[data-playing="true"] .tv-channel {
+    top: 0;
+    left: 3%;
+    font-size: 16px;
+  }
+  .xmas[data-playing="true"] :is(.tv-time, .tv-date) {
+    bottom: 3%;
+    font-size: 11px;
+  }
+  .tree-controls {
+    inset: 43px 3% 25px;
+    width: auto;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+  }
+  .tree-dock {
+    width: min(25vw, 162px);
+    display: grid;
+    grid-template-columns: 1fr;
+    border-radius: 18px;
+    gap: 0;
+  }
+  .tree-dock button {
+    font-size: 12px;
+    padding: 0 3px;
+    min-height: clamp(35px, 10svh, 44px);
+  }
+  .tree-dock svg {
+    display: none;
+  }
+  .tv-gestures {
+    flex-direction: column;
+    gap: 4px;
+    width: min(23vw, 158px);
+    font-size: 12px;
+  }
+  .xmas .wish-card {
+    top: auto;
+    bottom: 2%;
+    font-size: 12px;
+  }
+  .wish-card button {
+    min-height: 34px;
+  }
+  .tree-board {
+    max-height: 94%;
+    overflow: auto;
+    z-index: 2;
+  }
+  .tree-stage:has(.tree-board:not([hidden])) {
+    z-index: 3;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 760px) {
+  .xmas[data-playing="true"] .tv-game-title {
+    font-size: 15px;
+    letter-spacing: 0.04em;
+  }
+  .xmas[data-playing="true"] .tv-options {
+    gap: 6px;
+    font-size: 10px;
+  }
+}
+
 /* The TV picture is the real homepage, clipped at the glass. Sibling layers
    keep the snow and the controls outside the scaled CRT. */
 body[data-snow-road="on"],
@@ -733,12 +816,19 @@ html:has(body[data-snow-road="on"]) {
   overflow: hidden;
   overscroll-behavior: none;
 }
-body[data-snow-road="on"] .visual-pilot {
+body[data-snow-road="on"] .visual-pilot,
+body[data-snow-road="on"] .road-receiver {
   position: fixed;
-  inset: 0;
+  inset: 50% auto auto 50%;
+  width: var(--tube-width);
+  height: var(--tube-height);
+}
+body[data-snow-road="on"] .visual-pilot {
   min-height: 0;
   overflow: hidden;
   pointer-events: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   transform-origin: center;
   z-index: 151;
   will-change: transform;
@@ -746,23 +836,91 @@ body[data-snow-road="on"] .visual-pilot {
     0 0 10px #06080d,
     inset 0 0 10px #93bdf688;
 }
-body[data-snow-road="on"] .xmas[data-road="true"] {
-  background: #050505;
-}
 body[data-snow-road="on"] .xmas[data-road="true"] .tv-set {
   visibility: hidden;
 }
-@media (max-aspect-ratio: 4/3) {
-  body[data-snow-road="on"] .tv-glass {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      black 14%,
-      black 86%,
-      transparent
-    );
-  }
+/* Once the homepage is inside the set, its layout belongs to the tube,
+   independent of the device's portrait and landscape breakpoints. */
+body[data-snow-road="on"] .pilot-content > header {
+  height: 65px;
+  padding-inline: 36px;
+  overflow: hidden;
 }
+body[data-snow-road="on"] .pilot-content > header > span {
+  font-size: 14px;
+}
+body[data-snow-road="on"] .pilot-content > header > div:has(.brand-home-link) {
+  padding: 0;
+}
+body[data-snow-road="on"]
+  .pilot-content
+  > header
+  > div:has(.brand-home-link)
+  > :not(.brand-home-link) {
+  display: none;
+}
+body[data-snow-road="on"]
+  .pilot-content
+  > header
+  > div:has(.brand-home-link)::after {
+  content: "CHRISTMAS SPECIAL";
+  margin-left: auto;
+  color: #ecc789;
+  font: bold 14px monospace;
+  letter-spacing: 0.14em;
+}
+body[data-snow-road="on"] .xmas[data-road="true"] {
+  background: #050505;
+  min-height: calc(var(--tube-height) - 65px);
+  height: calc(var(--tube-height) - 65px);
+}
+body[data-snow-road="on"] .xmas .tv-glass {
+  inset: 0;
+}
+body[data-snow-road="on"] .xmas .tv-game-title {
+  top: 4%;
+  font-size: 36px;
+  letter-spacing: 0.12em;
+}
+body[data-snow-road="on"] .xmas :is(.tv-options, .tv-channel) {
+  top: 3%;
+}
+body[data-snow-road="on"] .xmas .tv-options {
+  right: 4%;
+  font-size: 12px;
+  gap: 12px;
+}
+body[data-snow-road="on"] .xmas .tv-channel {
+  left: 4%;
+  font-size: 20px;
+}
+body[data-snow-road="on"] .xmas :is(.tv-date, .tv-time) {
+  bottom: 6%;
+  font-size: 13px;
+}
+body[data-snow-road="on"] .xmas .tree-controls {
+  inset: auto 0 4%;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+body[data-snow-road="on"] .xmas .tree-dock {
+  width: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  border-radius: 36px;
+}
+body[data-snow-road="on"] .xmas .tree-dock button {
+  min-height: 35px;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 12px;
+}
+body[data-snow-road="on"] .xmas .tree-dock button svg {
+  display: block;
+}
+
 body[data-snow-road="on"] .visual-pilot::before {
   animation: none !important;
 }
@@ -848,6 +1006,18 @@ body[data-snow-road="on"] .road-back {
     var(--snowbank) center/100% 100% no-repeat;
   filter: drop-shadow(1vw 3vw 2.4vw #06102e91)
     brightness(calc(0.84 + 0.45 * var(--lamps)));
+}
+@media (pointer: coarse), (max-width: 760px) {
+  /* Keep the lamp overlay but avoid blurring and filtering a moving
+     snowbank larger than the viewport on every frame. */
+  .road-bank,
+  .road-face {
+    filter: none;
+  }
+  .road-bank::after,
+  .road-face::after {
+    mix-blend-mode: normal;
+  }
 }
 .road-bank:after {
   mask-image: var(--snowbank);

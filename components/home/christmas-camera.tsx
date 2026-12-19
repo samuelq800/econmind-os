@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { Video, VideoOff } from "lucide-react";
+import { mobileScene } from "@/lib/christmas-performance";
 import { loadHands } from "@/lib/christmas-camera";
 import {
   prayerTracker,
@@ -47,6 +48,7 @@ export function ChristmasCamera({
     el.playsInline = true;
     const controller = new AbortController();
     const { signal } = controller;
+    const mobile = mobileScene();
     const track = handTracker();
     const prayer = prayerTracker();
     let camera: MediaStream | undefined,
@@ -107,7 +109,7 @@ export function ChristmasCamera({
           return;
         }
       }
-      timer = window.setTimeout(detect, 80);
+      timer = window.setTimeout(detect, mobile ? 105 : 80);
     }
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -118,8 +120,9 @@ export function ChristmasCamera({
         setMessage("Allow camera access for gestures");
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            width: { ideal: 640 },
-            height: { ideal: 480 },
+            width: { ideal: mobile ? 480 : 640 },
+            height: { ideal: mobile ? 360 : 480 },
+            ...(mobile ? { frameRate: { ideal: 15, max: 20 } } : {}),
             facingMode: "user",
           },
           audio: false,

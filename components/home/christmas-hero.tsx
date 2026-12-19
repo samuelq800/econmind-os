@@ -277,8 +277,9 @@ function Television({
         className="tv-set"
         data-playing={playing}
         style={{
-          backgroundImage:
-            'url("' + withBasePath("/images/christmas/convoy.webp") + '")',
+          backgroundImage: playing
+            ? "none"
+            : 'url("' + withBasePath("/images/christmas/convoy.webp") + '")',
         }}
         aria-hidden="true"
       />

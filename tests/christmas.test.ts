@@ -16,6 +16,64 @@ import {
   localWishKey,
   readWish,
 } from "@/lib/christmas";
+import { renderScale, framePressure } from "@/lib/christmas-performance";
+import { tubeProjection, tubeWidth, tubeHeight } from "@/lib/christmas-highway";
+
+describe("Christmas TV projection", () => {
+  it.each([
+    [420, 830],
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+    [1280, 720],
+    [1920, 1080],
+    [3440, 1440],
+  ])("keeps a single 4:3 picture at %i x %i", (width, height) => {
+    const start = tubeProjection(width, height, 0).scale;
+    expect(start * tubeWidth).toBeGreaterThanOrEqual(width - 0.001);
+    expect(start * tubeHeight).toBeGreaterThanOrEqual(height - 0.001);
+    let previous = start;
+    for (const t of [0.25, 0.5, 0.75, 1]) {
+      const { scale, perspective } = tubeProjection(width, height, t);
+      expect(scale).toBeLessThan(previous);
+      expect((scale * tubeWidth) / (scale * tubeHeight)).toBeCloseTo(4 / 3);
+      expect(perspective / (scale * tubeWidth)).toBeCloseTo(3.2);
+      previous = scale;
+    }
+    expect(previous * tubeWidth).toBeCloseTo(
+      Math.min(width * (width < height ? 0.33 : 0.295), height * 0.445),
+    );
+  });
+});
+describe("Christmas mobile renderer", () => {
+  it("caps phone and tablet buffers in either orientation without upscaling", () => {
+    for (const [w, h] of [
+      [390, 844],
+      [844, 390],
+      [1024, 1366],
+      [360, 640],
+    ]) {
+      for (const backoff of [false, true]) {
+        const ratio = renderScale(w, h, 3, true, backoff);
+        expect(
+          Math.floor(w * ratio) * Math.floor(h * ratio),
+        ).toBeLessThanOrEqual(backoff ? 340000 : 580000);
+        expect(renderScale(w, h, 1, true, backoff)).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(renderScale(960, 540, 2, false)).toBe(1.75);
+    expect(renderScale(1280, 720, 2, false) ** 2 * 1280 * 720).toBeCloseTo(
+      2100000,
+    );
+  });
+  it("responds to sustained pressure and ignores startup and background pauses", () => {
+    const sample = framePressure();
+    for (let i = 0; i < 24; i++) expect(sample(i === 2 ? 180 : 33)).toBe(false);
+    expect(sample(9000)).toBe(false);
+    for (let i = 0; i < 23; i++) expect(sample(58)).toBe(false);
+    expect(sample(62)).toBe(true);
+  });
+});
 
 describe("Christmas TV", () => {
   it("draws a submitted wish first and fills the remaining gifts without repeats", () => {

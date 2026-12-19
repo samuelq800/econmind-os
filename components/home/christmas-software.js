@@ -1,5 +1,5 @@
 // WebGL-free renderer using the same 3D transforms, particles and card textures.
-import { Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 
 function ornament(kind) {
   const sprite = document.createElement("canvas");
@@ -99,7 +99,11 @@ export function createSoftwareView(canvas) {
   const c = canvas.getContext("2d"),
     sprites = Array.from({ length: 10 }, (_, i) => ornament(i));
   const point = new Vector3(),
-    pool = [];
+    view = new Matrix4(),
+    v = new Vector3(),
+    s = new Vector3(),
+    pool = [],
+    visible = [];
   function resize(w, h, dpr) {
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -121,13 +125,11 @@ export function createSoftwareView(canvas) {
     c.fillRect(0, 0, w, h);
     camera.updateMatrixWorld();
     mainGroup.updateMatrixWorld(true);
+    view.multiplyMatrices(camera.matrixWorldInverse, mainGroup.matrixWorld);
     let n = 0;
     const f = h / 2 / Math.tan((camera.fov * Math.PI) / 360);
     function place(pos, img, size, turn = 0, alpha = 1) {
-      point
-        .copy(pos)
-        .applyMatrix4(mainGroup.matrixWorld)
-        .applyMatrix4(camera.matrixWorldInverse);
+      point.copy(pos).applyMatrix4(view);
       if (point.z >= -1) return;
       const k = -f / point.z;
       const x = w / 2 + point.x * k,
@@ -135,8 +137,14 @@ export function createSoftwareView(canvas) {
         d = size * k;
       if (x < -d || x > w + d || y < -d || y > h + d) return;
       const item = (pool[n] ??= {});
-      n++;
-      Object.assign(item, { x, y, d, z: point.z, img, turn, alpha });
+      item.x = x;
+      item.y = y;
+      item.d = d;
+      item.z = point.z;
+      item.img = img;
+      item.turn = turn;
+      item.alpha = alpha;
+      visible[n++] = item;
     }
     instancedSystems.forEach((batch, b) => {
       for (let i = 0; i < batch.count; i++)
@@ -148,8 +156,7 @@ export function createSoftwareView(canvas) {
           b ? 1 : 0.88,
         );
     });
-    const v = new Vector3(),
-      s = new Vector3();
+
     for (const system of [stardustSystem, garlandSystem]) {
       const a = system.geometry.attributes;
       for (let i = 0; i < a.position.count; i++) {
@@ -176,11 +183,13 @@ export function createSoftwareView(canvas) {
         card.group.position,
         card.texture.image,
         card.group.scale.x * 1.55,
-        -card.group.rotation.z,
+        card.worldFocus ? 0 : -card.group.rotation.z,
       );
-    pool.length = n;
-    pool.sort((a, b) => a.z - b.z);
-    for (const { x, y, d, img, turn, alpha } of pool) {
+    // Do not keep discarded card canvases alive in unused pool slots.
+    for (let i = n; i < visible.length; i++) pool[i].img = null;
+    visible.length = n;
+    visible.sort((a, b) => a.z - b.z);
+    for (const { x, y, d, img, turn, alpha } of visible) {
       c.globalAlpha = alpha;
       c.setTransform(1, 0, 0, 1, x, y);
       if (turn) c.rotate(turn);

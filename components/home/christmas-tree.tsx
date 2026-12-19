@@ -37,8 +37,31 @@ export function ChristmasTree({
     import("./christmas-scene")
       .then(({ createChristmasScene }) => {
         if (!active) return;
-        scene.current = createChristmasScene(host.current!, (id) => pick(id));
-        sync();
+        const choose = (id: string | null) => pick(id);
+        // A lost WebGL canvas cannot become a 2D canvas. Replace it once
+        // without remounting the game, camera or wish board.
+        function recover() {
+          if (!active) return;
+          scene.current?.dispose();
+          scene.current = null;
+          try {
+            scene.current = createChristmasScene(
+              host.current!,
+              choose,
+              recover,
+              true,
+            );
+            sync();
+          } catch {
+            setFailed(true);
+          }
+        }
+        try {
+          scene.current = createChristmasScene(host.current!, choose, recover);
+          sync();
+        } catch {
+          recover();
+        }
       })
       .catch((e) => {
         if (active) {

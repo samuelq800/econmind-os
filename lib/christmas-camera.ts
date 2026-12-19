@@ -6,6 +6,15 @@ type Detector = {
   close(): void;
 };
 
+// Decode into one typed array. Uint8Array.from on a multi-megabyte
+// string can temporarily allocate an array of millions of JS values.
+function decodeInline(text: string) {
+  const bytes = atob(text);
+  const data = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+  return data;
+}
+
 // The standalone HTML embeds the same pinned gzip bytes as the site's lazy assets.
 async function asset(name: string, signal: AbortSignal) {
   const inline =
@@ -13,11 +22,7 @@ async function asset(name: string, signal: AbortSignal) {
       ? document.getElementById("mp-" + name)
       : null;
   const res = inline
-    ? new Response(
-        Uint8Array.from(atob(inline.textContent!.trim()), (c) =>
-          c.charCodeAt(0),
-        ),
-      )
+    ? new Response(decodeInline(inline.textContent!.trim()))
     : await fetch(withBasePath("/christmas-hands/" + name + ".bin"), {
         signal,
       });
