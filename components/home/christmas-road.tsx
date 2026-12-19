@@ -1,0 +1,405 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, RotateCcw, X } from "lucide-react";
+import { withBasePath } from "@/lib/base-path";
+import { passingTruck, glow } from "@/lib/christmas-highway";
+
+const asset = (name: string) =>
+  withBasePath("/images/christmas/" + name + ".webp");
+const clamp = (t: number) => Math.min(1, Math.max(0, t));
+const ease = (v: number) => {
+  const t = clamp(v);
+  return t * t * (3 - 2 * t);
+};
+const finish = 12.8;
+
+function nightDrive(
+  back: HTMLCanvasElement,
+  front: HTMLCanvasElement,
+  receiver: HTMLElement,
+  page: HTMLElement,
+  land: HTMLImageElement,
+  rig: HTMLImageElement,
+  onArrive: () => void,
+) {
+  const glass = page.querySelector<HTMLElement>(".tv-glass");
+  const c = back.getContext("2d", { alpha: false })!;
+  const s = front.getContext("2d")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let width = 0,
+    height = 0,
+    frame = 0,
+    last = 0,
+    time = reduced ? finish : 0,
+    still = reduced,
+    arrived = false,
+    redraw = true;
+  const snow = Array.from({ length: 570 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    near: Math.random() ** 2,
+  }));
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    const ratio = Math.min(
+      devicePixelRatio,
+      1.45,
+      Math.sqrt(1850000 / (width * height)),
+    );
+    for (const canvas of [back, front]) {
+      const scale = canvas === front ? Math.min(1, ratio) : ratio;
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      canvas.getContext("2d")!.setTransform(scale, 0, 0, scale, 0, 0);
+    }
+    redraw = true;
+  }
+  function paint() {
+    const portrait = width < height;
+    const pull = ease(time / 6.8);
+    // The lens eases back more slowly near the end. Both faces share a single
+    // projection, so the real, clipped homepage stays registered with the glass.
+    const screenWidth = Math.min(
+      width * (portrait ? 0.33 : 0.295),
+      height * 0.445,
+    );
+    const targetX = screenWidth / width,
+      targetY = (screenWidth * 0.74) / height;
+    const scaleX = 1 / (1 + pull * (1 / targetX - 1));
+    const scaleY = 1 / (1 + pull * (1 / targetY - 1));
+    const drift = ease((time - 0.85) / 6.1);
+    const dx = width * (portrait ? 0.155 : 0.18) * drift,
+      dy = height * (portrait ? 0.091 : 0.054) * drift;
+    const turn = ease((time - 0.3) / 5.7);
+    const p = Math.max(550, width * 0.95);
+    const transform =
+      "translate(" +
+      dx +
+      "px," +
+      dy +
+      "px) perspective(" +
+      p +
+      "px) rotateY(" +
+      -14 * turn +
+      "deg) rotateX(" +
+      -6 * turn +
+      "deg) rotateZ(" +
+      1.65 * turn +
+      "deg) scale3d(" +
+      scaleX +
+      "," +
+      scaleY +
+      "," +
+      scaleX +
+      ")";
+    page.style.transform = receiver.style.transform = transform;
+    // Compensate for fitting a tall phone viewport inside 4:3 glass.
+    if (glass)
+      glass.style.transform = "scaleX(" + Math.min(1, scaleY / scaleX) + ")";
+    const curve = 4 + 8 * turn;
+    page.style.borderRadius = curve + "% / " + (curve + 2) + "%";
+    // The photographic horizon and shoulder fix the vehicle's vanishing point.
+    const aspect = land.naturalWidth / land.naturalHeight;
+    const w = Math.max(width, height * aspect) * (1 + (1 - drift) * 0.19);
+    const h = w / aspect;
+    const left = (width - w) * (portrait ? 0.46 : 0.52);
+    const top = (height - h) * 0.44;
+    const vx = left + w * 0.445,
+      vy = top + h * 0.438;
+    c.drawImage(land, left, top, w, h);
+    const z = still ? 12 : (10.7 - time) * 9.5;
+    const headlight = clamp(1 - Math.abs(z - 4) / 14) ** 2;
+    const tail = clamp(1 - Math.abs(z + 12) / 8) ** 2;
+    if (still || (time > 1 && time < finish))
+      passingTruck(c, vx, vy, Math.min(h * 1.07, width * 0.67), z, rig);
+    if (headlight)
+      glow(
+        c,
+        width * 0.59,
+        height * 0.88,
+        width * 0.65,
+        height * 0.39,
+        "#ffbf72",
+        headlight * 0.54,
+      );
+    if (tail)
+      glow(
+        c,
+        width * 0.28,
+        height * 0.77,
+        width * 0.47,
+        height * 0.3,
+        "#f52412",
+        tail * 0.24,
+      );
+    receiver.style.setProperty(
+      "--lamps",
+      String(headlight * 0.74 + tail * 0.18),
+    );
+  }
+  function tick(now: number) {
+    frame = requestAnimationFrame(tick);
+    if (document.hidden) {
+      last = 0;
+      return;
+    }
+    if (last && now - last < (arrived ? 46 : 31)) return;
+    if (last) time += Math.min((now - last) * 0.001, 0.095);
+    last = now;
+    if (!arrived || redraw) {
+      paint();
+      redraw = false;
+    }
+    if (!arrived && time >= finish) {
+      arrived = true;
+      onArrive();
+    }
+    s.clearRect(0, 0, width, height);
+    const amount = Math.min(snow.length, Math.round((width * height) / 1850));
+    s.fillStyle = "#f0f6ff";
+    for (let i = 0; i < amount; i++) {
+      const f = snow[i],
+        depth = 0.2 + f.near;
+      const x =
+        ((f.x * width + time * depth * 21 + 9 * Math.sin(i + time * 0.52)) %
+          (width + 30)) -
+        12;
+      const y = ((f.y * height + time * depth * 69) % (height + 24)) - 12;
+      const r = depth * 1.45;
+      s.globalAlpha = (0.25 + 0.54 * f.near) * ease((time - 0.7) / 3);
+      s.beginPath();
+      s.ellipse(x, y, r * 0.71, r * 1.53, -0.4, 0, Math.PI * 2);
+      s.fill();
+    }
+    if (reduced && arrived) cancelAnimationFrame(frame);
+  }
+  function layout() {
+    resize();
+    if (reduced) paint();
+  }
+  window.addEventListener("resize", layout);
+  resize();
+  tick(performance.now());
+  return {
+    skip() {
+      still = true;
+      time = finish;
+      redraw = true;
+    },
+    replay() {
+      still = false;
+      arrived = false;
+      last = 0;
+      time = 0;
+      cancelAnimationFrame(frame);
+      tick(performance.now());
+    },
+    dispose() {
+      if (glass) glass.style.removeProperty("transform");
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", layout);
+    },
+  };
+}
+
+function Lesson({ close }: { close: () => void }) {
+  const [zh, setZh] = useState(true);
+  return (
+    <article className="road-lesson" aria-labelledby="road-title">
+      <div className="road-tools">
+        <span>ECONMIND OS　 /　 1931</span>
+        <button onClick={() => setZh(!zh)}>{zh ? "English" : "中文"}</button>
+        <button autoFocus onClick={close} aria-label="Close story">
+          <X size={20} />
+        </button>
+      </div>
+      <div lang={zh ? "zh-CN" : "en"}>
+        <h2 id="road-title">
+          {zh ? "没看到商标，你想到了谁？" : "Which brand came to mind?"}
+        </h2>
+        {zh ? (
+          <>
+            <p>
+              刚刚那辆红色货车上，一个字也没有。如果你想到了可口可乐，这就是品牌联想。
+            </p>
+            <p>
+              早在可口可乐的圣诞广告出现之前，圣诞老人就穿过红衣。1931
+              年起，插画家海顿·桑德布洛姆为可口可乐画下了笑容可掬、身穿红衣的白胡子老人。年复一年的广告，让这个形象走进了更多家庭。
+            </p>
+            <p>
+              对一家卖冷饮的公司，难题是冬天。把汽水画进圣诞夜的客厅，就为消费者添了一个在寒冬买冷饮的理由。
+              <strong>
+                如果同样的价格下，人们在冬天愿意多买，冬季需求曲线就会向右移动。
+              </strong>
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              The red truck carried no lettering. If you thought of Coca-Cola,
+              you just experienced brand association.
+            </p>
+            <p>
+              Santa had worn red long before Coca-Cola’s Christmas ads. In 1931,
+              illustrator Haddon Sundblom began painting a warm, white-bearded
+              Santa for the company. Years of holiday ads helped make that
+              version familiar around the world.
+            </p>
+            <p>
+              Winter posed a problem for a cold drink. Showing a bottle in a
+              Christmas living room gave families a new occasion to buy one.{" "}
+              <strong>
+                If shoppers want more at the same price, the winter demand curve
+                shifts to the right.
+              </strong>
+            </p>
+          </>
+        )}
+      </div>
+      <a
+        href="https://americanhistory.si.edu/explore/stories/how-santa-brought-coca-cola-cold"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Smithsonian · National Museum of American History ↗
+      </a>
+    </article>
+  );
+}
+
+export default function ChristmasRoad({ close }: { close: () => void }) {
+  const back = useRef<HTMLCanvasElement>(null),
+    front = useRef<HTMLCanvasElement>(null),
+    receiver = useRef<HTMLDivElement>(null);
+  const drive = useRef<ReturnType<typeof nightDrive> | null>(null);
+  const ring = useRef<HTMLButtonElement>(null);
+  const [phase, setPhase] = useState<
+    "loading" | "playing" | "ready" | "story" | "failed"
+  >("loading");
+  useEffect(() => {
+    let active = true;
+    const page = document.querySelector<HTMLElement>(
+      ".visual-pilot:has(.xmas)",
+    )!;
+    const previous = page.style.transform,
+      radius = page.style.borderRadius,
+      wasInert = page.inert;
+    const focused = document.activeElement;
+    const imgs = ["utah", "receiver", "drift", "rig"].map((name) => {
+      const img = new Image();
+      img.src = asset(name);
+      return img;
+    });
+    Promise.all(imgs.map((img) => img.decode()))
+      .then(() => {
+        if (!active) return;
+        const box = receiver.current!;
+        box.style.setProperty("--cabinet", 'url("' + imgs[1].src + '")');
+        box.style.setProperty("--snowbank", 'url("' + imgs[2].src + '")');
+        page.inert = true;
+        document.body.dataset.snowRoad = "on";
+        setPhase("playing");
+        drive.current = nightDrive(
+          back.current!,
+          front.current!,
+          box,
+          page,
+          imgs[0],
+          imgs[3],
+          () => setPhase("ready"),
+        );
+      })
+      .catch(() => {
+        if (active) setPhase("failed");
+      });
+    return () => {
+      active = false;
+      drive.current?.dispose();
+      drive.current = null;
+      delete document.body.dataset.snowRoad;
+      page.inert = wasInert;
+      page.style.transform = previous;
+      page.style.borderRadius = radius;
+      if (focused instanceof HTMLElement && focused.isConnected)
+        focused.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (phase === "story") setPhase("ready");
+        else close();
+      }
+    }
+    window.addEventListener("keydown", escape);
+    if (phase === "ready") ring.current?.focus({ preventScroll: true });
+    return () => window.removeEventListener("keydown", escape);
+  }, [phase, close]);
+  return createPortal(
+    <>
+      <div className="road-back" aria-hidden="true">
+        <canvas ref={back} />
+        <div ref={receiver} className="road-receiver">
+          <div className="road-bank" />
+          <div className="road-wood" />
+          <div className="road-face" />
+        </div>
+      </div>
+      <div
+        className="road-hud"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Christmas Eve on a snowy highway in Utah"
+      >
+        <canvas ref={front} aria-hidden="true" />
+        {phase !== "story" && (
+          <button className="road-return" onClick={close}>
+            <ArrowLeft size={17} /> Back to tree
+          </button>
+        )}
+        {phase === "loading" && (
+          <span className="road-loading" role="status">
+            Tuning…
+          </span>
+        )}
+        {phase === "failed" && (
+          <button className="road-loading" onClick={close}>
+            Scene unavailable · Return
+          </button>
+        )}
+        {phase === "playing" && (
+          <button className="road-skip" onClick={() => drive.current?.skip()}>
+            Skip
+          </button>
+        )}
+        {phase === "ready" && (
+          <>
+            <button
+              className="road-skip"
+              onClick={() => {
+                setPhase("playing");
+                drive.current?.replay();
+              }}
+            >
+              <RotateCcw size={15} />
+              Replay
+            </button>
+            <button
+              ref={ring}
+              className="road-ring"
+              onClick={() => setPhase("story")}
+            >
+              <span />
+              Click to explore
+            </button>
+            <div className="road-caption">UTAH　 ·　 CHRISTMAS EVE</div>
+          </>
+        )}
+        {phase === "story" && <Lesson close={() => setPhase("ready")} />}
+      </div>
+    </>,
+    document.body,
+  );
+}

@@ -4,6 +4,7 @@ import { withBasePath } from "@/lib/base-path";
 import "./globals.css";
 import "./visual-pilot-city.css";
 import "./memorial.css";
+import "./christmas.css";
 import { MEMORIAL_MODE } from "@/lib/memorial-mode";
 
 const siteUrl = new URL(

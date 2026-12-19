@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { ManagementCenter } from "@/components/admin/management-center";
-import { hasRequiredPageRole, pageAccessForPath } from "@/lib/platform/access-control";
+import {
+  hasRequiredPageRole,
+  pageAccessForPath,
+} from "@/lib/platform/access-control";
 import type { AppRole } from "@/lib/experiments/types";
 import type { LeaguePlatformRole } from "@/lib/league/types";
 
@@ -12,10 +15,17 @@ vi.mock("@/components/auth/auth-provider", () => ({ useAuth: account }));
 
 const policy = pageAccessForPath("/econmind-os/admin/center/");
 
-function directory(role: AppRole, platformRole: LeaguePlatformRole, id = "test-user") {
+function directory(
+  role: AppRole,
+  platformRole: LeaguePlatformRole,
+  id = "test-user",
+) {
   account.mockReturnValue({ role, platformRole, user: { id } });
   const html = renderToStaticMarkup(createElement(ManagementCenter));
-  const links = Array.from(html.matchAll(/href="([^"]+)"/g), (match) => match[1]);
+  const links = Array.from(
+    html.matchAll(/href="([^"]+)"/g),
+    (match) => match[1],
+  );
   return { html, links };
 }
 
@@ -59,9 +69,13 @@ describe("Management Center", () => {
     }
     expect(admin.html).not.toContain("Account access control");
     expect(admin.html).not.toContain("Memorial mode");
-    const source = readFileSync("components/admin/management-center.tsx", "utf8");
+    expect(admin.html).not.toContain("Christmas mode");
+    const source = readFileSync(
+      "components/admin/management-center.tsx",
+      "utf8",
+    );
     expect(source).toContain('rpc("is_credential_source_observer")');
-    expect(source.match(/visible: observer/g)).toHaveLength(2);
+    expect(source.match(/visible: observer/g)).toHaveLength(3);
   });
 
   it("combines roles without duplicating tools and restricts designated account actions", () => {
@@ -70,6 +84,8 @@ describe("Management Center", () => {
     expect(admin.links).toHaveLength(8);
     expect(new Set(admin.links).size).toBe(8);
     expect(admin.html).toContain("Account access control");
-    expect(directory("teacher", "user", id).html).not.toContain("Account access control");
+    expect(directory("teacher", "user", id).html).not.toContain(
+      "Account access control",
+    );
   });
 });
