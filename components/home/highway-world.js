@@ -108,7 +108,12 @@ function snowfall(scene) {
 function television(scene, image) {
   const set = new THREE.Group();
   set.position.set(cabinet.x, 0.008, cabinet.z);
-  set.rotation.y = cabinetYaw;
+  // Turn only about the vertical axis. lookAt can leave half-turns on X
+  // and Z that mirror the live page when switching back to the drive.
+  const returnYaw = Math.atan2(4.2 - cabinet.x, -2 - cabinet.z);
+  function orient(stage) {
+    set.rotation.set(0, stage >= 3 ? returnYaw : cabinetYaw, 0);
+  }
   scene.add(set);
   const casing = new THREE.Mesh(
     new THREE.BoxGeometry(1.01, 0.63, 0.56),
@@ -180,8 +185,7 @@ function television(scene, image) {
   glow.position.set(0, 0.73, 0.66);
   set.add(glow);
   function update(t, stage, signal) {
-    if (stage === 3) set.lookAt(4.2, set.position.y, -2);
-    else if (stage < 3) set.rotation.y = cabinetYaw;
+    orient(stage);
     material.uniforms.signalMap.value = signal;
     material.uniforms.time.value = t;
     material.uniforms.tuned.value = stage >= 3 ? 1 : 0;
@@ -189,7 +193,7 @@ function television(scene, image) {
     glow.intensity =
       (stage >= 3 ? 1.8 : 0.38) * (0.97 + 0.03 * Math.sin(t * 75));
   }
-  return { screen, update };
+  return { screen, orient, update };
 }
 
 // Project the live 960 x 720 DOM page onto the glass. CSS uses a downward Y
@@ -328,7 +332,7 @@ export function makeWorld(canvas, gl, sky, receiver) {
       drive(t, pull, page) {
         const focal = (height * camera.projectionMatrix.elements[5]) / 2;
         const glass = tv.screen;
-        glass.parent.rotation.y = cabinetYaw;
+        tv.orient(0);
         const { x, y, z, yaw, pitch } = drivePose(
           width,
           height,
