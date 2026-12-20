@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
+const editionChanged = "econmind-beta-edition-changed";
+
 type Edition = "public" | "beta";
 type VerifiedEdition = { userId: string; edition: Edition };
 
@@ -11,6 +13,7 @@ function preference(userId: string, edition?: Edition): Edition {
   try {
     if (edition === "beta") sessionStorage.setItem(key, edition);
     if (edition === "public") sessionStorage.removeItem(key);
+    if (edition) window.dispatchEvent(new Event(editionChanged));
     return sessionStorage.getItem(key) === "beta" ? "beta" : "public";
   } catch {
     return "public";
@@ -28,6 +31,60 @@ async function verifyBetaAccess(userId: string, signal: AbortSignal) {
   } catch {
     return false;
   }
+}
+
+// The menu preference is not an entitlement. Revalidate it under the active
+// session, and revoke the mounted experience immediately when leaving Beta.
+export function useSelectedBeta(userId: string | undefined) {
+  const [previousUserId, setPreviousUserId] = useState(userId);
+  const [verifiedUser, setVerifiedUser] = useState<string | null>(null);
+  if (previousUserId !== userId) {
+    setPreviousUserId(userId);
+    setVerifiedUser(null);
+  }
+
+  useEffect(() => {
+    if (!userId) return;
+    let pending: AbortController | undefined;
+    let active = true;
+    async function refresh() {
+      if (!active || !userId) return;
+      pending?.abort();
+      if (preference(userId) !== "beta") {
+        setVerifiedUser(null);
+        return;
+      }
+      const request = new AbortController();
+      pending = request;
+      const timeout = window.setTimeout(() => {
+        if (active && pending === request && !request.signal.aborted) {
+          request.abort();
+          setVerifiedUser(null);
+        }
+      }, 8000);
+      try {
+        const allowed = await verifyBetaAccess(userId, request.signal);
+        if (active && !request.signal.aborted)
+          setVerifiedUser(allowed && preference(userId) === "beta" ? userId : null);
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+    const onVisible = () => { if (!document.hidden) void refresh(); };
+    window.addEventListener(editionChanged, refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(onVisible, 15000);
+    queueMicrotask(() => void refresh());
+    return () => {
+      active = false;
+      pending?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener(editionChanged, refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [userId]);
+
+  return Boolean(userId && verifiedUser === userId);
 }
 
 export function useBetaEdition(userId: string | undefined, menuOpen: boolean) {
