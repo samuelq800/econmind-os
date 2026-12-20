@@ -19,6 +19,7 @@ type MemorialState = {
   enabled: boolean;
   christmas: boolean;
   showChristmas: boolean;
+  christmasMember: boolean;
   seasonal: boolean;
   shared: boolean;
   busy: boolean;
@@ -113,7 +114,7 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const showChristmas = beta && seasonal && christmas && !enabled;
+  const showChristmas = seasonal && christmas && !enabled;
 
   useEffect(() => {
     if (enabled) document.body.dataset.memorial = "on";
@@ -157,7 +158,7 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
 
   return (
     <MemorialContext.Provider
-      value={{ enabled, christmas, showChristmas, seasonal, shared, busy, error, toggle }}
+      value={{ enabled, christmas, showChristmas, christmasMember: beta, seasonal, shared, busy, error, toggle }}
     >
       {children}
     </MemorialContext.Provider>
