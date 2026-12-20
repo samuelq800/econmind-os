@@ -112,6 +112,23 @@ describe("Mile 25", () => {
     }
     expect(targetAt(0, x, z, pose.yaw)?.near).toBe(true);
   });
+  it("allows simultaneous stick and look input and releases movement on pause", async () => {
+    const run = await walk();
+    run.frames(30);
+    run.session.start();
+    run.session.move(0, -1);
+    run.session.look(10, 5);
+    run.frames(5);
+    const [, x, z, yaw, pitch] = render.mock.lastCall!;
+    expect(z).toBeLessThan(9);
+    expect(yaw).toBeCloseTo(0.05);
+    expect(pitch).toBeCloseTo(-0.135);
+    run.session.pause();
+    run.session.start();
+    run.frames(4);
+    expect(render.mock.lastCall!.slice(1, 5)).toEqual([x, z, yaw, pitch]);
+    run.session.dispose();
+  });
   it("keeps W inactive during the drive and starts at the final camera pose", async () => {
     const run = await walk();
     run.session.enable(false);

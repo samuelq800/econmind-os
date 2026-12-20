@@ -1,4 +1,5 @@
 "use client";
+import { MedalWall } from "@/components/medals/medal-wall";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -246,6 +247,7 @@ export function MemberIdentityCenter({
           />
         )}
       </section>
+      <MedalWall owner={profile.userId} />
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-6">
           <PreferenceSection

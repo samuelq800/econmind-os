@@ -1,3 +1,9 @@
+// Brake smoothly over 2.4 seconds and hold the bumper short of the viewer.
+export function deliveryDistance(t: number) {
+  const brake = Math.max(0, Math.min(2.4, t - 7.4));
+  return 8.4 + 9.5 * Math.max(0, 7.4 - t) + 11.4 * (1 - brake / 2.4) ** 2;
+}
+
 // The DOM picture and the cabinet share a 4:3 plane. Interpolate distance
 // instead of scaling the horizontal and vertical axes independently.
 export const tubeWidth = 960;
