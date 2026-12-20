@@ -87,6 +87,7 @@ export function ChristmasCamera({
           const hand = track(
             hands.length === 1 && together === "idle" ? hands[0] : [],
             aspect,
+            now,
           );
           notify(hand?.action ?? null, hand?.position ?? null, hand?.vertical);
           setMessage(
