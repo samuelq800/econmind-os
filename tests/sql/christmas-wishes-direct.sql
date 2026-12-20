@@ -17,7 +17,15 @@ create function cron.unschedule(text) returns void language sql as $$delete from
 \ir ../../supabase/migrations/20261219000000_christmas_tv.sql
 update private.christmas_tv set starts_at=now()-interval '1 day',ends_at=now()+interval '1 day';
 
--- Before upgrading, simulate two historical non-public submissions and one public one.
+-- Mirror the pre-existing RLS hardening before testing the upgrade.
+alter table private.christmas_tv enable row level security;
+alter table private.christmas_wishes enable row level security;
+alter table private.christmas_hearts enable row level security;
+-- A restrictive sentinel confirms that the new migration preserves policies.
+create policy fixture_christmas_wishes on private.christmas_wishes
+  as restrictive for all to authenticated using (false) with check (false);
+
+-- Before upgrading, simulate two historical non-public submissions.
 insert into auth.users values ('00000000-0000-0000-0000-000000000004',false),
  ('00000000-0000-0000-0000-000000000005',false);
 insert into private.christmas_wishes(author,content,approved) values
@@ -25,7 +33,16 @@ insert into private.christmas_wishes(author,content,approved) values
  ('00000000-0000-0000-0000-000000000005','historical rejected',false);
 create function public.has_econmind_beta_access() returns boolean language sql stable as
  $$select current_setting('test.beta',true)='yes'$$;
-\ir ../../supabase/migrations/20261220000000_christmas_wishes_direct.sql
+\ir ../../supabase/migrations/20261220083600_christmas_wishes_direct.sql
+do $begin
+ if (select count(*) from pg_class
+      where oid in ('private.christmas_tv'::regclass,'private.christmas_wishes'::regclass,'private.christmas_hearts'::regclass)
+        and relrowsecurity and not relforcerowsecurity)<>3
+    or not exists (select from pg_policy where polrelid='private.christmas_wishes'::regclass
+      and polname='fixture_christmas_wishes' and not polpermissive
+      and pg_get_expr(polqual,polrelid)='false' and pg_get_expr(polwithcheck,polrelid)='false')
+ then raise exception 'Christmas RLS changed'; end if;
+end $;
 set test.superme='no';
 set test.beta='no';
 set test.uid='00000000-0000-0000-0000-000000000001';
