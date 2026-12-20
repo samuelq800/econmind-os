@@ -63,8 +63,8 @@ export function createChristmasScene(
       redSphereCount: 240, // 釉面圣诞红球 + 金属金挂扣帽
       candyCaneCount: 105, // 经典红白金纹糖果棍
       sashRibbonCount: 165, // 缠绕树身的立体金色飘带丝绸段
-      garlandLights: 380, // 螺旋缠绕暖金灯带粒子
-      stardustCount: 1850, // 电影感流光星尘粒子
+      garlandLights: 300, // 螺旋缠绕暖金灯带粒子
+      stardustCount: 1050, // 电影感流光星尘粒子
       nebulaMistCount: 145, // 柔焦流动星云云雾层
     },
     camera: {
@@ -109,7 +109,6 @@ export function createChristmasScene(
       targetY: 0,
       burstSpinVel: 0, // Rotational vortex impulse during TREE <-> SCATTER burst
     },
-    burstFlash: 0, // Brief warm cinematic radiance pulse on burst
     cameraZ: CONFIG.camera.treeZ,
     userZoomOffset: 0,
     currentFov: CONFIG.camera.fovTree,
@@ -261,7 +260,7 @@ export function createChristmasScene(
     const renderPass = new RenderPass(scene, camera);
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.38, // strength — refined cinema halation without blowing out matte greens
+      0.30, // strength — refined cinema halation without blowing out matte greens
       0.48, // radius — soft luxury spread
       0.82, // threshold — only true specular gold, star & fairy lights bloom
     );
@@ -1201,7 +1200,7 @@ export function createChristmasScene(
                         pos.y += swirlEnv * sin(aPhase * 2.0) * 1.25;
 
                         // Gentle shimmering pulse
-                        vTwinkle = 0.62 + 0.38 * sin(uTime * (1.8 + mod(aPhase, 2.0)) + aPhase * 5.0);
+                        vTwinkle = 0.76 + 0.10 * sin(uTime * (0.65 + mod(aPhase, 0.45)) + aPhase * 5.0);
 
                         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
                         gl_Position = projectionMatrix * mvPosition;
@@ -1369,7 +1368,7 @@ export function createChristmasScene(
     geo.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
     geo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
 
-    const mat = createBokehShaderMaterial(11.5, 0.72, {
+    const mat = createBokehShaderMaterial(10.5, 0.58, {
       scatterSizeMult: 1.6,
       scatterAlphaMult: 1.4,
       maxPointSize: 44.0,
@@ -1521,7 +1520,7 @@ export function createChristmasScene(
         starMat.opacity = vis * 0.92 * focusFade;
         for (let i = 0; i < starCount; i++) {
           const d = starData[i];
-          const pulse = 0.78 + 0.32 * Math.sin(elapsed * 2.1 + d.phase);
+          const pulse = 0.82 + 0.09 * Math.sin(elapsed * 0.85 + d.phase);
           _dummy.position.set(
             d.basePos.x * spreadScale +
               Math.sin(elapsed * 0.35 + d.phase) * 0.9,
@@ -1901,16 +1900,14 @@ export function createChristmasScene(
     if (prevMode !== nextMode && !motion.matches) {
       STATE.userZoomOffset = 0;
 
-      // Choreographed rotational vortex impulse + brief radiant flash on TREE <-> SCATTER
+      // Keep the rotational cue on mode changes without pulsing the whole scene.
       if (
         prevMode === "TREE" &&
         (nextMode === "SCATTER" || nextMode === "FOCUS")
       ) {
         STATE.rotation.burstSpinVel = 2.65;
-        STATE.burstFlash = 1.0;
       } else if (prevMode !== "TREE" && nextMode === "TREE") {
         STATE.rotation.burstSpinVel = -1.65;
-        STATE.burstFlash = 0.55;
       }
     }
 
@@ -2020,9 +2017,6 @@ export function createChristmasScene(
       STATE.rotation.y += STATE.rotation.burstSpinVel * dt;
       STATE.rotation.burstSpinVel *= Math.exp(-2.35 * dt);
     }
-    if (STATE.burstFlash > 0.005) {
-      STATE.burstFlash *= Math.exp(-3.2 * dt);
-    }
 
     if (STATE.mode === "SCATTER" && STATE.hand.detected) {
       const targetRotY = STATE.hand.x * Math.PI * 1.15;
@@ -2108,7 +2102,7 @@ export function createChristmasScene(
       scatterAmbiance.update(dt, elapsed, morphFactor, STATE.mode === "FOCUS");
     }
 
-    // 7. Update Star Topper, Floor Halo & Burst Radiance Pulse
+    // 7. Update the star topper, floor halo and steady tree lighting.
     if (starGroup) {
       starGroup.rotation.y =
         -mainGroup.rotation.y +
@@ -2120,7 +2114,7 @@ export function createChristmasScene(
         Math.min(1, morphFactor * 1.4),
       );
       starGroup.scale.setScalar(
-        starScale * (lit ? 1.3 : 1) * (1.0 + 0.05 * Math.sin(elapsed * 3.2)),
+        starScale * (lit ? 1.3 : 1) * (1.0 + 0.02 * Math.sin(elapsed * 1.1)),
       );
     }
     if (floorHalo) {
@@ -2132,9 +2126,7 @@ export function createChristmasScene(
     }
     if (innerTreeLight) {
       innerTreeLight.intensity =
-        THREE.MathUtils.lerp(13, 6, morphFactor) +
-        Math.sin(elapsed * 2.4) * 1.8 +
-        STATE.burstFlash * 24.0;
+        THREE.MathUtils.lerp(13, 6, morphFactor) + Math.sin(elapsed * 0.9) * 0.45;
     }
 
     // 7. Update GPU Bokeh & Volumetric Nebula Shaders
@@ -2170,10 +2162,9 @@ export function createChristmasScene(
       );
     }
 
-    // 8. Subtle Bloom attenuation during Focus + brief warm shimmer during burst
+    // 8. Keep focus softer; never spike the bloom on a mode change.
     if (bloomPass) {
-      const targetBloom =
-        (STATE.mode === "FOCUS" ? 0.24 : 0.38) + STATE.burstFlash * 0.28;
+      const targetBloom = STATE.mode === "FOCUS" ? 0.24 : 0.30;
       bloomPass.strength = THREE.MathUtils.lerp(
         bloomPass.strength,
         targetBloom,
