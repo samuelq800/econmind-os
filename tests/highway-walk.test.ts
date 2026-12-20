@@ -17,6 +17,16 @@ import {
 const render = vi.hoisted(() => vi.fn());
 const dispose = vi.hoisted(() => vi.fn());
 const drive = vi.hoisted(() => vi.fn());
+const sound = vi.hoisted(() => ({
+  find: vi.fn(),
+  step: vi.fn(),
+  ring: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn(),
+  stopVoice: vi.fn(),
+  dispose: vi.fn(),
+}));
+vi.mock("@/lib/highway-sound", () => ({ highwaySound: () => sound }));
 vi.mock("@/components/home/highway-world", () => ({
   makeWorld: () => ({ render, drive, dispose, resize: vi.fn(), obstacles: [] }),
 }));
@@ -179,32 +189,48 @@ describe("Mile 25", () => {
     run.session.dispose();
     expect(dispose).toHaveBeenCalledTimes(1);
   });
-  it("requires a nearby clue at each step and finishes back at the television", async () => {
-    const run = await walk();
-    run.frames(26);
-    run.session.start();
-    run.frames(2);
-    run.key("KeyE");
-    expect(run.view().stage).toBe(0);
-    for (const [i, stop] of stops.entries()) {
-      const [, x, z, yaw] = render.mock.lastCall!;
-      const angle = Math.atan2(stop.x - x, z - stop.z) + yaw;
-      // Aim with the keyboard when pointer lock isn't available.
-      const turn = angle > 0 ? "ArrowRight" : "ArrowLeft";
-      run.key(turn);
-      run.frames(Math.round(Math.abs(angle) / (0.016 * 1.75)));
-      run.key(turn, "keyup");
-      run.key("KeyW");
-      for (let j = 0; j < 1900 && !run.view().near; j++) run.frames(1);
-      run.key("KeyW", "keyup");
-      expect(run.view().near).toBe(true);
+  it.each([true, false])(
+    "requires nearby clues and lets the last line finish (audio %s)",
+    async (enabled) => {
+      const run = await walk();
+      run.frames(26);
+      run.session.start();
+      if (enabled) run.key("KeyM");
+      run.frames(2);
       run.key("KeyE");
-      expect(run.view().stage).toBe(i + 1);
-      run.frames(1);
-    }
-    expect(run.view().mode).toBe("ended");
-    run.session.leave();
-    expect(run.view().stage).toBe(0);
-    run.session.dispose();
-  });
+      expect(run.view().stage).toBe(0);
+      for (const [i, stop] of stops.entries()) {
+        const [, x, z, yaw] = render.mock.lastCall!;
+        const angle = Math.atan2(stop.x - x, z - stop.z) + yaw;
+        // Aim with the keyboard when pointer lock isn't available.
+        const turn = angle > 0 ? "ArrowRight" : "ArrowLeft";
+        run.key(turn);
+        run.frames(Math.round(Math.abs(angle) / (0.016 * 1.75)));
+        run.key(turn, "keyup");
+        run.key("KeyW");
+        for (let j = 0; j < 1900 && !run.view().near; j++) run.frames(1);
+        run.key("KeyW", "keyup");
+        expect(run.view().near).toBe(true);
+        run.key("KeyE");
+        expect(run.view().stage).toBe(i + 1);
+        run.frames(1);
+      }
+      expect(run.view().mode).toBe("ended");
+      expect(sound.find.mock.calls).toEqual(
+        enabled ? [[0], [1], [2], [3]] : [],
+      );
+      expect(sound.pause).not.toHaveBeenCalled();
+      run.session.replayTV();
+      expect(sound.find).toHaveBeenLastCalledWith(3);
+      run.key("KeyM");
+      expect(sound.stopVoice).toHaveBeenCalledOnce();
+      expect(sound.pause).toHaveBeenCalledOnce();
+      run.key("KeyM");
+      expect(sound.find).toHaveBeenLastCalledWith(3);
+      run.session.leave();
+      expect(sound.stopVoice).toHaveBeenCalledTimes(2);
+      expect(run.view().stage).toBe(0);
+      run.session.dispose();
+    },
+  );
 });

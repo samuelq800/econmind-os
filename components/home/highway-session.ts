@@ -114,15 +114,18 @@ export function createSession(
     cancelAnimationFrame(frame);
     if (mode !== "playing") {
       freeMouse();
-      audio?.pause();
+      // Stop drawing the ending, but let the TV play through its static tail.
+      if (mode !== "ended") audio?.pause();
     }
     emit();
   }
   function pause() {
     if (state.mode === "playing") changeMode("paused");
+    if (state.mode === "ended") audio?.pause();
   }
   function syncSound() {
     if (!state.audio) {
+      audio?.stopVoice();
       audio?.pause();
       return;
     }
@@ -132,6 +135,22 @@ export function createSession(
     } catch {
       state.audio = false;
     }
+  }
+  function toggleSound() {
+    state.audio = !state.audio;
+    syncSound();
+    if (state.audio && state.line) {
+      audio?.find(state.stage - 1);
+      lineUntil = elapsed + 9;
+    }
+    emit();
+  }
+  function replayTV() {
+    if (state.mode !== "ended") return;
+    state.audio = true;
+    syncSound();
+    audio?.find(3);
+    emit();
   }
   function grab() {
     if (document.pointerLockElement === canvas) return;
@@ -152,6 +171,7 @@ export function createSession(
     frame = requestAnimationFrame(tick);
   }
   function leave() {
+    audio?.stopVoice();
     if (state.mode === "ended") state.stage = 0;
     state.line = "";
     state.near = false;
@@ -295,6 +315,14 @@ export function createSession(
       return;
     const code = event.code;
     if (state.mode === "ready" && enabled && code === "KeyW") start();
+    if (
+      code === "KeyM" &&
+      !event.repeat &&
+      (state.mode === "playing" || state.mode === "ended")
+    ) {
+      toggleSound();
+      return;
+    }
     if (state.mode === "paused" || state.mode === "ended") {
       if (code === "Escape" && !event.repeat) leave();
       return;
@@ -320,11 +348,6 @@ export function createSession(
     if (code === "KeyE") interact();
     if (code === "KeyF") {
       state.flash = !state.flash;
-      emit();
-    }
-    if (code === "KeyM") {
-      state.audio = !state.audio;
-      syncSound();
       emit();
     }
   }
@@ -411,6 +434,7 @@ export function createSession(
     leave,
     dispose,
     pause,
+    replayTV,
     project,
     enable(value: boolean) {
       enabled = value;

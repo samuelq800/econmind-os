@@ -104,7 +104,19 @@ export function HighwayWalk({
           {mode !== "playing" && (
             <div className="walk-stop" data-ended={mode === "ended"}>
               {mode === "ended" ? (
-                <p role="status">{line}</p>
+                <>
+                  <p role="status">{line}</p>
+                  <button onClick={() => game.current?.replayTV()}>
+                    <Volume2 size={16} />
+                    {audio
+                      ? zh
+                        ? "重听"
+                        : "Replay audio"
+                      : zh
+                        ? "播放录音"
+                        : "Play audio"}
+                  </button>
+                </>
               ) : (
                 <>
                   <small>DEC 25　 /　 1995</small>

@@ -1,6 +1,50 @@
-// All audio is synthesized on demand. One noise buffer feeds snow, wind and radio static.
+import { withBasePath } from "@/lib/base-path";
+
+// Load the three short lines only when the player enables sound. The note
+// at mile 25 is written, so it has no voice track.
 export function highwaySound() {
   const ctx = new AudioContext();
+  const controller = new AbortController();
+  const clips = ["phone", null, "radio", "television"].map(
+    (name) =>
+      name &&
+      fetch(withBasePath("/audio/mile-25/" + name + ".mp3"), {
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          if (response.ok)
+            return ctx.decodeAudioData(await response.arrayBuffer());
+        })
+        .catch(() => undefined),
+  );
+  let voice: AudioBufferSourceNode | undefined;
+  function stopVoice() {
+    if (!voice) return;
+    voice.onended = null;
+    if (voice.buffer) voice.stop();
+    voice.disconnect();
+    voice = undefined;
+  }
+  async function speak(stage: number) {
+    stopVoice();
+    if (!clips[stage]) return;
+    const source = ctx.createBufferSource();
+    voice = source;
+    const line = await clips[stage];
+    // A late download must not speak over the next stop or a new walk.
+    if (voice !== source) return;
+    const finish = () => {
+      if (voice !== source) return;
+      source.disconnect();
+      voice = undefined;
+      if (stage === 3) void ctx.suspend();
+    };
+    if (!line) return finish();
+    source.buffer = line;
+    source.connect(output);
+    source.onended = finish;
+    source.start();
+  }
   const output = ctx.createGain();
   output.gain.value = 0.53;
   output.connect(ctx.destination);
@@ -59,13 +103,11 @@ export function highwaySound() {
         bell(i % 2 ? 925 : 760, 0.042 / (1 + 0.13 * distance), i * 0.073);
     },
     find(stage: number) {
-      burst(530, 0.32, 0.17);
-      if (stage === 2) {
-        burst(1700, 0.21, 2);
-        for (const offset of [1, 1.55, 2.1, 3.15])
-          burst(230, 0.27, 0.39, offset);
-      }
+      if (stage !== 3) burst(530, 0.22, 0.12);
+      if (stage === 2) burst(1700, 0.12, 0.28);
+      void speak(stage);
     },
+    stopVoice,
     pause() {
       void ctx.suspend();
     },
@@ -73,6 +115,8 @@ export function highwaySound() {
       void ctx.resume();
     },
     dispose() {
+      controller.abort();
+      stopVoice();
       void ctx.close();
     },
   };
