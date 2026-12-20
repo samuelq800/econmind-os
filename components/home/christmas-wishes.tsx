@@ -2,12 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { Heart, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import {
-  houseWishes,
-  storeLocalWishes,
-  wishLabel,
-  type Wish,
-} from "@/lib/christmas";
+import { houseWishes, type Wish } from "@/lib/christmas";
 
 export default function WishBoard({
   shared,
@@ -39,45 +34,9 @@ export default function WishBoard({
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const local = wishes.filter((w) => w.id.startsWith("local-"));
   const visible = [...wishes, ...houseWishes].filter((w) =>
     w.content.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  function saveLocal(removeId?: string) {
-    const entry = {
-      id: "local-" + (crypto.randomUUID?.() ?? Date.now().toString(36)),
-      content: draft.trim(),
-      hearts: 0,
-      liked: false,
-    };
-    const rows = removeId
-      ? local.filter((w) => w.id !== removeId)
-      : [entry, ...local];
-    if (rows.length > 30) {
-      setStatus("Remove a saved wish before adding another.");
-      return;
-    }
-    try {
-      storeLocalWishes(localStorage, rows);
-      setStatus(
-        removeId ? "Removed from this browser." : "Saved on this browser only.",
-      );
-    } catch {
-      setStatus("Storage unavailable. Changes last until you close this page.");
-    }
-    update((prev) => [
-      ...rows,
-      ...prev.filter((w) => !w.id.startsWith("local-")),
-    ]);
-    if (removeId) {
-      if (selected === removeId) choose(null);
-    } else {
-      setDraft("");
-      setSearch("");
-      changeMode("browse");
-      choose(entry);
-    }
-  }
   async function submit(id?: string) {
     if (busy) return;
     setBusy(true);
@@ -95,7 +54,7 @@ export default function WishBoard({
           ),
         );
       } else {
-        const { data, error } = await client.rpc("send_christmas_wish", {
+        const { data, error } = await client.rpc("publish_christmas_wish", {
           p_content: draft.trim(),
         });
         if (error?.code === "23505") {
@@ -103,16 +62,12 @@ export default function WishBoard({
           return;
         }
         if (error || !data?.id || !data.content) throw error;
-        if (data.approved === false) {
-          setStatus("Your wish was reviewed and was not published.");
+        if (data.approved !== true) {
+          setStatus("Publication was not confirmed. Refresh the board.");
           return;
         }
         update((rows) => [data, ...rows.filter((w) => w.id !== data.id)]);
-        setStatus(
-          data.approved
-            ? "Published."
-            : "Saved. Only you and reviewers can see it until approved.",
-        );
+        setStatus("Published.");
         setDraft("");
         setSearch("");
         changeMode("browse");
@@ -147,8 +102,8 @@ export default function WishBoard({
         <>
           <p>
             {shared
-              ? "One public wish per account, reviewed before posting. Keep personal details out."
-              : "Saved only on this browser. Anyone using it can read your wishes."}
+              ? "One wish per account. It appears on the Beta board immediately. Keep personal details out."
+              : "Publishing is currently unavailable. No wish will be saved on this device."}
           </p>
           <textarea
             aria-label="Your Christmas wish"
@@ -166,7 +121,7 @@ export default function WishBoard({
                   disabled={busy || loading || !draft.trim()}
                   onClick={() => void submit()}
                 >
-                  Send for review
+                  Publish wish
                 </button>
               ) : (
                 <button
@@ -178,12 +133,6 @@ export default function WishBoard({
                   Sign in to share
                 </button>
               ))}
-            <button
-              disabled={busy || !draft.trim()}
-              onClick={() => saveLocal()}
-            >
-              Save on device
-            </button>
             <small>{draft.length}/120</small>
           </div>
         </>
@@ -211,17 +160,7 @@ export default function WishBoard({
                 >
                   {w.content}
                 </button>
-                {w.id.startsWith("local-") ? (
-                  <button
-                    aria-label="Remove local wish"
-                    title="Remove local wish"
-                    onClick={() => saveLocal(w.id)}
-                  >
-                    <X size={16} />
-                  </button>
-                ) : w.approved === null ? (
-                  <small>{wishLabel(w)}</small>
-                ) : w.id.startsWith("house-") ? (
+                {w.id.startsWith("house-") ? (
                   <small>EconMind OS</small>
                 ) : (
                   <button
