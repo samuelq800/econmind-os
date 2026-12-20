@@ -1,6 +1,9 @@
 packages:
   - "."
 
+# Keep the full patched dependency names used by the install checks on Windows.
+virtualStoreDirMaxLength: 120
+
 allowBuilds:
   esbuild: true
   sharp: true
