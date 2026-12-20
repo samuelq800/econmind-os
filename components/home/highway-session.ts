@@ -46,6 +46,9 @@ export function createSession(
   const { signal } = controller;
   let world: ReturnType<typeof makeWorld> | undefined;
   let audio: ReturnType<typeof highwaySound> | undefined;
+  let entry: { page: HTMLElement; eye: number; progress: number } | undefined;
+  let rise = 0;
+  let enabled = false;
   let frame = 0,
     previous = 0,
     elapsed = 0,
@@ -74,6 +77,7 @@ export function createSession(
   function dispose() {
     if (signal.aborted) return;
     controller.abort();
+    if (entry) entry.page.style.opacity = "";
     cancelAnimationFrame(frame);
     freeMouse();
     audio?.dispose();
@@ -138,23 +142,21 @@ export function createSession(
   }
   function start() {
     if (state.mode !== "ready" && state.mode !== "paused") return;
+    const resume = state.mode === "paused";
     changeMode("playing");
     syncSound();
-    resize();
+    // Resizing an already visible WebGL buffer clears the last drive frame.
+    if (resume) resize();
     canvas.focus({ preventScroll: true });
     grab();
     frame = requestAnimationFrame(tick);
   }
   function leave() {
-    if (state.mode === "ended") {
-      x = 4.55;
-      z = 9;
-      yaw = 0.1;
-      pitch = -0.11;
-      state.stage = 0;
-      state.line = "";
-      elapsed = ringAt = 0;
-    }
+    if (state.mode === "ended") state.stage = 0;
+    state.line = "";
+    state.near = false;
+    state.flash = false;
+    bob = stride = 0;
     changeMode("ready");
   }
   function interact() {
@@ -163,7 +165,7 @@ export function createSession(
     state.line = stops[state.stage].line[lang];
     state.stage++;
     state.near = false;
-    lineUntil = elapsed + 7.5;
+    lineUntil = elapsed + 9;
     if (state.stage === stops.length) {
       changeMode("ended");
       showEnding();
@@ -239,7 +241,21 @@ export function createSession(
         elapsed += dt;
         update(dt);
       }
-      world.render(elapsed, x, z, yaw, pitch, bob, state.flash, state.stage);
+      if (entry && rise < 1) {
+        rise = Math.min(1, rise + (reduced ? 1 : Math.min(ms, 65) / 1150));
+        entry.progress = rise * rise * (3 - 2 * rise);
+      }
+      world.render(
+        elapsed,
+        x,
+        z,
+        yaw,
+        pitch,
+        bob,
+        state.flash,
+        state.stage,
+        entry,
+      );
       if (
         testing &&
         ms > 150 &&
@@ -278,7 +294,7 @@ export function createSession(
     if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing)
       return;
     const code = event.code;
-    if (state.mode === "ready" && code === "KeyW") start();
+    if (state.mode === "ready" && enabled && code === "KeyW") start();
     if (state.mode === "paused" || state.mode === "ended") {
       if (code === "Escape" && !event.repeat) leave();
       return;
@@ -377,5 +393,27 @@ export function createSession(
     frame = requestAnimationFrame(tick);
   }
   void prepare().catch(fail);
-  return { start, leave, dispose, pause };
+  function project(t: number, pull: number, page: HTMLElement) {
+    if (state.mode !== "ready" || !world || signal.aborted) return;
+    try {
+      const pose = world.drive(t, pull, page);
+      ({ x, z, yaw, pitch } = pose);
+      elapsed = t;
+      rise = ringAt = 0;
+      entry = { page, eye: pose.y, progress: 0 };
+      return pose;
+    } catch {
+      fail();
+    }
+  }
+  return {
+    start,
+    leave,
+    dispose,
+    pause,
+    project,
+    enable(value: boolean) {
+      enabled = value;
+    },
+  };
 }

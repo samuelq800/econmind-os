@@ -7,6 +7,18 @@ export function makeWorld(
 ): {
   obstacles: Block[];
   resize(w: number, h: number, level: number): void;
+  drive(
+    t: number,
+    pull: number,
+    page: HTMLElement,
+  ): {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+    focal: number;
+  };
   render(
     t: number,
     x: number,
@@ -16,6 +28,7 @@ export function makeWorld(
     bob: number,
     light: boolean,
     stage: number,
+    entry?: { page: HTMLElement; eye: number; progress: number },
   ): void;
   dispose(): void;
 };

@@ -1,52 +1,82 @@
 export type Block = { x: number; z: number; rx: number; rz: number };
+export const cabinet = { x: 6.3, z: 6, rx: 0.63, rz: 0.53 };
+export const cabinetYaw = -0.66;
+
+// The camera starts square to the glass and ends looking past its left edge.
+// Leave enough clearance for a player who holds W without turning.
+export function drivePose(
+  width: number,
+  height: number,
+  focal: number,
+  pull: number,
+  glassWidth: number,
+  center: { x: number; y: number; z: number },
+) {
+  const yaw = cabinetYaw + (-0.06 - cabinetYaw) * pull;
+  const pitch = -0.085 * pull;
+  const shift = Math.min(width * 0.2, height * 0.41);
+  const start = (focal * glassWidth) / Math.max(width, (height * 4) / 3);
+  const distance = start + ((focal * 0.79) / shift - start) * pull;
+  const right = (shift * pull * distance) / focal;
+  const up = (-height * 0.054 * pull * distance) / focal;
+  const forward = distance * Math.cos(pitch) - up * Math.sin(pitch);
+  return {
+    x: center.x - right * Math.cos(yaw) + forward * Math.sin(yaw),
+    y: center.y - up * Math.cos(pitch) - distance * Math.sin(pitch),
+    z: center.z + right * Math.sin(yaw) + forward * Math.cos(yaw),
+    yaw,
+    pitch,
+    focal,
+  };
+}
+const call = [
+  "Hello? Did you see that red truck go by?",
+  "喂？刚才那辆红卡车，你也看见了吧？",
+];
 export const stops = [
   {
     x: 6,
     z: -8,
     name: ["Answer the phone", "接起路边的电话"],
     line: [
-      "“The driver left you something. Under mile marker 25.” It's your own voice.",
-      "“司机给你留了样东西。就在 25 英里那块路牌底下。” 电话那头，是你自己的声音。",
+      call[0] + " I'm at mile marker 25. Can you come get me?",
+      call[1] + "我在二十五英里的路牌这儿。能来接我吗？",
     ],
   },
   {
     x: -6,
     z: -35,
-    name: ["Examine mile 25", "查看 25 英里路牌"],
+    name: ["Read the note at mile 25", "看 25 英里路牌上的纸条"],
     line: [
-      "A strip of cassette tape is tied to the post. The footprints end in open snow.",
-      "路牌上缠着一截录音带。脚印走了几步，就在雪地里断了。",
+      "Too cold to wait here. Call me on the radio outside the cabin across the road.",
+      "这儿太冷了，我先走了。去马路对面的小屋，用门口的电台叫我。",
     ],
   },
   {
     x: 10,
     z: -61.8,
-    name: ["Tune the cabin radio", "调试小屋外的电台"],
+    name: ["Use the cabin radio", "用小屋门口的电台呼叫"],
     line: [
-      "“You can go home now.” The radio plays back every step you took. Then one more.",
-      "“你可以回家了。” 收音机里传来你一路走来的脚步声。你停下了，它又走了一步。",
+      "Wait… you're at the cabin? Then who's standing by the phone? Go back and look at the TV.",
+      "等一下……你说你在小屋？那电话旁边站着的是谁？回去看看那台电视。",
     ],
   },
   {
     x: 6.3,
     z: 6,
     name: ["Return to the television", "回到电视机旁"],
-    line: [
-      "The picture clears. Through the glass you see yourself, still waiting by the phone.",
-      "雪花散了。屏幕里的你还站在路边，等那通电话。",
-    ],
+    line: call,
   },
 ];
 export function groundHeight(x: number, z: number) {
   const d = Math.max(0, Math.abs(x) - 4.5);
   const bank = Math.min(1, d / 0.8);
   const drift = Math.min(1, d / 9);
-  const mound =
-    Math.abs(z - 6) < 2 && Math.abs(x - 6.3) < 2
-      ? 0.46 *
-        Math.exp(-((x - 6.3) ** 2 * 0.79 + (z - 6) ** 2 * 1.42)) *
-        (1 + 0.063 * Math.sin(x * 7 + z * 3) + 0.04 * Math.sin(z * 11))
-      : 0;
+  // Pack a level shelf of snow under the entire cabinet, including its corners.
+  const radius = Math.hypot(x - cabinet.x, z - cabinet.z);
+  if (radius < 0.7)
+    return 0.448 + 0.008 * Math.sin(x * 7 + z * 3) + 0.006 * Math.sin(z * 11);
+  const mound = radius < 2 ? 0.328 * Math.exp(-((radius - 0.7) ** 2) * 4) : 0;
   return (
     mound +
     0.12 * bank * bank * (3 - 2 * bank) +

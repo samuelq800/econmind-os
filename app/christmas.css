@@ -1273,15 +1273,22 @@ body[data-snow-road="on"] .road-back {
   background: #0a132380;
   color: #ffe6ac;
 }
-.road-hud canvas.walk-world {
-  opacity: 0;
+.road-back .walk-world {
   outline: none;
+  pointer-events: none;
 }
-.road-hud canvas.walk-world[data-active="true"] {
-  opacity: 1;
+.road-back[data-walking="true"] .walk-world {
   pointer-events: auto;
   cursor: grab;
-  transition: opacity 0.65s;
+}
+.road-hud[data-walking="true"],
+.road-back canvas:not(.walk-world) {
+  pointer-events: none;
+}
+.road-back[data-walking="true"] canvas:not(.walk-world),
+.road-hud[data-walking="true"] > canvas {
+  opacity: 0;
+  transition: opacity 0.85s ease-in;
 }
 .walk-overlay {
   position: absolute;
@@ -1418,13 +1425,6 @@ body[data-snow-road="on"] .road-back {
   align-content: end;
   padding-bottom: 3vh;
 }
-.walk-stop[data-ended="true"] small {
-  display: none;
-}
-.walk-stop[data-ended="true"] h2 {
-  font-size: clamp(22px, 4.6vh, 42px);
-  margin: 0 0 1vh;
-}
 .walk-stop[data-ended="true"] p {
   width: min(86%, 740px);
   font-size: clamp(14px, 2.3vh, 19px);
@@ -1451,7 +1451,8 @@ body[data-snow-road="on"] .road-back {
   .road-hud .walk-enter {
     animation: none;
   }
-  .road-hud canvas.walk-world[data-active="true"] {
+  .road-back[data-walking="true"] canvas:not(.walk-world),
+  .road-hud[data-walking="true"] > canvas {
     transition: none;
   }
 }

@@ -1,53 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { ArrowUp, Flashlight, Pause, Volume2, VolumeX } from "lucide-react";
 import { stops } from "@/lib/highway-walk";
-import { createSession, initial } from "./highway-session";
+import type { createSession, WalkState } from "./highway-session";
 
 export function HighwayWalk({
-  onWalking,
-  soundOn,
+  game,
+  state,
+  zh,
 }: {
-  onWalking: (active: boolean) => void;
-  soundOn: boolean;
+  game: RefObject<ReturnType<typeof createSession> | null>;
+  state: WalkState;
+  zh: boolean;
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const game = useRef<ReturnType<typeof createSession> | null>(null);
-  const [state, set] = useState(initial);
-  const [zh] = useState(() => navigator.language.startsWith("zh"));
   const lang = zh ? 1 : 0;
   const { mode, stage, line, near, angle, distance, locked, audio, flash } =
     state;
   const active = mode === "playing" || mode === "paused" || mode === "ended";
-  useEffect(() => {
-    // No extra context, textures or benchmark on touch-only devices.
-    if (
-      !matchMedia("(any-pointer: fine)").matches ||
-      !window.WebGL2RenderingContext
-    )
-      return;
-    const frame = requestAnimationFrame(() => {
-      game.current = createSession(ref.current!, lang, soundOn, set);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      game.current?.dispose();
-      game.current = null;
-    };
-  }, [lang, soundOn]);
-  useEffect(() => {
-    onWalking(active);
-  }, [active, onWalking]);
   const objective = stops[stage];
   return (
     <>
-      <canvas
-        ref={ref}
-        className="walk-world"
-        data-active={active}
-        aria-hidden={!active}
-        tabIndex={-1}
-        aria-label={zh ? "雪夜公路" : "Mile 25"}
-      />
       {mode === "ready" && (
         <button
           className="walk-enter"
@@ -132,22 +103,16 @@ export function HighwayWalk({
           )}
           {mode !== "playing" && (
             <div className="walk-stop" data-ended={mode === "ended"}>
-              <small>DEC 25　 /　 1995</small>
-              <h2>
-                {mode === "ended"
-                  ? zh
-                    ? "未接来电"
-                    : "Missed call"
-                  : zh
-                    ? "已暂停"
-                    : "Paused"}
-              </h2>
               {mode === "ended" ? (
-                <p>{line}</p>
+                <p role="status">{line}</p>
               ) : (
-                <button autoFocus onClick={() => game.current?.start()}>
-                  {zh ? "继续探索" : "Resume walk"}
-                </button>
+                <>
+                  <small>DEC 25　 /　 1995</small>
+                  <h2>{zh ? "已暂停" : "Paused"}</h2>
+                  <button autoFocus onClick={() => game.current?.start()}>
+                    {zh ? "继续探索" : "Resume walk"}
+                  </button>
+                </>
               )}
               <button
                 autoFocus={mode === "ended"}

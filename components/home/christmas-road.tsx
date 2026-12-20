@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { mobileScene } from "@/lib/christmas-performance";
 import { withBasePath } from "@/lib/base-path";
+import { createSession, initial } from "./highway-session";
 import { HighwayWalk } from "./highway-walk";
 import {
   passingTruck,
@@ -28,6 +29,7 @@ function nightDrive(
   page: HTMLElement,
   land: HTMLImageElement,
   rig: HTMLImageElement,
+  game: ReturnType<typeof createSession> | null,
   onArrive: () => void,
 ) {
   const mobile = mobileScene();
@@ -35,7 +37,7 @@ function nightDrive(
     receiver.style.width = tubeWidth / 2 + "px";
     receiver.style.height = tubeHeight / 2 + "px";
   }
-  const c = back.getContext("2d", { alpha: false })!;
+  const c = back.getContext("2d")!;
   const s = front.getContext("2d")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let paused = false;
@@ -72,43 +74,65 @@ function nightDrive(
   function paint() {
     const portrait = width < height;
     const pull = ease(time / 6.8);
-    const { scale, perspective } = tubeProjection(width, height, pull);
-    const drift = ease((time - 0.85) / 6.1);
-    const dx = width * (portrait ? 0.155 : 0.18) * drift,
-      dy = height * (portrait ? 0.091 : 0.054) * drift;
-    const turn = ease((time - 0.3) / 5.7);
-    const transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px) perspective(${perspective}px) rotateY(${-14 * turn}deg) rotateX(${-6 * turn}deg) rotateZ(${1.65 * turn}deg) scale(${scale})`;
-    page.style.transform = transform;
-    // The cabinet can use half-size textures on mobile while keeping
-    // exactly the same projected aperture and centre as the page.
-    receiver.style.transform = mobile ? transform + " scale(2)" : transform;
-    const curve = 4 + 8 * turn;
-    page.style.borderRadius = curve + "% / " + (curve + 2) + "%";
-    // The photographic horizon and shoulder fix the vehicle's vanishing point.
-    const aspect = land.naturalWidth / land.naturalHeight;
-    const w = Math.max(width, height * aspect) * (1 + (1 - drift) * 0.19);
-    const h = w / aspect;
-    const left = (width - w) * (portrait ? 0.46 : 0.52);
-    const top = (height - h) * 0.44;
-    const vx = left + w * 0.445,
+    const pose = game?.project(time, pull, page);
+    receiver.hidden = !!pose;
+    let vx, vy, focal;
+    if (pose) {
+      c.clearRect(0, 0, width, height);
+      // The truck travels in the oncoming lane, using the game lens.
+      focal = pose.focal;
+      vx = width / 2 + (focal * Math.tan(pose.yaw)) / Math.cos(pose.pitch);
+      vy = height / 2 + focal * Math.tan(pose.pitch);
+    } else {
+      page.style.opacity = "";
+      const { scale, perspective } = tubeProjection(width, height, pull);
+      const drift = ease((time - 0.85) / 6.1);
+      const dx = width * (portrait ? 0.155 : 0.18) * drift,
+        dy = height * (portrait ? 0.091 : 0.054) * drift;
+      const turn = ease((time - 0.3) / 5.7);
+      const transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px) perspective(${perspective}px) rotateY(${-14 * turn}deg) rotateX(${-6 * turn}deg) rotateZ(${1.65 * turn}deg) scale(${scale})`;
+      page.style.transform = transform;
+      // The cabinet can use half-size textures on mobile while keeping
+      // exactly the same projected aperture and centre as the page.
+      receiver.style.transform = mobile ? transform + " scale(2)" : transform;
+      const curve = 4 + 8 * turn;
+      page.style.borderRadius = curve + "% / " + (curve + 2) + "%";
+      // The photographic horizon and shoulder fix the vehicle's vanishing point.
+      const aspect = land.naturalWidth / land.naturalHeight;
+      const w = Math.max(width, height * aspect) * (1 + (1 - drift) * 0.19);
+      const h = w / aspect;
+      const left = (width - w) * (portrait ? 0.46 : 0.52);
+      const top = (height - h) * 0.44;
+      vx = left + w * 0.445;
       vy = top + h * 0.438;
-    // Only sample the visible section of the wide road in portrait mode.
-    c.drawImage(
-      land,
-      (-left * land.naturalWidth) / w,
-      (-top * land.naturalHeight) / h,
-      (width * land.naturalWidth) / w,
-      (height * land.naturalHeight) / h,
-      0,
-      0,
-      width,
-      height,
-    );
+      focal = Math.min(h * 1.07, width * 0.67);
+      // Only sample the visible section of the wide road in portrait mode.
+      c.drawImage(
+        land,
+        (-left * land.naturalWidth) / w,
+        (-top * land.naturalHeight) / h,
+        (width * land.naturalWidth) / w,
+        (height * land.naturalHeight) / h,
+        0,
+        0,
+        width,
+        height,
+      );
+    }
     const z = still ? 12 : (10.7 - time) * 9.5;
     const headlight = clamp(1 - Math.abs(z - 4) / 14) ** 2;
     const tail = clamp(1 - Math.abs(z + 12) / 8) ** 2;
     if (still || (time > 1 && time < finish))
-      passingTruck(c, vx, vy, Math.min(h * 1.07, width * 0.67), z, rig);
+      passingTruck(
+        c,
+        vx,
+        vy,
+        focal,
+        z,
+        rig,
+        pose ? -2.06 - pose.x : undefined,
+        pose?.y,
+      );
     if (headlight)
       glow(
         c,
@@ -172,17 +196,22 @@ function nightDrive(
   }
   function layout() {
     resize();
-    if (reduced) paint();
+    if (reduced && !paused) paint();
   }
   window.addEventListener("resize", layout);
   resize();
   tick(performance.now());
   return {
+    refresh() {
+      redraw = true;
+      if (reduced && arrived && !paused) paint();
+    },
     pause(value: boolean) {
       if (value === paused) return;
       paused = value;
       cancelAnimationFrame(frame);
       if (!paused) {
+        redraw = true;
         last = 0;
         tick(performance.now());
       }
@@ -281,7 +310,14 @@ export default function ChristmasRoad({
   close: () => void;
   soundOn: boolean;
 }) {
-  const [walking, setWalking] = useState(false);
+  const [state, setState] = useState(initial);
+  const [zh] = useState(() => navigator.language.startsWith("zh"));
+  const walking =
+    state.mode === "playing" ||
+    state.mode === "paused" ||
+    state.mode === "ended";
+  const game = useRef<ReturnType<typeof createSession> | null>(null);
+  const world = useRef<HTMLCanvasElement>(null);
   const back = useRef<HTMLCanvasElement>(null),
     front = useRef<HTMLCanvasElement>(null),
     receiver = useRef<HTMLDivElement>(null);
@@ -296,6 +332,7 @@ export default function ChristmasRoad({
       ".visual-pilot:has(.xmas)",
     )!;
     const previous = page.style.transform,
+      opacity = page.style.opacity,
       radius = page.style.borderRadius,
       wasInert = page.inert;
     const focused = document.activeElement;
@@ -304,7 +341,42 @@ export default function ChristmasRoad({
       img.src = asset(name);
       return img;
     });
-    Promise.all(imgs.map((img) => img.decode()))
+    // Choose the renderer before the bezel becomes visible. Slow or missing
+    // WebGL must never hold the original lightweight drive indefinitely.
+    let timeout: number | undefined;
+    const probe = new Promise<void>((resolve) => {
+      if (
+        !matchMedia("(any-pointer: fine)").matches ||
+        !window.WebGL2RenderingContext
+      ) {
+        resolve();
+        return;
+      }
+      // React may run setup and cleanup twice in development. Acquire the
+      // WebGL context only once the mount has survived that first cleanup.
+      queueMicrotask(() => {
+        if (!active) return;
+        timeout = window.setTimeout(() => {
+          game.current?.dispose();
+          game.current = null;
+          resolve();
+        }, 2600);
+        game.current = createSession(
+          world.current!,
+          zh ? 1 : 0,
+          soundOn,
+          (next) => {
+            if (!active) return;
+            if (next.mode === "testing") return;
+            window.clearTimeout(timeout);
+            setState(next);
+            if (next.mode === "unavailable") drive.current?.refresh();
+            resolve();
+          },
+        );
+      });
+    });
+    Promise.all([probe, ...imgs.map((img) => img.decode())])
       .then(() => {
         if (!active) return;
         const box = receiver.current!;
@@ -322,6 +394,7 @@ export default function ChristmasRoad({
           page,
           imgs[0],
           imgs[3],
+          game.current,
           () => setPhase("ready"),
         );
       })
@@ -330,19 +403,24 @@ export default function ChristmasRoad({
       });
     return () => {
       active = false;
+      window.clearTimeout(timeout);
+      game.current?.dispose();
+      game.current = null;
       drive.current?.dispose();
       drive.current = null;
       delete document.body.dataset.snowRoad;
       document.body.style.removeProperty("--tube-width");
       document.body.style.removeProperty("--tube-height");
       page.inert = wasInert;
+      page.style.opacity = opacity;
       page.style.transform = previous;
       page.style.borderRadius = radius;
       if (focused instanceof HTMLElement && focused.isConnected)
         focused.focus({ preventScroll: true });
     };
-  }, []);
+  }, [soundOn, zh]);
   useEffect(() => {
+    game.current?.enable(phase === "ready");
     drive.current?.pause(walking);
     if (walking) return;
     function escape(e: KeyboardEvent) {
@@ -358,7 +436,13 @@ export default function ChristmasRoad({
   }, [phase, close, walking]);
   return createPortal(
     <>
-      <div className="road-back" aria-hidden="true">
+      <div className="road-back" aria-hidden={!walking} data-walking={walking}>
+        <canvas
+          ref={world}
+          className="walk-world"
+          tabIndex={-1}
+          aria-label={zh ? "雪夜公路" : "Mile 25"}
+        />
         <canvas ref={back} />
         <div ref={receiver} className="road-receiver">
           <div className="road-bank" />
@@ -368,6 +452,7 @@ export default function ChristmasRoad({
       </div>
       <div
         className="road-hud"
+        data-walking={walking}
         role="dialog"
         aria-modal="true"
         aria-label="Christmas Eve on a snowy highway in Utah"
@@ -393,9 +478,7 @@ export default function ChristmasRoad({
             Skip
           </button>
         )}
-        {phase === "ready" && (
-          <HighwayWalk onWalking={setWalking} soundOn={soundOn} />
-        )}
+        {phase === "ready" && <HighwayWalk game={game} state={state} zh={zh} />}
         {phase === "ready" && !walking && (
           <>
             <button

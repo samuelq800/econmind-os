@@ -2,7 +2,14 @@ import * as THREE from "three";
 import { buildGround } from "./highway-ground";
 import { buildProps } from "./highway-props";
 import { buildScrub } from "./highway-scrub";
-import { groundHeight, budgets } from "@/lib/highway-walk";
+import { tubeWidth, tubeHeight } from "@/lib/christmas-highway";
+import {
+  groundHeight,
+  budgets,
+  cabinet,
+  cabinetYaw,
+  drivePose,
+} from "@/lib/highway-walk";
 
 function panorama(scene, image) {
   const map = new THREE.Texture(image);
@@ -54,7 +61,11 @@ function snowfall(scene) {
   const seeds = new Float32Array(4800 * 3);
   for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
   g.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
-  const uniforms = { time: { value: 0 }, pixels: { value: 0 } };
+  const uniforms = {
+    amount: { value: 1 },
+    time: { value: 0 },
+    pixels: { value: 0 },
+  };
   const flakes = new THREE.Points(
     g,
     new THREE.ShaderMaterial({
@@ -62,7 +73,7 @@ function snowfall(scene) {
       transparent: true,
       depthWrite: false,
       vertexShader: `
-      uniform float time,pixels;
+      uniform float time,pixels,amount;
       varying float opacity;
       void main(){
         vec3 box=vec3(26.,13.,26.);
@@ -70,7 +81,7 @@ function snowfall(scene) {
         vec3 local=mod(position*box+fall-cameraPosition,box)-box*.5;
         vec4 eye=viewMatrix*vec4(local+cameraPosition,1.);
         float dist=length(local);
-        opacity=(.27+position.y*.51)*(1.-smoothstep(8.,13.,dist))*smoothstep(.3,1.8,dist);
+        opacity=amount*(.27+position.y*.51)*(1.-smoothstep(8.,13.,dist))*smoothstep(.3,1.8,dist);
         gl_PointSize=clamp(pixels*(.013+.018*position.x)/max(-eye.z,.4),1.6,15.);
         gl_Position=projectionMatrix*eye;
       }`,
@@ -85,7 +96,9 @@ function snowfall(scene) {
   );
   flakes.frustumCulled = false;
   scene.add(flakes);
-  return (seconds, height) => {
+  return (seconds, height, amount) => {
+    flakes.visible = amount > 0;
+    uniforms.amount.value = amount;
     uniforms.time.value = seconds;
     uniforms.pixels.value = height;
   };
@@ -94,8 +107,8 @@ function snowfall(scene) {
 // The same snowy bezel as the pullback, now on a solid wooden cabinet.
 function television(scene, image) {
   const set = new THREE.Group();
-  set.position.set(6.3, 0.008, 6);
-  set.rotation.y = -0.66;
+  set.position.set(cabinet.x, 0.008, cabinet.z);
+  set.rotation.y = cabinetYaw;
   scene.add(set);
   const casing = new THREE.Mesh(
     new THREE.BoxGeometry(1.01, 0.63, 0.56),
@@ -157,22 +170,55 @@ function television(scene, image) {
         gl_FragColor=vec4(mix(vec3(.3,.44,.58)*power,live,tuned),1.);
       }`,
   });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.71, 0.535), material);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.712, 0.534),
+    material,
+  );
   screen.position.set(-0.094, 0.74, 0.286);
   set.add(screen);
   const glow = new THREE.PointLight(0x93ceff, 0.42, 3);
   glow.position.set(0, 0.73, 0.66);
   set.add(glow);
-  return (t, stage, signal) => {
+  function update(t, stage, signal) {
     if (stage === 3) set.lookAt(4.2, set.position.y, -2);
-    else if (stage < 3) set.rotation.y = -0.66;
+    else if (stage < 3) set.rotation.y = cabinetYaw;
     material.uniforms.signalMap.value = signal;
     material.uniforms.time.value = t;
     material.uniforms.tuned.value = stage >= 3 ? 1 : 0;
     glow.color.setHex(stage >= 3 ? 0xffba6b : 0x93ceff);
     glow.intensity =
       (stage >= 3 ? 1.8 : 0.38) * (0.97 + 0.03 * Math.sin(t * 75));
-  };
+  }
+  return { screen, update };
+}
+
+// Project the live 960 x 720 DOM page onto the glass. CSS uses a downward Y
+// axis and a centred transform origin. Preserve clip W for perspective.
+function projectPage(page, camera, screen, width, height, opacity) {
+  page.style.opacity = String(opacity);
+  if (!opacity) return;
+  const m = new THREE.Matrix4()
+    .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    .multiply(screen.matrixWorld).elements;
+  const sx = screen.geometry.parameters.width / tubeWidth;
+  const sy = -screen.geometry.parameters.height / tubeHeight;
+  const column = (i, k) => [
+    (m[i] * width * k) / 2,
+    (-m[i + 1] * height * k) / 2,
+    0,
+    m[i + 3] * k,
+  ];
+  const css = [
+    ...column(0, sx),
+    ...column(4, sy),
+    0,
+    0,
+    1,
+    0,
+    ...column(12, 1),
+  ];
+  page.style.transform =
+    "translate(-50%, -50%) matrix3d(" + css.join(",") + ")";
 }
 
 // A second view of the phone is exposed once on the return trip. Only the
@@ -222,6 +268,7 @@ export function makeWorld(canvas, gl, sky, receiver) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(65, 1, 0.045, 1050);
   const direction = new THREE.Vector3();
+  let width, height;
   let recording;
   let invalid = false;
   renderer.debug.onShaderError = () => {
@@ -259,8 +306,10 @@ export function makeWorld(canvas, gl, sky, receiver) {
     const tv = television(scene, receiver);
     const snow = snowfall(scene);
     return {
-      obstacles: [...props.obstacles, { x: 6.3, z: 6, rx: 0.63, rz: 0.53 }],
+      obstacles: [...props.obstacles, cabinet],
       resize(w, h, level) {
+        width = w;
+        height = h;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         const scale = Math.min(
@@ -274,8 +323,35 @@ export function makeWorld(canvas, gl, sky, receiver) {
           false,
         );
       },
-      render(t, x, z, yaw, pitch, bob, light, stage) {
-        camera.position.set(x, groundHeight(x, z) + 1.65 + bob, z);
+      // Back away from the centre of the screen in camera space. The last
+      // pose becomes the player's exact position, including the low eye height.
+      drive(t, pull, page) {
+        const focal = (height * camera.projectionMatrix.elements[5]) / 2;
+        const glass = tv.screen;
+        glass.parent.rotation.y = cabinetYaw;
+        const { x, y, z, yaw, pitch } = drivePose(
+          width,
+          height,
+          focal,
+          pull,
+          glass.geometry.parameters.width,
+          glass.getWorldPosition(new THREE.Vector3()),
+        );
+        page.style.borderRadius = 4 + pull * 8 + "% / " + (6 + pull * 8) + "%";
+        this.render(t, x, z, yaw, pitch, 0, false, 0, {
+          page,
+          eye: y,
+          progress: 0,
+        });
+        return { x, y, z, yaw, pitch, focal };
+      },
+      render(t, x, z, yaw, pitch, bob, light, stage, entry) {
+        const standing = groundHeight(x, z) + 1.65 + bob;
+        const progress = entry?.progress ?? 1;
+        const eye = entry
+          ? THREE.MathUtils.lerp(entry.eye, standing, progress)
+          : standing;
+        camera.position.set(x, eye, z);
         camera.rotation.set(pitch, yaw, 0, "YXZ");
         camera.getWorldDirection(direction);
         torch.position.copy(camera.position);
@@ -284,7 +360,7 @@ export function makeWorld(canvas, gl, sky, receiver) {
         torch.intensity = light ? 38 : 0;
         ground(t, light, direction);
         props.update(t, (1 << Math.min(stage, 3)) - 1);
-        snow(t, canvas.height);
+        snow(t, canvas.height, progress);
         if (stage === 3 && !recording) {
           recording = new THREE.WebGLRenderTarget(384, 288);
           torch.intensity = 0;
@@ -293,12 +369,21 @@ export function makeWorld(canvas, gl, sky, receiver) {
           torch.intensity = light ? 38 : 0;
           ground(t, light, direction);
         }
-        tv(t, stage, recording?.texture ?? null);
+        tv.update(t, progress < 1 ? 0 : stage, recording?.texture ?? null);
         if (stage === 4) {
           camera.position.set(5.98, 1.0, 4.8);
           camera.lookAt(6.3, 0.56, 6);
         }
         renderer.render(scene, camera);
+        if (entry)
+          projectPage(
+            entry.page,
+            camera,
+            tv.screen,
+            width,
+            height,
+            Math.max(0, 1 - 3 * progress),
+          );
         if (invalid || gl.isContextLost())
           throw Error("Highway renderer unavailable");
       },

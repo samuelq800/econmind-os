@@ -61,10 +61,9 @@ export function passingTruck(
   focal: number,
   distance: number,
   rig: HTMLImageElement,
+  lane = -4.85,
+  eye = 1.34,
 ) {
-  // The approaching lane sits one and a half lane widths left of the shoulder.
-  const lane = -4.85,
-    eye = 1.34;
   const depth = (z: number) => Math.max(0.5, distance + z);
   const px = (x: number, z: number) =>
     vanishX + (focal * (x + lane)) / depth(z);

@@ -73,6 +73,19 @@ function surfaces() {
     label("25", 640, 398, 267, "#eff5eb", 207);
     bolts(637, 36);
     bolts(637, 470);
+    c.save();
+    c.translate(641, 446);
+    c.rotate(-0.075);
+    rect(-82, -43, 164, 86, "#2b261e");
+    rect(-84, -45, 164, 86, "#f8e5b5");
+    rect(-33, -54, 60, 18, "#c4aa708c");
+    c.fillStyle = "#273047";
+    c.font = "italic 17px Georgia, serif";
+    c.fillText("Too cold to wait here.", 0, -18, 147);
+    c.fillText("Call me on the radio", 0, 0, 147);
+    c.fillText("outside the cabin", 0, 17, 147);
+    c.fillText("across the road.", 0, 34, 147);
+    c.restore();
 
     rect(768, 0, 256, 512, "#949694");
     rect(775, 8, 242, 496, "#383635");

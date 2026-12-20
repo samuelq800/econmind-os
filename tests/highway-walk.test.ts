@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { advance, assessFrames, stops, targetAt } from "@/lib/highway-walk";
+import {
+  advance,
+  assessFrames,
+  cabinet,
+  cabinetYaw,
+  drivePose,
+  stops,
+  targetAt,
+} from "@/lib/highway-walk";
 import {
   createSession,
   initial,
@@ -8,8 +16,9 @@ import {
 
 const render = vi.hoisted(() => vi.fn());
 const dispose = vi.hoisted(() => vi.fn());
+const drive = vi.hoisted(() => vi.fn());
 vi.mock("@/components/home/highway-world", () => ({
-  makeWorld: () => ({ render, dispose, resize: vi.fn(), obstacles: [] }),
+  makeWorld: () => ({ render, drive, dispose, resize: vi.fn(), obstacles: [] }),
 }));
 
 afterEach(() => {
@@ -61,10 +70,72 @@ async function walk() {
   }
   const key = (code: string, type = "keydown") =>
     wnd.dispatchEvent(Object.assign(new Event(type), { code }));
+  session.enable(true);
   return { frames, key, canvas, session, wnd, view: () => view };
 }
 
 describe("Mile 25", () => {
+  it.each([
+    [420, 830],
+    [1024, 768],
+    [1280, 720],
+    [3440, 1440],
+  ])("lets W clear the TV and reach the phone at %i x %i", (w, h) => {
+    const center = {
+      x:
+        cabinet.x - 0.094 * Math.cos(cabinetYaw) + 0.286 * Math.sin(cabinetYaw),
+      y: 0.748,
+      z:
+        cabinet.z + 0.094 * Math.sin(cabinetYaw) + 0.286 * Math.cos(cabinetYaw),
+    };
+    const pose = drivePose(
+      w,
+      h,
+      h / 2 / Math.tan((65 * Math.PI) / 360),
+      1,
+      0.712,
+      center,
+    );
+    let { x, z } = pose;
+    for (let i = 0; i < 220 && !targetAt(0, x, z, pose.yaw)?.near; i++) {
+      ({ x, z } = advance(x, z, pose.yaw, 1, 0, 0.1, [cabinet]));
+    }
+    expect(targetAt(0, x, z, pose.yaw)?.near).toBe(true);
+  });
+  it("keeps W inactive during the drive and starts at the final camera pose", async () => {
+    const run = await walk();
+    run.session.enable(false);
+    run.frames(30);
+    run.key("KeyW");
+    expect(run.view().mode).toBe("ready");
+    const page = { style: {} } as HTMLElement;
+    drive.mockReturnValue({
+      x: 5.1,
+      y: 1.1,
+      z: 8.05,
+      yaw: -0.06,
+      pitch: -0.085,
+      focal: 600,
+    });
+    run.session.project(12.8, 1, page);
+    run.session.enable(true);
+    run.key("KeyW");
+    run.frames(1);
+    expect(render).toHaveBeenLastCalledWith(
+      12.8,
+      5.1,
+      8.05,
+      -0.06,
+      -0.085,
+      0,
+      false,
+      0,
+      { page, eye: 1.1, progress: 0 },
+    );
+    run.frames(80);
+    expect(render.mock.lastCall![8].progress).toBe(1);
+    run.session.dispose();
+  });
   it("uses frame pacing, tolerates isolated stalls and steps down before exiting", () => {
     expect(assessFrames([215, ...Array(17).fill(16)], 0, true)).toBe(1);
     expect(assessFrames(Array(18).fill(33), 0, true)).toBe(0);
