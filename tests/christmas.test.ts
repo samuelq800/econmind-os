@@ -163,6 +163,38 @@ describe("Christmas gesture and wish controls", () => {
     expect(nearestGift(0.95, [])).toBe(2);
     expect(nearestGift(0.5, [0, 1, 2])).toBeUndefined();
   });
+  it("responds on two camera samples and tolerates a bent pinky and relaxed fist", () => {
+    const track = handTracker();
+    const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+    hand[0].y = 0.9;
+    for (const tip of [8, 12, 16]) hand[tip].y = 0.12;
+    expect(track(hand, 1, 0)?.action).toBeNull();
+    expect(track(hand, 1, 100)?.action).toBe("open");
+    for (const tip of [8, 12, 16, 20]) hand[tip].y = 0.473;
+    expect(track(hand, 1, 200)?.action).toBeNull();
+    expect(track(hand, 1, 300)?.action).toBe("fist");
+  });
+  it("accepts a near pinch across a dropped sample, then requires a real release", () => {
+    const track = handTracker();
+    const h = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+    h[0].y = 0.9;
+    h[8].y = h[12].y = 0.12;
+    h[4].y = 0.3;
+    expect(track(h, 1, 0)?.action).toBeNull();
+    track([], 1, 100);
+    expect(track(h, 1, 200)?.action).toBe("pinch");
+    h[4].y = 0.34;
+    expect(track(h, 1, 300)?.action).toBeNull();
+    h[4].y = 0.5;
+    for (const t of [400, 500]) expect(track(h, 1, t)?.action).toBeNull();
+    h[4].y = 0.3;
+    expect(track(h, 1, 600)?.action).toBeNull();
+    expect(track(h, 1, 700)?.action).toBe("pinch");
+    expect(track(h, 1, 800)?.action).toBeNull();
+    const stalled = handTracker();
+    stalled(h, 1, 0);
+    expect(stalled(h, 1, 600)?.action).toBeNull();
+  });
   it("reads older notes and stores only local wishes, preserving plain text", () => {
     let raw: string | null = "旧留言";
     const store = {
@@ -204,6 +236,27 @@ describe("Snow road gesture", () => {
       ),
     ).toBe(false);
     expect(palmsTogether([pair[0], []], 4 / 3)).toBe(false);
+  });
+  it("allows offset wrists, an occluded middle finger and brief loss on slower cameras", () => {
+    const left = hand(0.37, 0.25);
+    const right = hand(0.63, -0.25).map((p) => ({ ...p, y: p.y + 0.055 }));
+    right[12] = right[9];
+    const detect = prayerTracker();
+    for (const t of [0, 155, 310, 465]) {
+      expect(detect(t === 310 ? [left] : [left, right], 4 / 3, t)).toBe(
+        "holding",
+      );
+    }
+    expect(detect([right, left], 4 / 3, 620)).toBe("reveal");
+  });
+  it("rejects spread hands and never completes with only one visible hand", () => {
+    expect(palmsTogether([hand(0.45, -0.18), hand(0.55, 0.18)], 1)).toBe(false);
+    const detect = prayerTracker();
+    for (const t of [0, 100, 200, 300, 400])
+      expect(detect(pair, 1, t)).toBe("holding");
+    for (const t of [500, 600, 700, 800])
+      expect(detect([pair[0]], 1, t)).not.toBe("reveal");
+    expect(detect(pair, 1, 900)).toBe("holding");
   });
   it("tolerates a missed frame but never triggers from a brief crossing", () => {
     const detect = prayerTracker();

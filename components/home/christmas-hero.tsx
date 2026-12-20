@@ -146,7 +146,7 @@ function Television({
   function showScreen() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  const [music, setMusic] = useState(false);
+  const [music, setMusic] = useState(true);
   const bells = useRef<ReturnType<typeof startBells> | null>(null);
   const [wishes, setWishes] = useState<Wish[]>([]);
   const all = [...wishes, ...houseWishes];
@@ -202,21 +202,42 @@ function Television({
     }
   }
   const [offline, setOffline] = useState(false);
-  useEffect(() => () => bells.current?.stop(), []);
   useEffect(() => {
-    if (road) void bells.current?.audio.suspend();
-    else void bells.current?.audio.resume();
-  }, [road]);
-  function sound() {
-    if (bells.current) {
-      bells.current.stop();
-      bells.current = null;
-      setMusic(false);
-    } else {
+    if (!music) return;
+    try {
       bells.current = startBells();
-      setMusic(true);
+    } catch {
+      // A browser without Web Audio can still run the TV and the game.
+      queueMicrotask(() => setMusic(false));
+      return;
     }
-  }
+    return () => {
+      bells.current?.stop();
+      bells.current = null;
+    };
+  }, [music]);
+  useEffect(() => {
+    const audio = bells.current?.audio;
+    if (!audio) return;
+    if (road) {
+      void audio.suspend().catch(() => {});
+      return;
+    }
+    // Browsers may keep a new context suspended until a trusted interaction.
+    const resume = () => {
+      if (!document.hidden && audio.state !== "running")
+        void audio.resume().catch(() => {});
+    };
+    resume();
+    document.addEventListener("click", resume, true);
+    document.addEventListener("keydown", resume, true);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("click", resume, true);
+      document.removeEventListener("keydown", resume, true);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [music, road]);
   const request = useRef(0);
   const [loading, setLoading] = useState(false);
   async function load() {
@@ -338,7 +359,7 @@ function Television({
         <button onClick={() => setCrt(!crt)} aria-pressed={crt}>
           CRT {crt ? "on" : "off"}
         </button>
-        <button onClick={sound} aria-pressed={music}>
+        <button onClick={() => setMusic(!music)} aria-pressed={music}>
           {music ? <Volume2 size={17} /> : <VolumeX size={17} />} Sound{" "}
           {music ? "on" : "off"}
         </button>
