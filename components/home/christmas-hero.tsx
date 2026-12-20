@@ -99,13 +99,12 @@ function startBells() {
   };
 }
 
-export function ChristmasHero({ shared }: { shared: boolean }) {
-  const { user, loading } = useAuth();
-  const autoStart = useRef(true);
+export function ChristmasHero({ shared, member }: { shared: boolean; member: boolean }) {
+  const { user } = useAuth();
   return (
     <Television
-      key={user?.id ?? "guest"}
-      autoStart={loading ? null : autoStart}
+      key={JSON.stringify([user?.id, member, shared])}
+      member={member}
       shared={shared}
       signedIn={Boolean(user && !user.is_anonymous)}
     />
@@ -133,11 +132,11 @@ function TapeCounter() {
 }
 
 function Television({
-  autoStart,
+  member,
   shared,
   signedIn,
 }: {
-  autoStart: { current: boolean } | null;
+  member: boolean;
   shared: boolean;
   signedIn: boolean;
 }) {
@@ -395,7 +394,7 @@ function Television({
           onDelivered={() => setDelivered(true)}
         />
       )}
-      {delivered && <Delivery zh={zh} close={backToTree} />}
+      {delivered && <Delivery zh={zh} close={backToTree} shared={shared} canClaim={member} />}
       {hint && playing && !board && !road && (
         <aside className="em-hint" role="status">
           <button className="em-hint-action" onClick={reveal}>
@@ -548,10 +547,12 @@ function Television({
                       Open wish
                     </span>
                   </button>
-                  <button onClick={() => openBoard("write")}>
-                    <Mail size={16} />
-                    Write a wish
-                  </button>
+                    {shared && (
+                      <button onClick={() => openBoard("write")}>
+                        <Mail size={16} />
+                        Write a wish
+                      </button>
+                    )}
                   <button onClick={() => openBoard("browse")}>
                     Choose a wish
                   </button>
@@ -565,7 +566,7 @@ function Television({
                 )}
                 {!road && (
                   <ChristmasCamera
-                    autoStart={autoStart}
+                    autoStart={null}
                     onHand={gesture}
                     onReveal={reveal}
                   />

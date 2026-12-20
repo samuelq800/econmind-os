@@ -8,11 +8,11 @@ import { MemorialHero } from "./memorial-hero";
 const ChristmasHero = dynamic(() => import("./christmas-hero").then((mod) => mod.ChristmasHero), { ssr: false });
 
 export function MemorialHeroSwitch({ children }: { children: ReactNode }) {
-  const { enabled, showChristmas, shared } = useMemorialMode();
+  const { enabled, showChristmas, shared, christmasMember } = useMemorialMode();
   return enabled ? (
     <MemorialHero />
   ) : showChristmas ? (
-    <ChristmasHero shared={shared} />
+    <ChristmasHero shared={shared && christmasMember} member={christmasMember} />
   ) : (
     <>{children}</>
   );

@@ -21,9 +21,13 @@ const asset = (name: string) =>
 export default function ChristmasDelivery({
   zh,
   close,
+  shared,
+  canClaim,
 }: {
   zh: boolean;
   close: () => void;
+  shared: boolean;
+  canClaim: boolean;
 }) {
   const { user } = useAuth();
   const [step, setStep] = useState<Step>("driver");
@@ -92,9 +96,9 @@ export default function ChristmasDelivery({
     async function pick() {
       let choices: string[] = [];
       try {
-        const feed = await client
+        const feed = shared ? await client
           ?.rpc("get_christmas_wishes")
-          .abortSignal(req.signal);
+          .abortSignal(req.signal) : null;
         if (!feed?.error && Array.isArray(feed?.data))
           choices = feed.data
             .map((row) => row.content)
@@ -112,9 +116,9 @@ export default function ChristmasDelivery({
     }
     void pick();
     return () => req.abort();
-  }, [card, zh]);
+  }, [card, zh, shared]);
   useEffect(() => {
-    if (!card) return;
+    if (!card || !canClaim) return;
     const req = new AbortController();
     async function award() {
       try {
@@ -140,7 +144,7 @@ export default function ChristmasDelivery({
     }
     void award();
     return () => req.abort();
-  }, [card, user, retry]);
+  }, [card, canClaim, user, retry]);
   return createPortal(
     <div
       role="dialog"
@@ -248,7 +252,9 @@ export default function ChristmasDelivery({
               {text("Tap the globe for a tune", "轻点水晶球，听一首八音盒小曲")}
             </p>
             <div role="status">
-              {status === "saved" ? (
+              {!canClaim ? (
+                text("Enjoy the gift and the tune. Saving it as a medal is a Beta feature.", "可以拆礼物、听八音盒；收藏为勋章仍是 Beta 功能。")
+              ) : status === "saved" ? (
                 <>
                   <strong>
                     {text(

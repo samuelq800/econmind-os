@@ -2,11 +2,13 @@
 
 ## Calendar and controls
 
-The [Beta Christmas homepage](christmas-tv.md) keeps the Mile 25 game through December 24, 2026 in Shanghai. Opening a wish reveals a small, dismissible prompt. A one-second palms-together gesture or a tap on the snowflake works with or without that prompt. Until the end of January 1, 2027, starting at midnight on December 25, the same controls summon the last delivery. A timer changes the prompt for an already open tree.
+The [Christmas homepage](christmas-tv.md) keeps the Mile 25 game through December 24, 2026 in Shanghai. Opening a wish reveals a small, dismissible prompt. A one-second palms-together gesture or a tap on the snowflake works with or without that prompt. Until the end of January 1, 2027, starting at midnight on December 25, the same controls summon the last delivery. A timer changes the prompt for an already open tree.
 
 During delivery the truck decelerates and stops. The scene uses two photographic shots with animated snow, dialogue and an interactive parcel. It skips the WebGL walk probe. Pull down to unload and untie, then lift the lid. Each action also has a tap and keyboard option. The Christmas card picks from the current published feed, falling back to a seasonal note when the board is empty or unavailable.
 
 ## Accounts
+
+Anonymous and public-edition visitors can complete the story and play the music box. They see built-in seasonal notes and do not submit a medal claim. The shared wish board and permanent medal awards retain their verified Beta restrictions.
 
 Apply the medals migration after the Christmas TV and Beta entitlement prerequisites and the published-wish updates through `20261220093000`. Apply it before December 27, 2026 in Shanghai, while the original cleanup job still exists. Only apply it once. The owner’s SQL Editor script records the same migration in the ledger. The expected result is `2027-01-02 00:00:00 | 2 | true`. The event cleanup job uses the new deadline and clears wishes and hearts only.
 

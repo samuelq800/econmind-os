@@ -38,7 +38,7 @@ export default function WishBoard({
     w.content.toLowerCase().includes(search.trim().toLowerCase()),
   );
   async function submit(id?: string) {
-    if (busy) return;
+    if (!shared || !signedIn || busy) return;
     setBusy(true);
     setStatus("");
     try {
@@ -82,12 +82,14 @@ export default function WishBoard({
   return (
     <section aria-label="Wish board" className="wish-board">
       <div className="wish-tabs">
-        <button
-          aria-pressed={mode === "write"}
-          onClick={() => changeMode("write")}
-        >
-          Write a wish
-        </button>
+        {shared && (
+          <button
+            aria-pressed={mode === "write"}
+            onClick={() => changeMode("write")}
+          >
+            Write a wish
+          </button>
+        )}
         <button
           aria-pressed={mode === "browse"}
           onClick={() => changeMode("browse")}
