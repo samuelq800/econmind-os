@@ -9,6 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { useSelectedBeta } from "@/components/layout/beta-edition-switch";
 import { christmasSeason, localWishKey } from "@/lib/christmas";
 import { MEMORIAL_MODE } from "@/lib/memorial-mode";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -16,6 +18,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 type MemorialState = {
   enabled: boolean;
   christmas: boolean;
+  showChristmas: boolean;
   seasonal: boolean;
   shared: boolean;
   busy: boolean;
@@ -26,6 +29,10 @@ type MemorialState = {
 const MemorialContext = createContext<MemorialState | null>(null);
 
 export function MemorialModeProvider({ children }: { children: ReactNode }) {
+  const { user, loading, viewerLoading, viewerAccess, roleLoading, profileError } = useAuth();
+  const betaUserId = !loading && !viewerLoading && !viewerAccess && !roleLoading &&
+    !profileError && user && !user.is_anonymous ? user.id : undefined;
+  const beta = useSelectedBeta(betaUserId);
   const [enabled, setEnabled] = useState(MEMORIAL_MODE.enabled);
   const [christmas, setChristmas] = useState(false);
   const [seasonal, setSeasonal] = useState(false);
@@ -106,17 +113,19 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const showChristmas = beta && seasonal && christmas && !enabled;
+
   useEffect(() => {
     if (enabled) document.body.dataset.memorial = "on";
     else delete document.body.dataset.memorial;
-    if (seasonal && christmas && !enabled)
+    if (showChristmas)
       document.body.dataset.christmas = "on";
     else delete document.body.dataset.christmas;
     return () => {
       delete document.body.dataset.memorial;
       delete document.body.dataset.christmas;
     };
-  }, [enabled, christmas, seasonal]);
+  }, [enabled, showChristmas]);
 
   const toggle = useCallback(
     async (theme: "memorial" | "christmas" = "memorial") => {
@@ -148,7 +157,7 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
 
   return (
     <MemorialContext.Provider
-      value={{ enabled, christmas, seasonal, shared, busy, error, toggle }}
+      value={{ enabled, christmas, showChristmas, seasonal, shared, busy, error, toggle }}
     >
       {children}
     </MemorialContext.Provider>

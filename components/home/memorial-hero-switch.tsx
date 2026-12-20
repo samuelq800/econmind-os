@@ -1,16 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
 import { MemorialHero } from "./memorial-hero";
 
-import { ChristmasHero } from "./christmas-hero";
+const ChristmasHero = dynamic(() => import("./christmas-hero").then((mod) => mod.ChristmasHero), { ssr: false });
 
 export function MemorialHeroSwitch({ children }: { children: ReactNode }) {
-  const { enabled, seasonal, christmas, shared } = useMemorialMode();
+  const { enabled, showChristmas, shared } = useMemorialMode();
   return enabled ? (
     <MemorialHero />
-  ) : seasonal && christmas ? (
+  ) : showChristmas ? (
     <ChristmasHero shared={shared} />
   ) : (
     <>{children}</>
