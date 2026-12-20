@@ -169,7 +169,7 @@ export function createSoftwareView(canvas) {
           sprites[8],
           (system === garlandSystem ? 1.28 : 0.46) * a.aSize.getX(i),
           0,
-          0.63 + 0.32 * Math.sin(elapsed * 2 + i),
+          0.65 + 0.08 * Math.sin(elapsed * 0.85 + i),
         );
       }
     }

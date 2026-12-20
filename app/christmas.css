@@ -102,12 +102,12 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
 .visual-pilot:has(.xmas[data-crt="true"])::before {
   background: linear-gradient(
     transparent,
-    #fbf5dd0e 47%,
-    #fef9ed0a 51%,
+    #fbf5dd07 47%,
+    #fef9ed05 51%,
     transparent
   );
   height: 22vh;
-  animation: tv-roll 10s linear infinite;
+  animation: tv-roll 16s linear infinite;
 }
 @keyframes tv-roll {
   from {
@@ -156,9 +156,9 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
   inset: -508px -153px 0 0;
   pointer-events: none;
   background:
-    radial-gradient(circle, #fff9 1px, transparent 2px) 0 0/153px 127px,
-    radial-gradient(circle, #fff8 1px, transparent 2.5px) 20px 0/153px 254px;
-  animation: tv-snow 12s linear infinite;
+    radial-gradient(circle, #fff6 1px, transparent 2px) 0 0/153px 127px,
+    radial-gradient(circle, #fff5 1px, transparent 2.5px) 20px 0/153px 254px;
+  animation: tv-snow 18s linear infinite;
 }
 .xmas[data-crt="true"] .tv-retune {
   position: absolute;
@@ -227,15 +227,17 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
   top: 4%;
   transform: none;
   font:
-    500 clamp(32px, 4.25cqw, 56px)/1.12 "Times New Roman",
+    400 clamp(32px, 4.25cqw, 56px)/1.22 var(--christmas-script),
+    Georgia,
     serif;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  text-transform: none;
+  letter-spacing: normal;
+  padding-inline: 0.12em;
   text-shadow: none;
   background: linear-gradient(#fffdf4, #f5d687 50%, #b98934);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 20px #f5d68759);
+  filter: drop-shadow(0 2px 5px #261508);
 }
 .tree-stage {
   position: absolute;
@@ -650,14 +652,12 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
 
 @keyframes tune {
   0% {
-    background: #e8faffaa;
-    transform: scaleY(0.01);
-  }
-  35% {
-    background: repeating-linear-gradient(#bec6d262 0 2px, #15151a5e 2px 5px);
-    transform: scaleY(1);
+    /* A brief dark dissolve, not a screen-wide flash on entry or retune. */
+    background: #0b151a;
+    opacity: 0.15;
   }
   100% {
+    background: #0b151a;
     opacity: 0;
   }
 }
@@ -724,7 +724,6 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
   .xmas .tv-game-title {
     font-size: clamp(23px, 6.7cqw, 38px);
     top: 9%;
-    letter-spacing: 0.07em;
   }
   .xmas[data-playing="true"] {
     min-height: max(670px, calc(100svh - 65px));
@@ -930,7 +929,6 @@ body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
 @media (orientation: landscape) and (max-height: 540px) and (max-width: 760px) {
   .xmas[data-playing="true"] .tv-game-title {
     font-size: 15px;
-    letter-spacing: 0.04em;
   }
   .xmas[data-playing="true"] .tv-options {
     gap: 6px;
@@ -1009,7 +1007,6 @@ body[data-snow-road="on"] .xmas .tv-glass {
 body[data-snow-road="on"] .xmas .tv-game-title {
   top: 4%;
   font-size: 36px;
-  letter-spacing: 0.12em;
 }
 body[data-snow-road="on"] .xmas :is(.tv-options, .tv-channel) {
   top: 3%;
