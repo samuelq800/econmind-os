@@ -34,7 +34,7 @@ insert into private.christmas_wishes(author,content,approved) values
 create function public.has_econmind_beta_access() returns boolean language sql stable as
  $$select current_setting('test.beta',true)='yes'$$;
 \ir ../../supabase/migrations/20261220083600_christmas_wishes_direct.sql
-do $begin
+do $rls$begin
  if (select count(*) from pg_class
       where oid in ('private.christmas_tv'::regclass,'private.christmas_wishes'::regclass,'private.christmas_hearts'::regclass)
         and relrowsecurity and not relforcerowsecurity)<>3
@@ -42,7 +42,7 @@ do $begin
       and polname='fixture_christmas_wishes' and not polpermissive
       and pg_get_expr(polqual,polrelid)='false' and pg_get_expr(polwithcheck,polrelid)='false')
  then raise exception 'Christmas RLS changed'; end if;
-end $;
+end $rls$;
 set test.superme='no';
 set test.beta='no';
 set test.uid='00000000-0000-0000-0000-000000000001';
