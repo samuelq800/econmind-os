@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { mobileScene } from "@/lib/christmas-performance";
@@ -6,6 +6,7 @@ import { withBasePath } from "@/lib/base-path";
 import { createSession, initial } from "./highway-session";
 import { HighwayWalk } from "./highway-walk";
 import {
+  deliveryDistance,
   passingTruck,
   glow,
   tubeWidth,
@@ -31,6 +32,7 @@ function nightDrive(
   rig: HTMLImageElement,
   game: ReturnType<typeof createSession> | null,
   onArrive: () => void,
+  gift: boolean,
 ) {
   const mobile = mobileScene();
   if (mobile) {
@@ -119,10 +121,10 @@ function nightDrive(
         height,
       );
     }
-    const z = still ? 12 : (10.7 - time) * 9.5;
+    const z = gift ? deliveryDistance(time) : still ? 12 : (10.7 - time) * 9.5;
     const headlight = clamp(1 - Math.abs(z - 4) / 14) ** 2;
     const tail = clamp(1 - Math.abs(z + 12) / 8) ** 2;
-    if (still || (time > 1 && time < finish))
+    if (still || (time > 1 && (gift || time < finish)))
       passingTruck(
         c,
         vx,
@@ -130,7 +132,11 @@ function nightDrive(
         focal,
         z,
         rig,
-        pose ? -2.06 - pose.x : undefined,
+        gift
+          ? Math.max(-3.65, (-width * 0.224 * z) / focal)
+          : pose
+            ? -2.06 - pose.x
+            : undefined,
         pose?.y,
       );
     if (headlight)
@@ -171,7 +177,7 @@ function nightDrive(
       paint();
       redraw = false;
     }
-    if (!arrived && time >= finish) {
+    if (!arrived && time >= (gift ? 10.6 : finish)) {
       arrived = true;
       onArrive();
     }
@@ -216,11 +222,7 @@ function nightDrive(
         tick(performance.now());
       }
     },
-    skip() {
-      still = true;
-      time = finish;
-      redraw = true;
-    },
+
     replay() {
       still = false;
       arrived = false;
@@ -305,12 +307,17 @@ function Lesson({ close }: { close: () => void }) {
 
 export default function ChristmasRoad({
   close,
+  gift,
+  onDelivered,
   soundOn,
 }: {
+  gift: boolean;
+  onDelivered: () => void;
   close: () => void;
   soundOn: boolean;
 }) {
   const [state, setState] = useState(initial);
+  const delivered = useEffectEvent(onDelivered);
   const [zh] = useState(() => navigator.language.startsWith("zh"));
   const walking =
     state.mode === "playing" ||
@@ -324,7 +331,7 @@ export default function ChristmasRoad({
   const drive = useRef<ReturnType<typeof nightDrive> | null>(null);
   const ring = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<
-    "loading" | "playing" | "ready" | "story" | "failed"
+    "loading" | "playing" | "ready" | "story" | "failed" | "delivery"
   >("loading");
   useEffect(() => {
     let active = true;
@@ -346,7 +353,10 @@ export default function ChristmasRoad({
     let timeout: number | undefined;
     const probe = new Promise<void>((resolve) => {
       if (
-        !matchMedia("(any-pointer: fine)").matches ||
+        gift ||
+        (mobileScene() &&
+          ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ??
+            4) <= 2) ||
         !window.WebGL2RenderingContext
       ) {
         resolve();
@@ -386,6 +396,11 @@ export default function ChristmasRoad({
         document.body.style.setProperty("--tube-width", tubeWidth + "px");
         document.body.style.setProperty("--tube-height", tubeHeight + "px");
         document.body.dataset.snowRoad = "on";
+        if (gift) {
+          const driver = new Image();
+          driver.src = asset("driver");
+          void import("./christmas-delivery");
+        }
         setPhase("playing");
         drive.current = nightDrive(
           back.current!,
@@ -395,7 +410,13 @@ export default function ChristmasRoad({
           imgs[0],
           imgs[3],
           game.current,
-          () => setPhase("ready"),
+          () => {
+            if (gift) {
+              setPhase("delivery");
+              delivered();
+            } else setPhase("ready");
+          },
+          gift,
         );
       })
       .catch(() => {
@@ -418,11 +439,11 @@ export default function ChristmasRoad({
       if (focused instanceof HTMLElement && focused.isConnected)
         focused.focus({ preventScroll: true });
     };
-  }, [soundOn, zh]);
+  }, [soundOn, zh, gift]);
   useEffect(() => {
     game.current?.enable(phase === "ready");
-    drive.current?.pause(walking);
-    if (walking) return;
+    drive.current?.pause(walking || phase === "delivery");
+    if (walking || phase === "delivery") return;
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -455,10 +476,14 @@ export default function ChristmasRoad({
         data-walking={walking}
         role="dialog"
         aria-modal="true"
-        aria-label="Christmas Eve on a snowy highway in Utah"
+        aria-label={
+          gift
+            ? "Christmas delivery"
+            : "Christmas Eve on a snowy highway in Utah"
+        }
       >
         <canvas ref={front} aria-hidden="true" />
-        {phase !== "story" && !walking && (
+        {phase !== "story" && phase !== "delivery" && !walking && (
           <button className="road-return" onClick={close}>
             <ArrowLeft size={17} /> Back to tree
           </button>
@@ -473,11 +498,7 @@ export default function ChristmasRoad({
             Scene unavailable · Return
           </button>
         )}
-        {phase === "playing" && (
-          <button className="road-skip" onClick={() => drive.current?.skip()}>
-            Skip
-          </button>
-        )}
+
         {phase === "ready" && <HighwayWalk game={game} state={state} zh={zh} />}
         {phase === "ready" && !walking && (
           <>

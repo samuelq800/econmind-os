@@ -23,7 +23,14 @@ import { useAuth } from "@/components/auth/auth-provider";
 import ChristmasRoad from "./christmas-road";
 import { ChristmasCamera } from "./christmas-camera";
 import { type Gesture } from "@/lib/christmas-gestures";
-import { drawWish, treeWishes, houseWishes, type Wish } from "@/lib/christmas";
+import {
+  deliveryOpen,
+  christmasMorning,
+  drawWish,
+  treeWishes,
+  houseWishes,
+  type Wish,
+} from "@/lib/christmas";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Scene } from "./christmas-scene";
 import { ChristmasTree } from "./christmas-tree";
@@ -33,6 +40,7 @@ const scriptFont = localFont({
   variable: "--christmas-script",
   preload: false,
 });
+const Delivery = dynamic(() => import("./christmas-delivery"));
 const WishBoard = dynamic(() => import("./christmas-wishes"));
 
 function Pinch() {
@@ -134,6 +142,36 @@ function Television({
   signedIn: boolean;
 }) {
   const [road, setRoad] = useState(false);
+  const [gift, setGift] = useState(false);
+  const [delivered, setDelivered] = useState(false);
+  const [today, setToday] = useState(() => deliveryOpen(Date.now()));
+  function backToTree() {
+    setDelivered(false);
+    setRoad(false);
+  }
+  const [hint, setHint] = useState<"gift" | "road" | null>(() =>
+    deliveryOpen(Date.now()) ? "gift" : null,
+  );
+  const [boxPlaying, setBoxPlaying] = useState(false);
+  const zh = navigator.language.startsWith("zh");
+  useEffect(() => {
+    function onMusic(e: Event) {
+      setBoxPlaying((e as CustomEvent<boolean>).detail);
+    }
+    window.addEventListener("econmind:musicbox", onMusic);
+    const delay = christmasMorning - Date.now();
+    const timer =
+      delay > 0
+        ? window.setTimeout(() => {
+            setToday(true);
+            setHint("gift");
+          }, delay)
+        : undefined;
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("econmind:musicbox", onMusic);
+    };
+  }, []);
   const [crt, setCrt] = useState(true);
   const [playing, setPlaying] = useState(true);
   const [scattered, setScattered] = useState(false);
@@ -180,6 +218,7 @@ function Television({
     const chosen = drawWish(wishes, drawn.current);
     drawn.current.add(chosen.id);
     choose(chosen);
+    setHint(deliveryOpen(Date.now()) ? "gift" : "road");
   }
   function gesture(
     action: Gesture | null,
@@ -219,7 +258,7 @@ function Television({
   useEffect(() => {
     const audio = bells.current?.audio;
     if (!audio) return;
-    if (road) {
+    if (road || boxPlaying) {
       void audio.suspend().catch(() => {});
       return;
     }
@@ -237,7 +276,7 @@ function Television({
       document.removeEventListener("keydown", resume, true);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [music, road]);
+  }, [music, road, boxPlaying]);
   const request = useRef(0);
   const [loading, setLoading] = useState(false);
   async function load() {
@@ -280,6 +319,9 @@ function Television({
     };
   }, [shared]);
   function reveal() {
+    window.dispatchEvent(new Event("econmind:quiet"));
+    setGift(deliveryOpen(Date.now()));
+    setHint(null);
     showScreen();
     setFocus(false);
     setScattered(false);
@@ -318,7 +360,7 @@ function Television({
         }}
         aria-hidden="true"
       />
-      {playing && (
+      {playing && !delivered && (
         <ChristmasTree
           scene={scene}
           wishes={all}
@@ -345,11 +387,44 @@ function Television({
       >
         {playing ? "CH 25" : "CH 24"}
       </button>
-      {road && <ChristmasRoad soundOn={music} close={() => setRoad(false)} />}
+      {road && (
+        <ChristmasRoad
+          gift={gift}
+          soundOn={music}
+          close={backToTree}
+          onDelivered={() => setDelivered(true)}
+        />
+      )}
+      {delivered && <Delivery zh={zh} close={backToTree} />}
+      {hint && playing && !board && !road && (
+        <aside className="em-hint" role="status">
+          <button className="em-hint-action" onClick={reveal}>
+            <Snowflake size={23} />
+            <span>
+              {hint === "gift"
+                ? zh
+                  ? "双手合十，领取你的圣诞礼物！"
+                  : "Bring your palms together to get your Christmas gift!"
+                : zh
+                  ? "双手合十，看看雪夜里有什么。"
+                  : "Bring your palms together for a surprise."}
+              <small>
+                {zh ? "保持一秒，或点这里" : "Hold for a second or tap here"}
+              </small>
+            </span>
+          </button>
+          <button
+            aria-label={zh ? "关闭提示" : "Dismiss tip"}
+            onClick={() => setHint(null)}
+          >
+            <X size={15} />
+          </button>
+        </aside>
+      )}
       <div className="tv-options">
         {playing && !board && (
           <button
-            aria-label="Snowy road"
+            aria-label={today ? "Christmas delivery" : "Snowy road"}
             title="Bring your palms together or click to discover"
             onClick={reveal}
           >
@@ -481,7 +556,7 @@ function Television({
                     Choose a wish
                   </button>
                 </div>
-                {guide && (
+                {guide && !hint && (
                   <small className="gesture-secret">
                     Hold palms together for 1s or tap{" "}
                     <Snowflake size={14} aria-label="the snowflake" /> for a

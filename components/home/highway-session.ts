@@ -42,6 +42,9 @@ export function createSession(
   const state = { ...initial, audio: soundOn };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const keys = new Set<string>();
+  const touch = matchMedia("(any-pointer: coarse)").matches;
+  let stickX = 0,
+    stickY = 0;
   const controller = new AbortController();
   const { signal } = controller;
   let world: ReturnType<typeof makeWorld> | undefined;
@@ -54,7 +57,7 @@ export function createSession(
     elapsed = 0,
     level = 0,
     warmup = 4,
-    ceiling = 3;
+    ceiling = touch ? 0 : 3;
   let x = 4.55,
     z = 9,
     yaw = 0.1,
@@ -67,7 +70,7 @@ export function createSession(
   const gl = canvas.getContext("webgl2", {
     alpha: false,
     antialias: false,
-    powerPreference: "high-performance",
+    powerPreference: touch ? "default" : "high-performance",
   });
   const emit = () => notify({ ...state });
   function freeMouse() {
@@ -109,6 +112,7 @@ export function createSession(
   function changeMode(mode: WalkState["mode"]) {
     state.mode = mode;
     keys.clear();
+    stickX = stickY = 0;
     previous = 0;
     times.length = 0;
     cancelAnimationFrame(frame);
@@ -153,7 +157,7 @@ export function createSession(
     emit();
   }
   function grab() {
-    if (document.pointerLockElement === canvas) return;
+    if (touch || document.pointerLockElement === canvas) return;
     // Browsers can decline capture, e.g. right after Esc. Drag still works.
     try {
       void canvas.requestPointerLock?.()?.catch(() => {});
@@ -180,6 +184,7 @@ export function createSession(
     changeMode("ready");
   }
   function interact() {
+    if (state.mode !== "playing") return;
     if (!targetAt(state.stage, x, z, yaw)?.near) return;
     if (state.audio) audio?.find(state.stage);
     state.line = stops[state.stage].line[lang];
@@ -205,9 +210,13 @@ export function createSession(
       x,
       z,
       yaw,
-      down("KeyW") - down("KeyS"),
-      down("KeyD") - down("KeyA"),
-      (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 5.4 : 2.75) * dt,
+      down("KeyW") - down("KeyS") - stickY,
+      down("KeyD") - down("KeyA") + stickX,
+      (keys.has("ShiftLeft") ||
+      keys.has("ShiftRight") ||
+      Math.hypot(stickX, stickY) > 0.91
+        ? 5.4
+        : 2.75) * dt,
       world!.obstacles,
     );
     const moved = Math.hypot(at.x - x, at.z - z);
@@ -346,10 +355,11 @@ export function createSession(
     }
     if (event.repeat) return;
     if (code === "KeyE") interact();
-    if (code === "KeyF") {
-      state.flash = !state.flash;
-      emit();
-    }
+    if (code === "KeyF") toggleLight();
+  }
+  function toggleLight() {
+    state.flash = !state.flash;
+    emit();
   }
   document.addEventListener(
     "pointerlockchange",
@@ -435,6 +445,18 @@ export function createSession(
     dispose,
     pause,
     replayTV,
+    interact,
+    toggleSound,
+    toggleLight,
+    move(dx: number, dy: number) {
+      if (state.mode === "playing") {
+        stickX = dx;
+        stickY = dy;
+      }
+    },
+    look(dx: number, dy: number) {
+      if (state.mode === "playing") turn(dx * 0.005, dy * 0.005);
+    },
     project,
     enable(value: boolean) {
       enabled = value;

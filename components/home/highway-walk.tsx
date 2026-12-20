@@ -1,8 +1,111 @@
 import type { RefObject } from "react";
-import { ArrowUp, Flashlight, Pause, Volume2, VolumeX } from "lucide-react";
+import { useRef, type PointerEvent } from "react";
+import {
+  Footprints,
+  ArrowUp,
+  Flashlight,
+  Pause,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { stops } from "@/lib/highway-walk";
 import type { createSession, WalkState } from "./highway-session";
 
+type Game = RefObject<ReturnType<typeof createSession> | null>;
+function TouchControls({
+  game,
+  state,
+  zh,
+}: {
+  game: Game;
+  state: WalkState;
+  zh: boolean;
+}) {
+  const look = useRef<{ id: number; x: number; y: number } | null>(null);
+  const stick = useRef<number | null>(null);
+  function aim(e: PointerEvent<HTMLDivElement>) {
+    const p = look.current;
+    if (p?.id !== e.pointerId) return;
+    game.current?.look(e.clientX - p.x, e.clientY - p.y);
+    p.x = e.clientX;
+    p.y = e.clientY;
+  }
+  function move(e: PointerEvent<HTMLDivElement>) {
+    if (e.pointerId !== stick.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - rect.x - rect.width / 2,
+      dy = e.clientY - rect.y - rect.height / 2;
+    const radius = rect.width * 0.32;
+    const len = Math.hypot(dx, dy);
+    const scale = len < 6 ? 0 : 1 / Math.max(len, radius);
+    e.currentTarget.style.setProperty("--dx", dx * scale * radius + "px");
+    e.currentTarget.style.setProperty("--dy", dy * scale * radius + "px");
+    game.current?.move(dx * scale, dy * scale);
+  }
+  return (
+    <div className="walk-touch">
+      <div
+        className="walk-look"
+        onPointerDown={(e) => {
+          if (look.current) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          look.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={aim}
+        onLostPointerCapture={(e) => {
+          if (look.current?.id === e.pointerId) look.current = null;
+        }}
+      />
+      <div
+        className="walk-stick"
+        onPointerDown={(e) => {
+          if (stick.current !== null) return;
+          stick.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          move(e);
+        }}
+        onPointerMove={move}
+        onLostPointerCapture={(e) => {
+          if (stick.current !== e.pointerId) return;
+          stick.current = null;
+          game.current?.move(0, 0);
+          e.currentTarget.style.removeProperty("--dx");
+          e.currentTarget.style.removeProperty("--dy");
+        }}
+      >
+        <span />
+      </div>
+      <div className="walk-actions">
+        <button
+          aria-label={zh ? "声音" : "Sound"}
+          aria-pressed={state.audio}
+          onClick={() => game.current?.toggleSound()}
+        >
+          {state.audio ? <Volume2 /> : <VolumeX />}
+        </button>
+        <button
+          aria-label={zh ? "手电" : "Torch"}
+          aria-pressed={state.flash}
+          onClick={() => game.current?.toggleLight()}
+        >
+          <Flashlight />
+        </button>
+        {state.near && (
+          <button className="walk-use" onClick={() => game.current?.interact()}>
+            {zh ? "调查" : "Inspect"}
+          </button>
+        )}
+      </div>
+      {!state.line && !state.near && state.stage === 0 && (
+        <small>
+          {zh
+            ? "左手移动 · 右手滑动转向"
+            : "Left to move · Swipe right side to look"}
+        </small>
+      )}
+    </div>
+  );
+}
 export function HighwayWalk({
   game,
   state,
@@ -26,7 +129,8 @@ export function HighwayWalk({
           aria-keyshortcuts="W"
           onClick={() => game.current?.start()}
         >
-          W
+          <span>W</span>
+          <Footprints />
         </button>
       )}
       {active && (
@@ -36,11 +140,13 @@ export function HighwayWalk({
           </div>
           {mode === "playing" && (
             <>
+              <TouchControls game={game} state={state} zh={zh} />
               <button
                 className="walk-pause"
+                aria-label={zh ? "暂停" : "Pause"}
                 onClick={() => game.current?.pause()}
               >
-                <Pause size={14} /> Esc
+                <Pause size={14} /> <span>Esc</span>
               </button>
               {objective && (
                 <div className="walk-target" data-near={near}>

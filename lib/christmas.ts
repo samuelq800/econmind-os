@@ -1,4 +1,8 @@
-export const christmasEnd = Date.parse("2026-12-27T00:00:00+08:00");
+export const christmasEnd = Date.parse("2027-01-02T00:00:00+08:00");
+export const christmasMorning = Date.parse("2026-12-25T00:00:00+08:00");
+export function deliveryOpen(time: number) {
+  return time >= christmasMorning && time < christmasEnd;
+}
 export function christmasSeason(time: number) {
   return time >= Date.parse("2026-12-19T00:00:00+08:00") && time < christmasEnd;
 }

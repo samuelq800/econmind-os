@@ -13,12 +13,33 @@ import {
   localWishes,
   storeLocalWishes,
   christmasEnd,
+  deliveryOpen,
   christmasSeason,
   localWishKey,
   readWish,
 } from "@/lib/christmas";
 import { renderScale, framePressure } from "@/lib/christmas-performance";
-import { tubeProjection, tubeWidth, tubeHeight } from "@/lib/christmas-highway";
+import {
+  deliveryDistance,
+  tubeProjection,
+  tubeWidth,
+  tubeHeight,
+} from "@/lib/christmas-highway";
+
+describe("Christmas delivery", () => {
+  it("brakes to a stop in front of the player without driving past", () => {
+    let speed = 9.5;
+    for (let i = 74; i < 128; i++) {
+      const next =
+        (deliveryDistance(i / 10) - deliveryDistance((i + 1) / 10)) * 10;
+      expect(next).toBeGreaterThanOrEqual(0);
+      expect(next).toBeLessThanOrEqual(speed + 1e-8);
+      speed = next;
+    }
+    expect(speed).toBe(0);
+    expect(deliveryDistance(12.8)).toBeCloseTo(8.4);
+  });
+});
 
 describe("Christmas TV projection", () => {
   it.each([
@@ -119,11 +140,19 @@ describe("Christmas TV", () => {
     ]);
     expect(treeWishes([own], [], null)).toEqual([]);
   });
-  it("opens on the 19th in Beijing and closes at midnight after Boxing Day", () => {
+  it("opens on the 19th in Beijing and continues through New Year’s Day", () => {
     expect(christmasSeason(Date.parse("2026-12-18T15:59:59Z"))).toBe(false);
     expect(christmasSeason(Date.parse("2026-12-18T16:00:00Z"))).toBe(true);
     expect(christmasSeason(Date.parse("2026-12-26T15:59:59Z"))).toBe(true);
-    expect(christmasSeason(Date.parse("2026-12-26T16:00:00Z"))).toBe(false);
+    expect(christmasSeason(Date.parse("2026-12-26T16:00:00Z"))).toBe(true);
+    expect(christmasSeason(Date.parse("2027-01-01T15:59:59Z"))).toBe(true);
+    expect(christmasSeason(Date.parse("2027-01-01T16:00:00Z"))).toBe(false);
+  });
+  it("switches entrances at Beijing midnight on Christmas and ends after January 1", () => {
+    expect(deliveryOpen(Date.parse("2026-12-24T15:59:59Z"))).toBe(false);
+    expect(deliveryOpen(Date.parse("2026-12-24T16:00:00Z"))).toBe(true);
+    expect(deliveryOpen(Date.parse("2027-01-01T15:59:59Z"))).toBe(true);
+    expect(deliveryOpen(Date.parse("2027-01-01T16:00:00Z"))).toBe(false);
   });
   it("only reads bounded local text during the event and removes the event key after expiry", () => {
     const storage = {
