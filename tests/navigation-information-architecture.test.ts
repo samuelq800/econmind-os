@@ -126,9 +126,16 @@ describe("Phase 2 information architecture", () => {
     }
   });
 
-  it("places credential management in the account menu after the superme access check", () => {
-    expect(navbar).toContain('client.rpc("is_credential_source_observer")');
-    expect(navbar).toContain('worldSupervisor && user?.id === credentialAdminUserId && <Link href="/admin/credentials"');
-    expect(navbar.indexOf('href="/admin/credentials"')).toBeGreaterThan(navbar.indexOf("Signed in"));
+  it("uses one management entry on desktop and mobile and keeps World separate", () => {
+    expect(navbar.match(/href="\/admin\/center"/g)).toHaveLength(2);
+    expect(navbar).toContain('pageAccessForPath("/admin/center")');
+    expect(navbar).toContain('href="/admin/world"');
+    expect(navbar).toContain('href="/admin/live-world"');
+    expect(navbar).not.toContain("is_credential_source_observer");
+    for (const path of ["credentials", "mail", "governance", "daily-brief", "viewer-invitations"]) {
+      expect(navbar).not.toContain(`href="/admin/${path}"`);
+    }
+    expect(navbar).not.toContain('href="/learn/research/admin"');
+    expect(navbar).not.toContain('href="/competition/admin"');
   });
 });

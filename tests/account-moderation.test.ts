@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const navbar = readFileSync("components/layout/navbar.tsx", "utf8");
+const center = readFileSync("components/admin/management-center.tsx", "utf8");
+const consoleSource = readFileSync("components/admin/account-access-console.tsx", "utf8");
 const provider = readFileSync("components/auth/auth-provider.tsx", "utf8");
 const functionSource = readFileSync("supabase/functions/moderate-account-access/index.ts", "utf8");
 const migration = readFileSync("supabase/migrations/20260831010000_add_reversible_account_suspension.sql", "utf8");
@@ -21,9 +22,9 @@ describe("designated account moderation", () => {
   });
 
   it("shows the console only to the designated administrator and signs suspended users out of the app", () => {
-    expect(navbar).toContain("designatedAccountModerator");
-    expect(navbar).toContain("Account access control");
-    expect(navbar).toContain("account-access-code-stream");
+    expect(center).toContain("designatedAccountModerator && moderating");
+    expect(center).toContain("Account access control");
+    expect(consoleSource).toContain("account-access-code-stream");
     expect(provider).toContain('account_status === "suspended"');
     expect(provider).toContain('select("role,platform_role,account_status,display_name,avatar_url")');
     expect(provider).not.toContain('.select("account_status")');

@@ -42,6 +42,8 @@ export const PAGE_ACCESS_RULES: readonly PageAccessRule[] = [
   // Active-account and action-specific permissions are enforced by its RPCs.
   { path: "/season1", match: "prefix", audience: "account" },
 
+  { path: "/admin/center", audience: "account", appRoles: ["teacher"], platformRoles: ["school_leader", "platform_admin"], roleMatch: "any" },
+
   // Governance work contains account requests and internal notes.
   { path: "/admin/governance", match: "prefix", audience: "account", platformRoles: ["platform_admin"] },
   { path: "/admin/world", audience: "account" },

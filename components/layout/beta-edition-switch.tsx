@@ -23,7 +23,7 @@ async function verifyBetaAccess(userId: string, signal: AbortSignal) {
     if (!client) return false;
     const { data: { session }, error } = await client.auth.getSession();
     if (error || session?.user.id !== userId || signal.aborted) return false;
-    const result = await client.rpc("is_credential_source_observer").abortSignal(signal);
+    const result = await client.rpc("has_econmind_beta_access").abortSignal(signal);
     return !result.error && result.data === true;
   } catch {
     return false;

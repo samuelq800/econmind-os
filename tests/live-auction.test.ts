@@ -21,7 +21,8 @@ describe("Live Auction", () => {
     expect(policy.appRoles).toContain("teacher");
     expect(policy.roleMatch).toBe("any");
     expect(shell).toContain('pathname === "/live-auction"');
-    expect(navbar).toContain('href="/admin/live-auction"');
+    expect(navbar).not.toContain('href="/admin/live-auction"');
+    expect(navbar).toContain('href="/admin/center"');
     expect(service).toContain('storageKey: "econmind-live-auction-session"');
     expect(service).toContain('econmind_session_scope: "live_auction"');
   });

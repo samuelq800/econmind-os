@@ -3,16 +3,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Award, BookOpen, ChevronDown, ClipboardCheck, Cloud, Eye, Gamepad2, Gavel, GraduationCap, KeyRound, LoaderCircle, LogIn, LogOut, Mail, Menu, Moon, ShieldCheck, Sun, UserRound, X } from "lucide-react";
+import { BookOpen, ChevronDown, Cloud, Eye, Gamepad2, GraduationCap, LayoutGrid, LogIn, LogOut, Menu, Moon, Sun, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { GlobalSearch } from "@/components/layout/global-search";
-import { getDesignatedAccountAccessStatus, setDesignatedAccountAccess } from "@/lib/supabase/account-moderation";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { hasRequiredPageRole, pageAccessForPath } from "@/lib/platform/access-control";
 import { availableNavigationSections, isNavigationSectionActive } from "@/lib/platform/feature-flags";
 import { canHostLiveSession } from "@/lib/platform/live-session-access";
 import { withBasePath } from "@/lib/base-path";
-import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
 import { BetaEditionSwitch, useBetaEdition } from "./beta-edition-switch";
 import { BetaEntry } from "./beta-entry";
 import { useTheme } from "./theme-provider";
@@ -20,28 +18,21 @@ import { getWorldAdministrationRole } from "@/lib/supabase/season1-world-adminis
 
 const navigationSections = availableNavigationSections();
 const compactDesktopSectionIds = new Set(["home", "explore", "learn", "lab", "simulation", "league", "world", "season1", "competition", "activity-archive"]);
-const DESIGNATED_ACCOUNT_MODERATOR_ID = "ffc87a95-f535-4781-9c2d-c2fac962ea9e";
 
 export function Navbar() {
   const path = usePathname() ?? "/";
   const { theme, toggleTheme, ready } = useTheme();
-  const memorial = useMemorialMode();
   const { user, profileDisplayName, role, platformRole, worldSupervisor, viewerAccess, viewerLoading, loading, roleLoading, profileError, openAuth, signOut, endViewerSession } = useAuth();
   const [open, setOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [worldAdministrationUser, setWorldAdministrationUser] = useState<string | null>(null);
-  const [credentialAdminUserId, setCredentialAdminUserId] = useState<string | null>(null);
   const [openSection, setOpenSection] = useState<string | null>(null);
-  const [moderationOpen, setModerationOpen] = useState(false);
-  const [moderationLoading, setModerationLoading] = useState(false);
-  const [moderationBusy, setModerationBusy] = useState(false);
-  const [targetSuspended, setTargetSuspended] = useState(false);
-  const [moderationMessage, setModerationMessage] = useState("");
   const links = navigationSections;
   const compactDesktopLinks = links.filter((section) => compactDesktopSectionIds.has(section.id));
   const compactOverflowLinks = links.filter((section) => !compactDesktopSectionIds.has(section.id));
-  const designatedAccountModerator = user?.id === DESIGNATED_ACCOUNT_MODERATOR_ID && worldSupervisor;
+  const canManage = user && !loading && !roleLoading && !profileError && !viewerAccess && !viewerLoading &&
+    hasRequiredPageRole(pageAccessForPath("/admin/center"), role, platformRole);
   const liveSessionHost = canHostLiveSession(role, platformRole);
   const accountName = profileDisplayName || "My account";
   const mayOpenWorldAdministration = !!user && !roleLoading && !profileError &&
@@ -58,20 +49,8 @@ export function Navbar() {
     return () => { active = false; };
   }, [user, roleLoading, profileError, worldSupervisor, open, accountOpen]);
   const betaCandidateId = !loading && !viewerLoading && !viewerAccess && !roleLoading && !profileError &&
-    platformRole === "platform_admin" ? user?.id : undefined;
+    user && !user.is_anonymous ? user.id : undefined;
   const betaEdition = useBetaEdition(betaCandidateId, accountOpen || open);
-
-  useEffect(() => {
-    const id = user?.id;
-    if (!accountOpen || !id || !worldSupervisor) return;
-    const client = getSupabaseBrowserClient();
-    if (!client) return;
-    let active = true;
-    void Promise.resolve(client.rpc("is_credential_source_observer")).then(({ data, error }) => {
-      if (active) setCredentialAdminUserId(!error && data === true ? id : null);
-    }).catch(() => { if (active) setCredentialAdminUserId(null); });
-    return () => { active = false; };
-  }, [accountOpen, user?.id, worldSupervisor]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,38 +70,6 @@ export function Navbar() {
       window.removeEventListener("resize", closeOnDesktop);
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!moderationOpen) return;
-    let active = true;
-    void getDesignatedAccountAccessStatus()
-      .then((state) => { if (active) setTargetSuspended(state.suspended); })
-      .catch((caught) => { if (active) setModerationMessage(caught instanceof Error ? caught.message : "Account access control is unavailable."); })
-      .finally(() => { if (active) setModerationLoading(false); });
-    return () => { active = false; };
-  }, [moderationOpen]);
-
-  const openAccountAccessControl = () => {
-    setAccountOpen(false);
-    setModerationLoading(true);
-    setModerationMessage("");
-    setModerationOpen(true);
-  };
-
-  const updateTargetAccess = async (suspended: boolean) => {
-    if (moderationBusy) return;
-    setModerationBusy(true);
-    setModerationMessage("");
-    try {
-      const state = await setDesignatedAccountAccess(suspended);
-      setTargetSuspended(state.suspended);
-      setModerationMessage(state.suspended ? "Account access is suspended." : "Account access has been restored.");
-    } catch (caught) {
-      setModerationMessage(caught instanceof Error ? caught.message : "Account access could not be updated.");
-    } finally {
-      setModerationBusy(false);
-    }
-  };
 
   // Live World and Live Auction are event-only surfaces. They deliberately have no bridge back
   // into the normal application navigation or account controls.
@@ -199,7 +146,7 @@ export function Navbar() {
               <button
                 type="button"
                 aria-label={`Open account menu for ${accountName}`}
-                onClick={() => { setCredentialAdminUserId(null); setAccountOpen((current) => !current); }}
+                onClick={() => setAccountOpen((current) => !current)}
                 className="flex h-9 max-w-48 items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-xs font-bold"
               >
                 <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]"><UserRound size={12} /></span>
@@ -249,27 +196,13 @@ export function Navbar() {
                 {role === "professor" && <Link href="/professor" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]">
                   <GraduationCap size={14} /> Professor Studio
                 </Link>}
-                {role === "teacher" && (
-                  <Link href="/admin/daily-brief" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]">
-                    <ClipboardCheck size={14} /> Review Daily Brief
+                {canManage && (
+                  <Link href="/admin/center" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]">
+                    <LayoutGrid size={14} /> Management Center
                   </Link>
                 )}
-                {worldSupervisor && <Link href="/admin/viewer-invitations" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><KeyRound size={14} /> Viewing invitations</Link>}
-                {worldSupervisor && <Link href="/admin/governance" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><ShieldCheck size={14} /> Governance requests</Link>}
-                {worldSupervisor && <Link href="/admin/mail" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Mail size={14} /> Mail Terminal</Link>}
-                {worldSupervisor && user?.id === credentialAdminUserId && <div className="px-3 py-2">
-                  <button type="button" disabled={memorial.busy} aria-pressed={memorial.enabled} onClick={() => void memorial.toggle()} className="flex w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-xs font-semibold text-[var(--accent)] disabled:opacity-50">
-                    <span>Memorial mode</span><span>{memorial.enabled ? "On" : "Off"}</span>
-                  </button>
-                  {memorial.error && <p role="alert" className="mt-1 text-xs text-[var(--red)]">{memorial.error}</p>}
-                </div>}
-                {worldSupervisor && user?.id === credentialAdminUserId && <Link href="/admin/credentials" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Award size={14} /> Credential Management</Link>}
                 {mayOpenWorldAdministration && <Link href="/admin/world" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gamepad2 size={14} /> World Administration Center</Link>}
                 {liveSessionHost && <Link href="/admin/live-world" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gamepad2 size={14} /> Live World rooms</Link>}
-                {liveSessionHost && <Link href="/admin/live-auction" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><Gavel size={14} /> Live Auction rooms</Link>}
-                {worldSupervisor && <Link href="/learn/research/admin" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><ShieldCheck size={14} /> Research Submissions</Link>}
-                {worldSupervisor && <Link href="/competition/admin" onClick={() => setAccountOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"><ShieldCheck size={14} /> Competition Matching</Link>}
-                {designatedAccountModerator && <button type="button" onClick={openAccountAccessControl} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-[#2f6dff] hover:bg-[#e7efff]"><ShieldCheck size={14} /> Account access control</button>}
                 <button
                   type="button"
                   onClick={() => { setAccountOpen(false); if (viewerAccess) endViewerSession(); else void signOut(); }}
@@ -318,9 +251,9 @@ export function Navbar() {
             <div className="mt-7 border-t border-[var(--line)] pt-4">
               <p className="px-2 pb-2 text-[11px] font-extrabold uppercase tracking-[.18em] text-[var(--ink-faint)]">Account</p>
               <BetaEditionSwitch {...betaEdition} />
-              {role === "teacher" && (
-                <Link href="/admin/daily-brief" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--accent)]">
-                  <ClipboardCheck size={15} /> Review Daily Brief
+              {canManage && (
+                <Link href="/admin/center" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold text-[var(--accent)]">
+                  <LayoutGrid size={15} /> Management Center
                 </Link>
               )}
               {role === "professor" && (
@@ -349,28 +282,6 @@ export function Navbar() {
         <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="hidden flex-1 bg-black/55 sm:block" />
       </div>
     )}
-    {moderationOpen && <AccountAccessConsole suspended={targetSuspended} loading={moderationLoading} busy={moderationBusy} message={moderationMessage} onClose={() => setModerationOpen(false)} onChange={updateTargetAccess} />}
     </>
   );
-}
-
-function AccountAccessConsole({ suspended, loading, busy, message, onClose, onChange }: { suspended: boolean; loading: boolean; busy: boolean; message: string; onClose: () => void; onChange: (suspended: boolean) => Promise<void> }) {
-  const stream = ["01001000 01100001 01110010 01101101 01101111 01101110 01101001 01111010 01100101", "ACCESS::CONTROL  AUTH::VERIFIED  POLICY::REVERSIBLE", "01100001 01100011 01100011 01100101 01110011 01110011 00101101 01101100 01101111 01100011 01101011", "SUPABASE::AUTH  SESSION::REVOKE  AUDIT::WRITE"];
-  return <div className="fixed inset-0 z-[100] grid place-items-center bg-[#020617]/95 p-5 text-blue-100" role="dialog" aria-modal="true" aria-label="Account access control">
-    <div className="account-access-code-rain" aria-hidden="true">{Array.from({ length: 11 }, (_, index) => <span key={index} className="account-access-code-stream" style={{ left: `${index * 10 + 2}%`, animationDelay: `${-index * 1.15}s` }}>{stream[index % stream.length]}<br />{stream[(index + 1) % stream.length]}<br />{stream[(index + 2) % stream.length]}</span>)}</div>
-    <section className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-blue-400/45 bg-[#06112b]/95 shadow-[0_0_80px_rgba(37,99,235,.32)]">
-      <div className="flex items-center justify-between border-b border-blue-300/25 bg-blue-500/10 px-5 py-3 font-mono text-[10px] font-bold tracking-[.2em] text-blue-200"><span>ECONMIND // ACCOUNT ACCESS CONSOLE</span><button type="button" onClick={onClose} className="rounded p-1 text-blue-100 hover:bg-blue-300/15" aria-label="Close account access control"><X size={16} /></button></div>
-      <div className="p-6 sm:p-8">
-        <p className="font-mono text-[10px] font-bold tracking-[.22em] text-cyan-300">DESIGNATED ACCOUNT · REVERSIBLE CONTROL</p>
-        <h2 className="mt-3 text-3xl font-bold tracking-[-.04em] text-white">{loading ? "Checking access state…" : suspended ? "Access suspended" : "Access active"}</h2>
-        <p className="mt-3 max-w-lg text-sm leading-6 text-blue-100/75">This control affects the designated account only. Every change is recorded and can be reversed here.</p>
-        <div className="mt-6 rounded-xl border border-blue-300/25 bg-black/30 p-4 font-mono text-xs leading-6 text-blue-200"><p>&gt; identity: designated account</p><p>&gt; status: {loading ? "QUERYING" : suspended ? "SUSPENDED" : "ACTIVE"}</p><p>&gt; audit trail: ENABLED</p></div>
-        {message && <p role="status" className="mt-4 rounded-lg border border-blue-300/25 bg-blue-400/10 px-4 py-3 text-sm text-blue-100">{message}</p>}
-        <div className="mt-7 flex flex-wrap gap-3">
-          {loading ? <span className="inline-flex items-center gap-2 rounded-lg border border-blue-300/30 px-4 py-2.5 text-sm font-semibold text-blue-100"><LoaderCircle className="animate-spin" size={16} /> Checking…</span> : suspended ? <button type="button" disabled={busy} onClick={() => void onChange(false)} className="rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-bold text-[#06112b] hover:bg-cyan-200 disabled:opacity-50">{busy ? "Restoring…" : "Restore account access"}</button> : <button type="button" disabled={busy} onClick={() => void onChange(true)} className="rounded-lg border border-blue-300/45 bg-blue-500/20 px-4 py-2.5 text-sm font-bold text-blue-50 hover:bg-blue-500/30 disabled:opacity-50">{busy ? "Suspending…" : "Suspend account access"}</button>}
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-blue-300/25 px-4 py-2.5 text-sm font-semibold text-blue-100 hover:bg-blue-300/10">Close</button>
-        </div>
-      </div>
-    </section>
-  </div>;
 }

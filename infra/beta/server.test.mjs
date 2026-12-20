@@ -4,8 +4,8 @@ import test from "node:test";
 import { createBetaServer } from "./server.mjs";
 
 const siteOrigin = "http://localhost:3092";
-const authorized = new Set(["superme-one", "superme-two"]);
-const valid = new Set([...authorized, "ordinary-admin", "regular-user", "inactive-superme"]);
+const authorized = new Set(["superme-one", "superme-two", "beta-member", "beta-admin"]);
+const valid = new Set([...authorized, "ordinary-admin", "regular-user", "inactive-superme", "inactive-beta-member"]);
 let authorityUnavailable = false;
 let time = 0;
 
@@ -16,7 +16,7 @@ async function authority(url, { headers, method, body, cache }) {
   if (url.endsWith("/auth/v1/user")) {
     return valid.has(token) ? Response.json({ id: token }) : new Response(null, { status: 401 });
   }
-  assert.equal(url, "https://supabase.invalid/rest/v1/rpc/is_credential_source_observer");
+  assert.equal(url, "https://supabase.invalid/rest/v1/rpc/has_econmind_beta_access");
   assert.equal(method, "POST");
   assert.deepEqual(JSON.parse(body), {});
   if (authorityUnavailable) throw new Error("authority unavailable");
@@ -53,9 +53,9 @@ async function verifyDenied(base, headers = {}) {
   }
 }
 
-test("only active superme can open the protected page and API", async (t) => {
+test("active SuperMe and explicitly granted accounts can open the protected page and API", async (t) => {
   const base = await start(t);
-  for (const account of ["superme-one", "superme-two"]) {
+  for (const account of authorized) {
     const check = await exchange(base, account, { check: true });
     assert.equal(check.status, 204);
     assert.equal(check.headers.get("Set-Cookie"), null);
@@ -83,7 +83,7 @@ test("only active superme can open the protected page and API", async (t) => {
 
 test("ordinary roles, inactive superme, forged tokens or cookie and cross-origin requests are denied", async (t) => {
   const base = await start(t);
-  for (const account of ["ordinary-admin", "regular-user", "inactive-superme", "unverified", "forged"]) {
+  for (const account of ["ordinary-admin", "regular-user", "inactive-superme", "inactive-beta-member", "unverified", "forged"]) {
     for (const check of [false, true]) {
       const response = await exchange(base, account, { check });
       assert.equal(response.status, 404);
