@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { advance, assessFrames, stops, targetAt } from "@/lib/highway-walk";
+import {
+  createSession,
+  initial,
+  type WalkState,
+} from "@/components/home/highway-session";
+
+const render = vi.hoisted(() => vi.fn());
+const dispose = vi.hoisted(() => vi.fn());
+vi.mock("@/components/home/highway-world", () => ({
+  makeWorld: () => ({ render, dispose, resize: vi.fn(), obstacles: [] }),
+}));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+async function walk() {
+  const wnd = new EventTarget(),
+    doc = new EventTarget();
+  vi.stubGlobal("window", wnd);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal(
+    "Image",
+    class {
+      async decode() {}
+    },
+  );
+  let frame: FrameRequestCallback | undefined,
+    now = 0;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+    frame = cb;
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frame = undefined;
+  });
+  const canvas = Object.assign(new EventTarget(), {
+    focus: vi.fn(),
+    getContext: () => ({ getExtension: () => null }),
+  });
+  let view: WalkState = initial;
+  const session = createSession(
+    canvas as unknown as HTMLCanvasElement,
+    0,
+    false,
+    (state) => {
+      view = state;
+    },
+  );
+  await vi.dynamicImportSettled();
+  function frames(count: number, ms = 16) {
+    for (let i = 0; i < count; i++) {
+      const next = frame;
+      frame = undefined;
+      next?.((now += ms));
+    }
+  }
+  const key = (code: string, type = "keydown") =>
+    wnd.dispatchEvent(Object.assign(new Event(type), { code }));
+  return { frames, key, canvas, session, wnd, view: () => view };
+}
+
+describe("Mile 25", () => {
+  it("uses frame pacing, tolerates isolated stalls and steps down before exiting", () => {
+    expect(assessFrames([215, ...Array(17).fill(16)], 0, true)).toBe(1);
+    expect(assessFrames(Array(18).fill(33), 0, true)).toBe(0);
+    expect(assessFrames(Array(18).fill(78), 2, false)).toBe(1);
+    expect(assessFrames(Array(18).fill(78), 0, false)).toBe(-1);
+  });
+  it("never enables a slow scene and releases its resources", async () => {
+    const run = await walk();
+    run.frames(25, 80);
+    run.key("KeyW");
+    expect(run.view().mode).toBe("unavailable");
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it("allows diagonal motion without a speed boost, slides at the cabin and stays in bounds", () => {
+    const diagonal = advance(0, 0, 0, 1, 1, 1, []);
+    expect(Math.hypot(diagonal.x, diagonal.z)).toBeCloseTo(1);
+    const wall = advance(10, -61.7, 0, 1, 1, 0.3, [
+      { x: 10, z: -64, rx: 2.25, rz: 2 },
+    ]);
+    expect(wall.x).toBeGreaterThan(10);
+    expect(wall.z).toBe(-61.7);
+    expect(advance(23, 28, 0, -1, 1, 0.3, [])).toEqual({ x: 23, z: 28 });
+    expect(targetAt(0, 6, -6, Math.PI)?.near).toBe(false);
+  });
+  it("only enters on W, pauses on blur, clears held keys and handles context loss", async () => {
+    const run = await walk();
+    run.frames(30);
+    for (const key of ["KeyA", "KeyS", "KeyD"]) run.key(key);
+    expect(run.view().mode).toBe("ready");
+    run.key("KeyW");
+    run.frames(80);
+    expect(run.view().distance).toBeLessThan(17);
+    run.wnd.dispatchEvent(new Event("blur"));
+    expect(run.view().mode).toBe("paused");
+    const distance = run.view().distance;
+    run.session.start();
+    run.frames(60);
+    expect(run.view().distance).toBe(distance);
+    run.canvas.dispatchEvent(new Event("webglcontextlost"));
+    expect(run.view().mode).toBe("unavailable");
+    run.session.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it("requires a nearby clue at each step and finishes back at the television", async () => {
+    const run = await walk();
+    run.frames(26);
+    run.session.start();
+    run.frames(2);
+    run.key("KeyE");
+    expect(run.view().stage).toBe(0);
+    for (const [i, stop] of stops.entries()) {
+      const [, x, z, yaw] = render.mock.lastCall!;
+      const angle = Math.atan2(stop.x - x, z - stop.z) + yaw;
+      // Aim with the keyboard when pointer lock isn't available.
+      const turn = angle > 0 ? "ArrowRight" : "ArrowLeft";
+      run.key(turn);
+      run.frames(Math.round(Math.abs(angle) / (0.016 * 1.75)));
+      run.key(turn, "keyup");
+      run.key("KeyW");
+      for (let j = 0; j < 1900 && !run.view().near; j++) run.frames(1);
+      run.key("KeyW", "keyup");
+      expect(run.view().near).toBe(true);
+      run.key("KeyE");
+      expect(run.view().stage).toBe(i + 1);
+      run.frames(1);
+    }
+    expect(run.view().mode).toBe("ended");
+    run.session.leave();
+    expect(run.view().stage).toBe(0);
+    run.session.dispose();
+  });
+});

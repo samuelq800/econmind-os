@@ -1232,6 +1232,229 @@ body[data-snow-road="on"] .road-back {
   padding: 12px 24px;
   bottom: 12%;
 }
+.road-hud .walk-enter {
+  position: absolute;
+  bottom: 4%;
+  right: 4%;
+  width: 46px;
+  height: 46px;
+  justify-content: center;
+  padding: 0;
+  font:
+    600 22px/1 "Courier New",
+    monospace;
+  color: #fff0c9;
+  background: linear-gradient(#172138ca, #0a1324df);
+  border: 1px solid #f2dbacc4;
+  border-radius: 7px;
+  box-shadow:
+    inset 0 -3px 0 #f2dbac42,
+    0 5px 24px #04091960;
+  animation: road-fade 0.7s both;
+}
+.road-hud .walk-enter:hover,
+.road-hud .walk-enter:focus-visible,
+.walk-stop button:hover {
+  background: #ffe1a3;
+  color: #0a1324;
+}
+.road-hud kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  min-height: 22px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font:
+    600 13px/1.1 "Courier New",
+    monospace;
+  border: 1px solid #fff1c58a;
+  background: #0a132380;
+  color: #ffe6ac;
+}
+.road-hud canvas.walk-world {
+  opacity: 0;
+  outline: none;
+}
+.road-hud canvas.walk-world[data-active="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: grab;
+  transition: opacity 0.65s;
+}
+.walk-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-shadow:
+    0 1px 5px #000,
+    0 2px 12px #020408;
+  background:
+    radial-gradient(ellipse at center, transparent 48%, #01061959 100%),
+    linear-gradient(#0308168a, transparent 17% 79%, #030816b8);
+  color: #fff4db;
+}
+.walk-overlay button {
+  pointer-events: auto;
+}
+.walk-location,
+.walk-pause,
+.walk-target,
+.walk-controls,
+.walk-controls span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.walk-location,
+.walk-pause,
+.walk-target {
+  position: absolute;
+  top: 4%;
+  height: 44px;
+}
+.walk-location,
+.walk-stop small {
+  font:
+    600 13px/1.25 "Courier New",
+    monospace;
+  letter-spacing: 0.18em;
+  color: #ffe6b9;
+}
+.walk-location {
+  left: 4%;
+}
+.walk-location i {
+  width: 26px;
+  height: 1px;
+  background: #fff0cd88;
+}
+.walk-pause {
+  right: 4%;
+}
+.walk-target {
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(15px, 1.4vw, 21px);
+  white-space: nowrap;
+}
+.walk-target small {
+  font: 13px monospace;
+  color: #f5d09a;
+}
+.walk-target svg {
+  color: #ffd48d;
+}
+.walk-target[data-near="true"] {
+  top: 58%;
+  background: #050e1edb;
+  padding: 0 16px;
+  border-radius: 4px;
+}
+.walk-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff9decc;
+  box-shadow: 0 0 3px black;
+}
+.walk-controls,
+.walk-voice {
+  position: absolute;
+  bottom: 4%;
+  width: 100%;
+  padding: 0 4%;
+  text-align: center;
+  font-size: 14px;
+}
+.walk-controls {
+  column-gap: clamp(10px, 2.3vw, 36px);
+  flex-wrap: wrap;
+}
+.walk-voice {
+  bottom: 14%;
+  padding: 0 16%;
+  font-size: clamp(17px, 1.45vw, 24px);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+.walk-controls [data-on="true"] {
+  color: #ffda8c;
+}
+.walk-stop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  background: #0208169e;
+  pointer-events: auto;
+}
+.walk-stop h2 {
+  font:
+    italic clamp(36px, 5vw, 76px) Georgia,
+    serif;
+  margin: 12px 0 22px;
+}
+.walk-stop button {
+  font-size: 18px;
+  padding: 4px 16px;
+}
+.walk-stop p {
+  width: min(86%, 520px);
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.65;
+  margin-bottom: 24px;
+  text-wrap: balance;
+}
+.walk-stop[data-ended="true"] {
+  background: linear-gradient(transparent 52%, #020611eb);
+  align-content: end;
+  padding-bottom: 3vh;
+}
+.walk-stop[data-ended="true"] small {
+  display: none;
+}
+.walk-stop[data-ended="true"] h2 {
+  font-size: clamp(22px, 4.6vh, 42px);
+  margin: 0 0 1vh;
+}
+.walk-stop[data-ended="true"] p {
+  width: min(86%, 740px);
+  font-size: clamp(14px, 2.3vh, 19px);
+  margin: 0 0 1vh;
+}
+@media (max-width: 760px) {
+  .walk-location,
+  .road-hud:has(.walk-enter) .road-caption {
+    display: none;
+  }
+  .walk-controls {
+    font-size: 12px;
+  }
+  .walk-target {
+    left: 4%;
+    transform: none;
+  }
+  .walk-voice {
+    bottom: 21%;
+    padding: 0 8%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .road-hud .walk-enter {
+    animation: none;
+  }
+  .road-hud canvas.walk-world[data-active="true"] {
+    transition: none;
+  }
+}
 .road-ring {
   position: absolute;
   left: 30%;

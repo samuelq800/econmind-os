@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { mobileScene } from "@/lib/christmas-performance";
 import { withBasePath } from "@/lib/base-path";
+import { HighwayWalk } from "./highway-walk";
 import {
   passingTruck,
   glow,
@@ -37,6 +38,7 @@ function nightDrive(
   const c = back.getContext("2d", { alpha: false })!;
   const s = front.getContext("2d")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let paused = false;
   let width = 0,
     height = 0,
     frame = 0,
@@ -176,6 +178,15 @@ function nightDrive(
   resize();
   tick(performance.now());
   return {
+    pause(value: boolean) {
+      if (value === paused) return;
+      paused = value;
+      cancelAnimationFrame(frame);
+      if (!paused) {
+        last = 0;
+        tick(performance.now());
+      }
+    },
     skip() {
       still = true;
       time = finish;
@@ -263,7 +274,14 @@ function Lesson({ close }: { close: () => void }) {
   );
 }
 
-export default function ChristmasRoad({ close }: { close: () => void }) {
+export default function ChristmasRoad({
+  close,
+  soundOn,
+}: {
+  close: () => void;
+  soundOn: boolean;
+}) {
+  const [walking, setWalking] = useState(false);
   const back = useRef<HTMLCanvasElement>(null),
     front = useRef<HTMLCanvasElement>(null),
     receiver = useRef<HTMLDivElement>(null);
@@ -325,6 +343,8 @@ export default function ChristmasRoad({ close }: { close: () => void }) {
     };
   }, []);
   useEffect(() => {
+    drive.current?.pause(walking);
+    if (walking) return;
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -335,7 +355,7 @@ export default function ChristmasRoad({ close }: { close: () => void }) {
     window.addEventListener("keydown", escape);
     if (phase === "ready") ring.current?.focus({ preventScroll: true });
     return () => window.removeEventListener("keydown", escape);
-  }, [phase, close]);
+  }, [phase, close, walking]);
   return createPortal(
     <>
       <div className="road-back" aria-hidden="true">
@@ -353,7 +373,7 @@ export default function ChristmasRoad({ close }: { close: () => void }) {
         aria-label="Christmas Eve on a snowy highway in Utah"
       >
         <canvas ref={front} aria-hidden="true" />
-        {phase !== "story" && (
+        {phase !== "story" && !walking && (
           <button className="road-return" onClick={close}>
             <ArrowLeft size={17} /> Back to tree
           </button>
@@ -374,6 +394,9 @@ export default function ChristmasRoad({ close }: { close: () => void }) {
           </button>
         )}
         {phase === "ready" && (
+          <HighwayWalk onWalking={setWalking} soundOn={soundOn} />
+        )}
+        {phase === "ready" && !walking && (
           <>
             <button
               className="road-skip"

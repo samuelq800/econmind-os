@@ -60,11 +60,13 @@ function Pinch() {
 
 function startBells() {
   const audio = new AudioContext();
+  let stopped = false;
   const phrase = [
     0, 4, 7, 12, 11, 7, 4, 2, 5, 9, 12, 14, 12, 9, 7, 4, 0, 7, 11, 12, 16, 12,
     11, 7, 5, 9, 7, 4, 2, 4, 0,
   ];
   function play() {
+    if (stopped) return;
     phrase.forEach((note, i) => {
       const start = audio.currentTime + i * 0.42;
       const tone = audio.createOscillator(),
@@ -78,14 +80,20 @@ function startBells() {
       volume.gain.exponentialRampToValueAtTime(0.0001, start + 1.9);
       tone.connect(volume).connect(audio.destination);
       tone.start(start);
-      tone.stop(start + 2);
+      // The audio clock pauses on the highway. A wall timer would queue
+      // multiple copies of the melody while the player is away.
+      const last = i === phrase.length - 1;
+      if (last) tone.onended = play;
+      tone.stop(start + (last ? 2.4 : 2));
     });
   }
   play();
-  const timer = window.setInterval(play, 15000);
-  return () => {
-    window.clearInterval(timer);
-    void audio.close();
+  return {
+    audio,
+    stop() {
+      stopped = true;
+      void audio.close();
+    },
   };
 }
 
@@ -145,7 +153,7 @@ function Television({
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   const [music, setMusic] = useState(false);
-  const stop = useRef<(() => void) | null>(null);
+  const bells = useRef<ReturnType<typeof startBells> | null>(null);
   const [wishes, setWishes] = useState<Wish[]>([]);
   const all = [...wishes, ...houseWishes];
   const wish = all.find((w) => w.id === selected?.id);
@@ -200,14 +208,18 @@ function Television({
     }
   }
   const [offline, setOffline] = useState(false);
-  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => () => bells.current?.stop(), []);
+  useEffect(() => {
+    if (road) void bells.current?.audio.suspend();
+    else void bells.current?.audio.resume();
+  }, [road]);
   function sound() {
-    if (stop.current) {
-      stop.current();
-      stop.current = null;
+    if (bells.current) {
+      bells.current.stop();
+      bells.current = null;
       setMusic(false);
     } else {
-      stop.current = startBells();
+      bells.current = startBells();
       setMusic(true);
     }
   }
@@ -317,7 +329,7 @@ function Television({
       >
         {playing ? "CH 25" : "CH 24"}
       </button>
-      {road && <ChristmasRoad close={() => setRoad(false)} />}
+      {road && <ChristmasRoad soundOn={music} close={() => setRoad(false)} />}
       <div className="tv-options">
         {playing && !board && (
           <button
