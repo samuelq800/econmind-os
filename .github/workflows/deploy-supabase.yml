@@ -4,6 +4,12 @@ run-name: Supabase backend · migrations=${{ inputs.apply_migrations }} · funct
 on:
   workflow_dispatch:
     inputs:
+      christmas_wishes:
+        description: Check Christmas wishes, or select 20261219000000 to publish only that migration
+        required: true
+        type: choice
+        default: "off"
+        options: ["off", check, "20261219000000"]
       world_launch:
         description: Check or apply only the World launch decision migration
         required: true
@@ -49,7 +55,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.country_registration == 'off' && inputs.world_launch == 'off' }}
+    if: ${{ inputs.christmas_wishes == 'off' && inputs.country_registration == 'off' && inputs.world_launch == 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -92,7 +98,7 @@ jobs:
           supabase functions deploy brevo-mail-events --project-ref "$SUPABASE_PROJECT_REF"
 
   season1-country-registration:
-    if: ${{ inputs.country_registration != 'off' && inputs.world_launch == 'off' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.christmas_wishes == 'off' && inputs.country_registration != 'off' && inputs.world_launch == 'off' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -112,11 +118,11 @@ jobs:
       - name: Check or publish the exact registration migration
         run: node scripts/publish-season1-country-registration.mjs
       - name: Inspect seven historical migration statement fingerprints
-        if: ${{ inputs.country_registration == 'check' && !cancelled() && steps.checkout.outcome == 'success' && !inputs.apply_migrations && !inputs.deploy_workers && !inputs.apply_auth_config }}
+        if: ${{ inputs.christmas_wishes == 'off' && inputs.country_registration == 'check' && !cancelled() && steps.checkout.outcome == 'success' && !inputs.apply_migrations && !inputs.deploy_workers && !inputs.apply_auth_config }}
         run: node scripts/check-legacy-migration-evidence.mjs
 
   season1-world-launch:
-    if: ${{ inputs.world_launch != 'off' }}
+    if: ${{ inputs.christmas_wishes == 'off' && inputs.world_launch != 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -138,3 +144,24 @@ jobs:
           WORLD_LAUNCH_RELEASE_MODE: ${{ inputs.world_launch }}
           WORLD_LAUNCH_RELEASE_CONFIRMATION: ${{ inputs.world_launch_confirmation }}
         run: node scripts/publish-season1-world-launch.mjs
+
+  christmas-wishes:
+    if: ${{ inputs.christmas_wishes != 'off' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require main and an isolated Christmas release
+        if: ${{ github.ref != 'refs/heads/main' || inputs.world_launch != 'off' || inputs.country_registration != 'off' || inputs.apply_migrations || inputs.deploy_workers || inputs.apply_auth_config }}
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - name: Verify or publish only the reviewed Christmas migration
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          CHRISTMAS_WISHES: ${{ inputs.christmas_wishes }}
+        run: node scripts/publish-christmas-wishes.mjs
