@@ -1,0 +1,1616 @@
+body[data-christmas="on"],
+body[data-christmas="on"] .visual-pilot {
+  --canvas: #f7f2e6;
+  --surface: #fffaf0;
+  --surface-subtle: #efe7d7;
+  --surface-strong: #e8dbc1;
+  --ink: #173b31;
+  --ink-muted: #496258;
+  --ink-faint: #666858;
+  --accent: #a32529;
+  --accent-strong: #801422;
+  --accent-soft: #fae4db;
+  --line: #ded4bc;
+  --line-strong: #b6a987;
+  --pilot-gold: #8c5d20;
+  --on-accent: #fffaf0;
+  color: var(--ink);
+  background: var(--canvas);
+}
+html.dark body[data-christmas="on"],
+html.dark body[data-christmas="on"] .visual-pilot {
+  --canvas: #0b211b;
+  --surface: #122e24;
+  --surface-subtle: #17392e;
+  --surface-strong: #254838;
+  --ink: #fff4d9;
+  --ink-muted: #d3d0b9;
+  --ink-faint: #b4bfad;
+  --accent: #ffcf83;
+  --accent-strong: #ffe8b0;
+  --accent-soft: #423320;
+  --line: #345346;
+  --line-strong: #647d69;
+  --pilot-gold: #f6c368;
+  --on-accent: #321907;
+}
+body[data-christmas="on"] .pilot-backdrop {
+  display: none;
+}
+body[data-christmas="on"] .pilot-content > header {
+  border-bottom: 2px solid #a97a43;
+}
+body[data-christmas="on"] .xmas + .home-section {
+  padding-top: clamp(3rem, 5vw, 5rem);
+}
+body[data-christmas="on"] .home-process-band {
+  background: var(--surface-subtle);
+}
+/* Fix the tube to the viewport so even the navigation, directory and footer
+   travel behind the same glass. Leave interactive overlays and focus intact. */
+body[data-christmas="on"] .visual-pilot:has(.xmas) .pilot-content > header {
+  --surface: #0b121c;
+  --canvas: #0b121c;
+  --ink: #fff3d7;
+  --ink-muted: #dedccc;
+  --ink-faint: #c3c8bc;
+  --surface-strong: #433126;
+  --surface-subtle: #272b2e;
+  --accent: #ffda92;
+  --on-accent: #241709;
+  --accent-soft: #403428;
+  --line: #ffffff28;
+  --line-strong: #ffffff44;
+  background: var(--surface);
+  color: var(--ink);
+  border-bottom: 1px solid #ffe2b43b;
+}
+body[data-christmas="on"] .visual-pilot:has(.xmas[data-crt="true"]) {
+  text-shadow:
+    -0.45px 0 #f13b354d,
+    0.55px 0 #18e9fe45;
+}
+.visual-pilot:has(.xmas[data-crt="true"])::after,
+.visual-pilot:has(.xmas[data-crt="true"])::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 110;
+}
+.visual-pilot:has(.xmas[data-crt="true"])::after {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(5, 6, 16, 0.19) 0 1px,
+      transparent 1px 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      #ff33220a 0 1px,
+      #33ff6607 1px 2px,
+      #3974ff0b 2px 3px
+    ),
+    radial-gradient(ellipse at 50% 48%, transparent 57%, #02040922 84%, #0007);
+  border-radius: 4vw / 3.4vh;
+  box-shadow:
+    0 0 0 5vw #070808,
+    inset 0 0 0 3px #060709,
+    inset 0 0 12px 4px #0008,
+    inset 0 0 5vw #0005;
+}
+.visual-pilot:has(.xmas[data-crt="true"])::before {
+  background: linear-gradient(
+    transparent,
+    #fbf5dd0e 47%,
+    #fef9ed0a 51%,
+    transparent
+  );
+  height: 22vh;
+  animation: tv-roll 10s linear infinite;
+}
+@keyframes tv-roll {
+  from {
+    transform: translateY(-22vh);
+  }
+  to {
+    transform: translateY(100vh);
+  }
+}
+.xmas {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - 65px);
+  background: #070e19;
+  color: #fff1d3;
+  container-type: inline-size;
+  overflow-anchor: none;
+  overflow: clip;
+}
+.tv-set {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: 61% center;
+}
+.tv-set:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #05091194, transparent 60%),
+    linear-gradient(#02071155, transparent 18%, transparent 78%, #040610aa);
+}
+.tv-set[data-playing="true"]:after {
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    #104336f7,
+    #061220f5 64%,
+    #020711fc
+  );
+}
+.tv-snow {
+  position: absolute;
+  inset: -508px -153px 0 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, #fff9 1px, transparent 2px) 0 0/153px 127px,
+    radial-gradient(circle, #fff8 1px, transparent 2.5px) 20px 0/153px 254px;
+  animation: tv-snow 12s linear infinite;
+}
+.xmas[data-crt="true"] .tv-retune {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  animation: tune 0.38s ease-out;
+}
+
+.xmas[data-playing="true"] {
+  min-height: max(610px, calc(100svh - 65px));
+  background: #030605;
+}
+.xmas[data-playing="true"] .tv-copy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  pointer-events: none;
+}
+.tv-glass {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, #142217, #030605 65%);
+  display: grid;
+  place-items: center;
+}
+.tv-glass canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.tv-glass canvas:active {
+  cursor: grabbing;
+}
+.tv-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 43%, #0003 72%, #000a 100%);
+}
+/* Leave room for the guide and blend the canvas edges into the tube. */
+.xmas:has([data-guide="true"]) .tv-set::after {
+  background: #030605;
+}
+.xmas:has([data-guide="true"]) .tv-glass {
+  inset: 6% 0 max(0px, 224px - 16%);
+}
+.xmas:has([data-guide="true"]) .tv-glass::after {
+  background-image:
+    linear-gradient(#030605, transparent 9% 91%, #030605),
+    radial-gradient(ellipse, transparent 43%, #0003 72%, #000a 100%);
+}
+.xmas .tv-game-title {
+  margin: 0;
+  position: absolute;
+  top: 4%;
+  transform: none;
+  font:
+    500 clamp(32px, 4.25cqw, 56px)/1.12 "Times New Roman",
+    serif;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  text-shadow: none;
+  background: linear-gradient(#fffdf4, #f5d687 50%, #b98934);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 20px #f5d68759);
+}
+.tree-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.tree-board {
+  width: min(94%, 510px);
+  pointer-events: auto;
+}
+.tree-controls {
+  position: absolute;
+  bottom: 1.5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+}
+.tree-dock,
+.wish-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid #eac67961;
+  border-radius: 36px;
+  background: linear-gradient(180deg, #19241def, #070c09ed);
+  box-shadow:
+    0 8px 32px #0009,
+    inset 0 1px 0 #fff1;
+  padding: 5px;
+  pointer-events: auto;
+}
+.tree-dock button,
+.wish-card button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 41px;
+  padding: 0 15px;
+  border-radius: 32px;
+  font:
+    600 14px/1.1 Georgia,
+    serif;
+  color: #f8e2ad;
+}
+.tree-dock button:hover,
+.wish-card button:hover {
+  background: #ffeeaa25;
+}
+.tree-dock button[aria-pressed="true"] {
+  background: linear-gradient(#ffedb4, #d2a653);
+  color: #201603;
+  box-shadow: 0 0 17px #eeaf4133;
+}
+.tree-dock button:nth-child(4) {
+  border: 1px solid #d5aa5880;
+}
+.gesture-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 4px;
+  color: #ffe4a1;
+  font:
+    bold 16px/1.2 "Courier New",
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  text-shadow:
+    0 0 10px #ffba4059,
+    0 2px 4px #000;
+}
+.gesture-title::before,
+.gesture-title::after {
+  content: "";
+  width: 60px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #eac679);
+}
+.gesture-title::after {
+  transform: rotate(180deg);
+}
+[data-guide="true"] .tree-dock button:nth-child(-n + 3) {
+  min-height: 52px;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+[data-guide="true"] .tree-dock button:nth-child(-n + 3) svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.tree-dock strong {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 2px;
+}
+.gesture-secret {
+  margin-top: 4px;
+  font:
+    12px/1.3 Georgia,
+    serif;
+  color: #d4c5a9;
+}
+.gesture-secret svg {
+  display: inline;
+  vertical-align: -2px;
+}
+.tv-gestures {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font:
+    13px/1.25 Georgia,
+    serif;
+  color: #e7d6b3;
+  text-shadow: 0 1px 4px #000;
+}
+.tv-gestures button {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+  color: #ffdf97;
+  pointer-events: auto;
+}
+.tv-gestures button[aria-pressed="true"] svg {
+  color: #9be9af;
+}
+.wish-card {
+  position: absolute;
+  top: 76%;
+  font: 14px monospace;
+  color: #ffdf97;
+  padding: 2px 5px;
+}
+.wish-card div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.wish-card button {
+  padding: 0 10px;
+}
+.wish-card p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tv-glass:has(span) + .tv-channel ~ .tv-copy .wish-card p {
+  width: min(80vw, 420px);
+  height: auto;
+  bottom: 145%;
+  clip-path: none;
+  overflow-wrap: anywhere;
+  font:
+    20px/1.6 Georgia,
+    serif;
+}
+.card-close {
+  order: 1;
+}
+.tv-channel,
+.tv-options,
+.tv-time,
+.tv-date {
+  position: absolute;
+  font:
+    bold clamp(16px, 1.55cqw, 26px)/1 "Courier New",
+    monospace;
+  color: #fffdeb;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-shadow:
+    1px 2px #000,
+    0 0 6px #fff8,
+    -1px 0 #f44336,
+    1px 0 #53dae8;
+}
+.tv-channel,
+.tv-options {
+  top: 3%;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  z-index: 1;
+}
+.tv-channel,
+.tv-time {
+  left: 4%;
+}
+.tv-options,
+.tv-date {
+  right: 4%;
+}
+.tv-time,
+.tv-date {
+  bottom: 5%;
+}
+.tv-options {
+  gap: 1.5em;
+  font-size: clamp(13px, 1.15cqw, 20px);
+}
+.tv-options button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 44px;
+  text-transform: uppercase;
+  text-shadow: inherit;
+}
+.tv-channel {
+  color: #d8ffd9;
+  font-size: clamp(20px, 2cqw, 36px);
+}
+.tv-options button:hover,
+.tv-channel:hover {
+  color: #ffcf85;
+}
+.tv-copy {
+  position: relative;
+  width: 47%;
+  text-align: center;
+  padding: 92px 2vw 92px 4vw;
+  text-shadow: 0 2px 8px #000;
+}
+.tv-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  text-transform: uppercase;
+  color: #f5cb81;
+  font:
+    700 clamp(11px, 1cqw, 17px)/1.5 "Courier New",
+    monospace;
+  letter-spacing: 0.15em;
+}
+.tv-kicker:before,
+.tv-kicker:after {
+  content: "";
+  height: 1px;
+  width: 2.5em;
+  background: #cb9e57;
+}
+.xmas h1 {
+  font:
+    400 8.4cqw/0.98 var(--christmas-script),
+    Georgia,
+    serif;
+  color: #fff1cd;
+  transform: rotate(-5deg);
+  text-shadow:
+    0.025em 0.045em #99251c,
+    0 0 0.24em #ff9f3244;
+  margin: 0.15em 0 0.28em;
+}
+.tv-description {
+  font:
+    italic clamp(17px, 1.65cqw, 30px)/1.45 Georgia,
+    serif;
+}
+.tv-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.5em;
+  margin-top: 2cqw;
+  font-size: clamp(13px, 1.05cqw, 18px);
+  font-weight: 700;
+}
+.tv-actions :is(button, a),
+.wish-board button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 44px;
+}
+.tv-actions .tv-red {
+  background: #af2326;
+  padding: 0.95em 1.25em;
+  border-radius: 7px;
+  color: #fff4db;
+  border: 1px solid #ed9e71;
+  box-shadow:
+    inset 0 0 0 3px #af2326,
+    inset 0 0 0 4px #ffdf9c77,
+    0 4px 16px #14030155;
+}
+.tv-actions :is(a, button):hover {
+  color: #ffcd7b;
+}
+.tv-actions .tv-red:hover {
+  background: #cc312e;
+  color: white;
+}
+.wish-board {
+  background: linear-gradient(130deg, #fff9e7, #f9e9c9);
+  border: 4px double #ba8f54;
+  color: #213d2c;
+  text-shadow: none;
+  border-radius: 8px;
+  padding: clamp(12px, 1.7vw, 24px);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 18px 45px #020c1655;
+}
+.wish-board {
+  width: min(100%, 500px);
+  margin: 0 auto;
+}
+.wish-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin-bottom: 10px;
+  font-weight: bold;
+  border-bottom: 1px solid #845f3840;
+  font-size: clamp(13px, 1.2vw, 16px);
+}
+.wish-tabs button:last-child {
+  margin-left: auto;
+  width: 30px;
+}
+.wish-tabs button[aria-pressed="true"] {
+  color: #8f211e;
+  box-shadow: 0 2px #a32727;
+}
+.wish-board input,
+.wish-board textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 10px;
+  border: 1px solid #b69971;
+  border-radius: 5px;
+  background: #fffdf6;
+  font-size: 16px;
+  color: #1a352e;
+}
+.wish-board textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+.wish-board .tv-actions {
+  margin: 6px 0 0;
+  justify-content: flex-start;
+  font-size: 14px;
+  gap: 12px;
+}
+.wish-board .tv-actions button:not(.tv-red) {
+  color: #832420;
+  text-decoration: underline;
+}
+.wish-board .tv-actions small {
+  margin-left: auto;
+}
+.wish-board [role="status"] {
+  color: #8b2121;
+  font-size: 13px;
+  margin-top: 5px;
+}
+.wish-list {
+  max-height: clamp(140px, 25svh, 295px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.wish-board article {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid #dec99e;
+}
+.wish-select {
+  text-align: start;
+  flex: 1;
+  padding: 9px 6px;
+  overflow-wrap: anywhere;
+  justify-content: flex-start !important;
+}
+.wish-select[aria-pressed="true"],
+.wish-select:hover {
+  background: #ebd7ab;
+  color: #7b241d;
+}
+.wish-board article > :last-child {
+  flex-shrink: 0;
+  max-width: 7em;
+  color: #862124;
+  min-width: 32px;
+}
+.wish-board button:disabled {
+  opacity: 0.55;
+}
+.xmas :focus-visible {
+  outline: 3px solid #fbb343;
+  outline-offset: 2px;
+}
+
+@keyframes tune {
+  0% {
+    background: #e8faffaa;
+    transform: scaleY(0.01);
+  }
+  35% {
+    background: repeating-linear-gradient(#bec6d262 0 2px, #15151a5e 2px 5px);
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes tv-snow {
+  to {
+    transform: translate(-153px, 508px);
+  }
+}
+@media (max-width: 1050px) and (min-width: 801px) {
+  .tv-actions {
+    gap: 0.8em;
+  }
+  .tv-actions .tv-red {
+    padding: 0.8em;
+  }
+  .tv-set {
+    background-position: 60% 50%;
+  }
+}
+@media (max-width: 800px) {
+  .xmas {
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: clamp(690px, calc(100svh - 65px), 990px);
+  }
+  .tv-set {
+    bottom: 35%;
+    background-position: 81% center;
+  }
+  .tv-set:after {
+    background: linear-gradient(
+      #03071188,
+      transparent 22%,
+      transparent 52%,
+      #070e19 100%
+    );
+  }
+  .tv-set[data-playing="true"] {
+    bottom: 0;
+  }
+  .tv-copy {
+    width: 100%;
+    padding: 0 1rem 5rem;
+  }
+  .tv-options {
+    gap: 1em;
+  }
+  .tv-options,
+  .tv-channel {
+    top: 1%;
+  }
+  .tv-time,
+  .tv-date {
+    font-size: 13px;
+    bottom: 26px;
+  }
+  .tv-actions {
+    margin-top: 20px;
+  }
+  .xmas h1 {
+    font-size: clamp(62px, 16cqw, 96px);
+  }
+
+  .xmas .tv-game-title {
+    font-size: clamp(23px, 6.7cqw, 38px);
+    top: 9%;
+    letter-spacing: 0.07em;
+  }
+  .xmas[data-playing="true"] {
+    min-height: max(670px, calc(100svh - 65px));
+  }
+  .xmas[data-playing="true"]:where(:has([data-guide="true"])) {
+    min-height: max(510px, calc(100svh - 65px));
+  }
+  .tv-glass {
+    bottom: 8%;
+  }
+  .tree-controls {
+    bottom: 6%;
+    gap: 3px;
+  }
+  .tree-dock {
+    flex-wrap: wrap;
+    width: min(95%, 425px);
+    border-radius: 24px;
+    gap: 2px;
+  }
+  .tree-dock button {
+    min-height: 36px;
+    font-size: clamp(11px, 3.4vw, 14px);
+    padding: 0 9px;
+    gap: 4px;
+  }
+  .tree-dock button:nth-child(-n + 3) svg {
+    display: none;
+  }
+  .tv-gestures {
+    font-size: 12px;
+    gap: 0 8px;
+    flex-wrap: wrap;
+    max-width: 98%;
+  }
+  .gesture-title {
+    font-size: 14px;
+  }
+  [data-guide="true"] .tree-dock {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  [data-guide="true"] .tree-dock button {
+    grid-column: span 3;
+  }
+  [data-guide="true"] .tree-dock button:nth-child(-n + 3) {
+    grid-column: span 2;
+    flex-direction: column;
+    padding: 5px 0;
+    font-size: clamp(11px, 3vw, 13px);
+    text-align: center;
+    border-radius: 18px;
+  }
+  .tree-dock strong {
+    font-size: 15px;
+  }
+  .xmas:has([data-guide="true"]) .tv-glass {
+    inset: 7% 0 max(12%, 300px - 14%);
+  }
+  .tv-time,
+  .tv-date {
+    bottom: 2.5%;
+  }
+  .wish-card {
+    top: 69%;
+  }
+  .tree-stage:has(.tree-board:not([hidden])) {
+    background: #03060566;
+  }
+}
+@media (min-width: 801px) and (max-width: 1090px) {
+  .xmas .tv-game-title {
+    font-size: 3.65cqw;
+  }
+  .xmas[data-playing="true"] :is(.tv-time, .tv-date) {
+    bottom: 2%;
+    font-size: 12px;
+  }
+  .tree-dock button {
+    padding: 0 10px;
+  }
+  .tv-gestures {
+    font-size: 12px;
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-snow,
+  .xmas[data-crt="true"] .tv-retune,
+  .visual-pilot:has(.xmas[data-crt="true"])::before {
+    animation: none;
+  }
+}
+/* Short landscape screens: keep the picture centred and use the sides
+   for controls instead of drawing an offscreen portrait-sized tree. */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 560px) {
+  .xmas[data-playing="true"] {
+    min-height: max(280px, calc(100svh - 65px));
+  }
+  .xmas[data-playing="true"] .tv-glass {
+    bottom: 0;
+  }
+  .xmas[data-playing="true"] .tv-game-title {
+    top: 3%;
+    font-size: clamp(16px, 2.6cqw, 23px);
+  }
+  .xmas[data-playing="true"] .tv-options {
+    top: 0;
+    right: 2%;
+    gap: 9px;
+    font-size: 11px;
+  }
+  .xmas[data-playing="true"] .tv-channel {
+    top: 0;
+    left: 3%;
+    font-size: 16px;
+  }
+  .xmas[data-playing="true"] :is(.tv-time, .tv-date) {
+    bottom: 3%;
+    font-size: 11px;
+  }
+  .tree-controls {
+    inset: 43px 3% 25px;
+    width: auto;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+  }
+  .tree-dock {
+    width: min(25vw, 162px);
+    display: grid;
+    grid-template-columns: 1fr;
+    border-radius: 18px;
+    gap: 0;
+  }
+  .tree-dock button {
+    font-size: 12px;
+    padding: 0 3px;
+    min-height: clamp(35px, 10svh, 44px);
+  }
+  .tree-dock svg {
+    display: none;
+  }
+  .tv-gestures {
+    flex-direction: column;
+    gap: 4px;
+    width: min(23vw, 158px);
+    font-size: 12px;
+  }
+  .tree-controls[data-guide="true"] {
+    display: grid;
+    grid-template-columns: min(25vw, 162px) min(25vw, 162px);
+    align-content: center;
+  }
+  .gesture-title {
+    display: block;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+  [data-guide="true"] .tree-dock {
+    grid-area: 1 / 2 / 4;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    align-self: center;
+  }
+  [data-guide="true"] .tree-dock button:nth-child(-n + 3) {
+    flex-direction: row;
+    min-height: clamp(40px, 11svh, 52px);
+    padding: 0;
+    font-size: 11px;
+    text-align: left;
+  }
+  [data-guide="true"] .tree-dock button:nth-child(-n + 3) svg {
+    width: 24px;
+    height: 24px;
+  }
+  .tree-dock strong {
+    font-size: 14px;
+  }
+  .xmas:has([data-guide="true"]) .tv-glass {
+    inset: 0;
+  }
+  .gesture-secret {
+    grid-row: 3;
+  }
+  .xmas .wish-card {
+    top: auto;
+    bottom: 2%;
+    font-size: 12px;
+  }
+  .wish-card button {
+    min-height: 34px;
+  }
+  .tree-board {
+    max-height: 94%;
+    overflow: auto;
+    z-index: 2;
+  }
+  .tree-stage:has(.tree-board:not([hidden])) {
+    z-index: 3;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 760px) {
+  .xmas[data-playing="true"] .tv-game-title {
+    font-size: 15px;
+    letter-spacing: 0.04em;
+  }
+  .xmas[data-playing="true"] .tv-options {
+    gap: 6px;
+    font-size: 10px;
+  }
+}
+
+/* The TV picture is the real homepage, clipped at the glass. Sibling layers
+   keep the snow and the controls outside the scaled CRT. */
+body[data-snow-road="on"],
+html:has(body[data-snow-road="on"]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body[data-snow-road="on"] .visual-pilot,
+body[data-snow-road="on"] .road-receiver {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  width: var(--tube-width);
+  height: var(--tube-height);
+}
+body[data-snow-road="on"] .visual-pilot {
+  min-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  transform-origin: center;
+  z-index: 151;
+  will-change: transform;
+  box-shadow:
+    0 0 10px #06080d,
+    inset 0 0 10px #93bdf688;
+}
+body[data-snow-road="on"] .xmas[data-road="true"] .tv-set {
+  visibility: hidden;
+}
+/* Once the homepage is inside the set, its layout belongs to the tube,
+   independent of the device's portrait and landscape breakpoints. */
+body[data-snow-road="on"] .pilot-content > header {
+  height: 65px;
+  padding-inline: 36px;
+  overflow: hidden;
+}
+body[data-snow-road="on"] .pilot-content > header > span {
+  font-size: 14px;
+}
+body[data-snow-road="on"] .pilot-content > header > div:has(.brand-home-link) {
+  padding: 0;
+}
+body[data-snow-road="on"]
+  .pilot-content
+  > header
+  > div:has(.brand-home-link)
+  > :not(.brand-home-link) {
+  display: none;
+}
+body[data-snow-road="on"]
+  .pilot-content
+  > header
+  > div:has(.brand-home-link)::after {
+  content: "CHRISTMAS SPECIAL";
+  margin-left: auto;
+  color: #ecc789;
+  font: bold 14px monospace;
+  letter-spacing: 0.14em;
+}
+body[data-snow-road="on"] .xmas[data-road="true"] {
+  background: #050505;
+  min-height: calc(var(--tube-height) - 65px);
+  height: calc(var(--tube-height) - 65px);
+}
+body[data-snow-road="on"] .xmas .tv-glass {
+  inset: 0;
+}
+body[data-snow-road="on"] .xmas .tv-game-title {
+  top: 4%;
+  font-size: 36px;
+  letter-spacing: 0.12em;
+}
+body[data-snow-road="on"] .xmas :is(.tv-options, .tv-channel) {
+  top: 3%;
+}
+body[data-snow-road="on"] .xmas .tv-options {
+  right: 4%;
+  font-size: 12px;
+  gap: 12px;
+}
+body[data-snow-road="on"] .xmas .tv-channel {
+  left: 4%;
+  font-size: 20px;
+}
+body[data-snow-road="on"] .xmas :is(.tv-date, .tv-time) {
+  bottom: 6%;
+  font-size: 13px;
+}
+body[data-snow-road="on"] .xmas .tree-controls {
+  inset: auto 0 4%;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+body[data-snow-road="on"] .xmas .tree-dock {
+  width: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  border-radius: 36px;
+}
+body[data-snow-road="on"] .xmas .tree-dock button {
+  min-height: 35px;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 12px;
+}
+body[data-snow-road="on"] .xmas .tree-dock button svg {
+  display: block;
+}
+
+body[data-snow-road="on"] .visual-pilot::before {
+  animation: none !important;
+}
+body[data-snow-road="on"] .visual-pilot::after {
+  border-radius: inherit !important;
+}
+.road-back,
+.road-hud,
+.road-receiver,
+.road-back canvas,
+.road-hud canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.road-back {
+  z-index: 150;
+  overflow: hidden;
+  background: #081020;
+  visibility: hidden;
+}
+body[data-snow-road="on"] .road-back {
+  visibility: visible;
+}
+.road-receiver {
+  transform-origin: center;
+  transform-style: preserve-3d;
+  will-change: transform;
+  pointer-events: none;
+}
+.road-face,
+.road-bank,
+.road-wood {
+  position: absolute;
+  pointer-events: none;
+}
+.road-face {
+  left: -13%;
+  top: -19%;
+  width: 151%;
+  height: 135%;
+  background: var(--cabinet) center/100% 100% no-repeat;
+  filter: brightness(calc(0.83 + 0.45 * var(--lamps)));
+}
+.road-face::after,
+.road-bank::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, #ffc570cc, transparent 58%);
+  mix-blend-mode: screen;
+  opacity: var(--lamps);
+  mask: var(--cabinet) center/100% 100% no-repeat;
+}
+.road-wood {
+  width: 37%;
+  height: 123%;
+  top: -10%;
+  left: 136%;
+  transform-origin: left;
+  transform: rotateY(84deg);
+  border-radius: 0 20% 14% 0;
+  background:
+    linear-gradient(#b3c0d9 0 2%, #384358 3%, transparent 7%),
+    repeating-linear-gradient(2deg, #2b1b1922 0 3px, #291e2266 4px 8px),
+    linear-gradient(90deg, #251812, #12131e 75%);
+  box-shadow: inset 0 0 4vw #030619;
+}
+.road-bank {
+  left: -46%;
+  width: 224%;
+  height: 121%;
+  top: 84%;
+  transform: translateZ(-1px);
+  background:
+    radial-gradient(
+      ellipse 49% 15% at 51% 23%,
+      #070d1d 0%,
+      #060b19cb 60%,
+      transparent 76%
+    ),
+    var(--snowbank) center/100% 100% no-repeat;
+  filter: drop-shadow(1vw 3vw 2.4vw #06102e91)
+    brightness(calc(0.84 + 0.45 * var(--lamps)));
+}
+@media (pointer: coarse), (max-width: 760px) {
+  /* Keep the lamp overlay but avoid blurring and filtering a moving
+     snowbank larger than the viewport on every frame. */
+  .road-bank,
+  .road-face {
+    filter: none;
+  }
+  .road-bank::after,
+  .road-face::after {
+    mix-blend-mode: normal;
+  }
+}
+.road-bank:after {
+  mask-image: var(--snowbank);
+}
+.road-hud {
+  z-index: 152;
+  overflow: hidden;
+  color: #fff7df;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  font:
+    15px/1.45 Georgia,
+    "Times New Roman",
+    serif;
+}
+.road-hud::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 54% 47%,
+    transparent 50%,
+    #00061966 100%
+  );
+}
+.road-hud canvas {
+  pointer-events: none;
+}
+.road-hud button {
+  cursor: pointer;
+  color: inherit;
+  display: flex;
+  gap: 0.55em;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+.road-hud :focus-visible {
+  outline: 2px solid #ffda91;
+  outline-offset: 4px;
+}
+.road-return,
+.road-skip,
+.road-caption,
+.road-loading {
+  position: absolute;
+  text-shadow:
+    0 1px 4px #030713,
+    0 2px 12px #030713;
+  letter-spacing: 0.065em;
+}
+.road-return,
+.road-skip {
+  top: max(3%, env(safe-area-inset-top));
+  padding: 0 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-snow-road="on"] .road-return,
+  body[data-snow-road="on"] .road-skip {
+    animation: road-fade 0.5s 0.65s both;
+  }
+}
+.road-return {
+  left: 3%;
+}
+.road-skip {
+  right: 3%;
+}
+.road-caption {
+  left: 4%;
+  bottom: 5%;
+  font:
+    12px/1.4 "Courier New",
+    monospace;
+  letter-spacing: 0.2em;
+}
+.road-loading {
+  background: #070f1fdf;
+  border-radius: 50px;
+  padding: 12px 24px;
+  bottom: 12%;
+}
+.road-hud .walk-enter {
+  position: absolute;
+  bottom: 4%;
+  right: 4%;
+  width: 46px;
+  height: 46px;
+  justify-content: center;
+  padding: 0;
+  font:
+    600 22px/1 "Courier New",
+    monospace;
+  color: #fff0c9;
+  background: linear-gradient(#172138ca, #0a1324df);
+  border: 1px solid #f2dbacc4;
+  border-radius: 7px;
+  box-shadow:
+    inset 0 -3px 0 #f2dbac42,
+    0 5px 24px #04091960;
+  animation: road-fade 0.7s both;
+}
+.road-hud .walk-enter:hover,
+.road-hud .walk-enter:focus-visible,
+.walk-stop button:hover {
+  background: #ffe1a3;
+  color: #0a1324;
+}
+.road-hud kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  min-height: 22px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font:
+    600 13px/1.1 "Courier New",
+    monospace;
+  border: 1px solid #fff1c58a;
+  background: #0a132380;
+  color: #ffe6ac;
+}
+.road-back .walk-world {
+  outline: none;
+  pointer-events: none;
+}
+.road-back[data-walking="true"] .walk-world {
+  pointer-events: auto;
+  cursor: grab;
+}
+.road-hud[data-walking="true"],
+.road-back canvas:not(.walk-world) {
+  pointer-events: none;
+}
+.road-back[data-walking="true"] canvas:not(.walk-world),
+.road-hud[data-walking="true"] > canvas {
+  opacity: 0;
+  transition: opacity 0.85s ease-in;
+}
+.walk-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-shadow:
+    0 1px 5px #000,
+    0 2px 12px #020408;
+  background:
+    radial-gradient(ellipse at center, transparent 48%, #01061959 100%),
+    linear-gradient(#0308168a, transparent 17% 79%, #030816b8);
+  color: #fff4db;
+}
+.walk-overlay button {
+  pointer-events: auto;
+}
+.walk-location,
+.walk-pause,
+.walk-target,
+.walk-controls,
+.walk-controls span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.walk-location,
+.walk-pause,
+.walk-target {
+  position: absolute;
+  top: 4%;
+  height: 44px;
+}
+.walk-location,
+.walk-stop small {
+  font:
+    600 13px/1.25 "Courier New",
+    monospace;
+  letter-spacing: 0.18em;
+  color: #ffe6b9;
+}
+.walk-location {
+  left: 4%;
+}
+.walk-location i {
+  width: 26px;
+  height: 1px;
+  background: #fff0cd88;
+}
+.walk-pause {
+  right: 4%;
+}
+.walk-target {
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(15px, 1.4vw, 21px);
+  white-space: nowrap;
+}
+.walk-target small {
+  font: 13px monospace;
+  color: #f5d09a;
+}
+.walk-target svg {
+  color: #ffd48d;
+}
+.walk-target[data-near="true"] {
+  top: 58%;
+  background: #050e1edb;
+  padding: 0 16px;
+  border-radius: 4px;
+}
+.walk-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff9decc;
+  box-shadow: 0 0 3px black;
+}
+.walk-controls,
+.walk-voice {
+  position: absolute;
+  bottom: 4%;
+  width: 100%;
+  padding: 0 4%;
+  text-align: center;
+  font-size: 14px;
+}
+.walk-controls {
+  column-gap: clamp(10px, 2.3vw, 36px);
+  flex-wrap: wrap;
+}
+.walk-voice {
+  bottom: 14%;
+  padding: 0 16%;
+  font-size: clamp(17px, 1.45vw, 24px);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+.walk-controls [data-on="true"] {
+  color: #ffda8c;
+}
+.walk-stop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  background: #0208169e;
+  pointer-events: auto;
+}
+.walk-stop h2 {
+  font:
+    italic clamp(36px, 5vw, 76px) Georgia,
+    serif;
+  margin: 12px 0 22px;
+}
+.walk-stop button {
+  font-size: 18px;
+  padding: 4px 16px;
+}
+.walk-stop p {
+  width: min(86%, 520px);
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.65;
+  margin-bottom: 24px;
+  text-wrap: balance;
+}
+.walk-stop[data-ended="true"] {
+  background: linear-gradient(transparent 52%, #020611eb);
+  align-content: end;
+  padding-bottom: 3vh;
+}
+.walk-stop[data-ended="true"] p {
+  width: min(86%, 740px);
+  font-size: clamp(14px, 2.3vh, 19px);
+  margin: 0 0 1vh;
+}
+@media (max-width: 760px) {
+  .walk-location,
+  .road-hud:has(.walk-enter) .road-caption {
+    display: none;
+  }
+  .walk-controls {
+    font-size: 12px;
+  }
+  .walk-target {
+    left: 4%;
+    transform: none;
+  }
+  .walk-voice {
+    bottom: 21%;
+    padding: 0 8%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .road-hud .walk-enter {
+    animation: none;
+  }
+  .road-back[data-walking="true"] canvas:not(.walk-world),
+  .road-hud[data-walking="true"] > canvas {
+    transition: none;
+  }
+}
+.road-ring {
+  position: absolute;
+  left: 30%;
+  top: 66%;
+  transform: translate(-50%, -50%);
+  flex-direction: column;
+  font:
+    italic clamp(19px, 1.75vw, 30px)/1.25 Georgia,
+    serif;
+  text-shadow:
+    0 1px 3px #020713,
+    0 0 10px #000,
+    0 0 24px #000;
+  animation: road-fade 1s both;
+}
+.road-ring:focus-visible {
+  outline: none;
+}
+.road-ring span {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid #fff2be;
+  background: #ffd3820f;
+  box-shadow:
+    0 0 16px #ffcd8177,
+    inset 0 0 16px #ffcd8177;
+}
+.road-ring span::after,
+.road-ring span::before {
+  content: "";
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border: 1px solid #ffe7ae;
+  border-radius: 50%;
+  animation: road-pulse 2.6s ease-out infinite;
+}
+.road-ring span::after {
+  animation-delay: 1.3s;
+}
+.road-ring:hover span,
+.road-ring:focus-visible span {
+  outline: 1px solid #fff;
+  outline-offset: 5px;
+  background: #ffe7ad38;
+}
+@keyframes road-pulse {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.8;
+  }
+}
+@keyframes road-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.road-hud:has(.road-lesson) {
+  background: linear-gradient(90deg, #060d1bdb, #050d1c70 58%, #050d1c22);
+}
+.road-lesson {
+  position: absolute;
+  left: 7%;
+  width: min(48%, 590px);
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(20px, 3vw, 44px);
+  background: #0a1426f2;
+  border-top: 2px solid #ffdb99;
+  color: #fff3dc;
+  box-shadow: 0 20px 70px #02081280;
+  font:
+    clamp(16px, 1.21vw, 20px)/1.72 Georgia,
+    "Songti SC",
+    serif;
+  animation: road-fade 0.5s both;
+}
+.road-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 13px monospace;
+  color: #eed4a1;
+}
+.road-tools span {
+  margin-right: auto;
+  letter-spacing: 0.13em;
+}
+.road-lesson h2 {
+  font:
+    500 clamp(26px, 2.25vw, 38px)/1.3 Georgia,
+    "Songti SC",
+    serif;
+  letter-spacing: 0;
+  color: #ffdda0;
+  margin: 18px 0;
+}
+.road-lesson p {
+  margin: 1em 0;
+}
+.road-lesson strong {
+  color: #ffdb9c;
+  font-weight: 500;
+}
+.road-lesson a {
+  font:
+    14px/1.5 Georgia,
+    serif;
+  color: #c5d9ef;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 800px) {
+  .road-lesson {
+    left: 5%;
+    width: 90%;
+    max-height: 84dvh;
+  }
+  .road-ring {
+    top: 69%;
+    left: 26%;
+    font-size: 18px;
+  }
+  .road-caption {
+    font-size: 11px;
+    bottom: 4%;
+  }
+  .road-ring span {
+    width: 52px;
+    height: 52px;
+  }
+  .road-ring span::after,
+  .road-ring span::before {
+    width: 50px;
+    height: 50px;
+  }
+  .tv-options {
+    gap: 0.7em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .road-hud *,
+  .road-ring span::before,
+  .road-ring span::after {
+    animation: none !important;
+  }
+}
