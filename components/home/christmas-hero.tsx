@@ -23,13 +23,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import ChristmasRoad from "./christmas-road";
 import { ChristmasCamera } from "./christmas-camera";
 import { type Gesture } from "@/lib/christmas-gestures";
-import {
-  drawWish,
-  treeWishes,
-  localWishes,
-  houseWishes,
-  type Wish,
-} from "@/lib/christmas";
+import { drawWish, treeWishes, houseWishes, type Wish } from "@/lib/christmas";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Scene } from "./christmas-scene";
 import { ChristmasTree } from "./christmas-tree";
@@ -227,11 +221,6 @@ function Television({
   const [loading, setLoading] = useState(false);
   async function load() {
     drawn.current.clear();
-    try {
-      if (!wishes.length) setWishes(localWishes(localStorage, Date.now()));
-    } catch {
-      /* Private storage can be disabled. */
-    }
     if (!shared) return;
     const token = ++request.current;
     setLoading(true);
@@ -244,7 +233,13 @@ function Television({
       if (token !== request.current) return;
       if (feed.error || !Array.isArray(feed.data)) throw feed.error;
       setOffline(Boolean(mine?.error));
-      setWishes((prev) => treeWishes(prev, feed.data, mine?.data ?? null));
+      setWishes((prev) =>
+        treeWishes(
+          prev,
+          feed.data,
+          mine?.data?.approved === true ? mine.data : null,
+        ),
+      );
     } catch {
       if (token === request.current) setOffline(true);
     } finally {

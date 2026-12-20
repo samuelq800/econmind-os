@@ -189,7 +189,7 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
         {
           title: "Christmas mode",
           detail:
-            "Holiday television and wish reviews, December 19–26 (UTC+8). Memorial mode takes priority.",
+            "Holiday television and published wishes, December 19–26 (UTC+8). Memorial mode takes priority.",
           icon: TreePine,
           action: "christmas",
           visible: observer,
@@ -364,7 +364,7 @@ function ToolRow({ tool, onModerate }: { tool: Tool; onModerate: () => void }) {
         {label}
         <ThemeSwitch theme={tool.action} title={tool.title} />
       </div>
-      {tool.action === "christmas" && <WishReviews />}
+      {tool.action === "christmas" && <PublishedWishes />}
     </>
   );
 }
@@ -407,33 +407,38 @@ function ThemeSwitch({
   );
 }
 
-function WishReviews() {
-  const mode = useMemorialMode();
-  const [pending, setPending] = useState<{ id: string; content: string }[]>([]);
+function PublishedWishes() {
+  const [rows, setRows] = useState<{ id: string; content: string }[]>([]);
+  const [more, setMore] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!mode.shared || mode.enabled || !mode.christmas || !mode.seasonal)
-    return null;
-  async function review(id?: string, approved?: boolean) {
+  async function manage(action: "list" | "next" | "delete", id?: string) {
     const client = getSupabaseBrowserClient();
     if (!client || busy) return;
+    if (action === "delete" && !window.confirm("Delete this published wish?"))
+      return;
     setBusy(true);
     setStatus("");
     try {
-      if (id) {
-        const { error } = await client.rpc("review_christmas_wish", {
+      if (action === "delete") {
+        const { error } = await client.rpc("delete_christmas_wish", {
           p_id: id,
-          p_approved: approved,
         });
         if (error) throw error;
+        setRows((prev) => prev.filter((row) => row.id !== id));
+        setStatus("Wish deleted.");
+        return;
       }
-      const { data, error } = await client.rpc("pending_christmas_wishes");
+      const cursor = action === "next" ? rows[rows.length - 1]?.id : null;
+      const { data, error } = await client.rpc("admin_list_christmas_wishes", {
+        p_after: cursor ?? null,
+      });
       if (error || !Array.isArray(data)) throw error;
-      setPending(data);
-      if (!data.length) setStatus("No wishes awaiting review.");
+      setRows((prev) => (action === "next" ? [...prev, ...data] : data));
+      setMore(data.length === 50);
+      if (!data.length) setStatus("No more published wishes.");
     } catch {
-      setPending([]);
-      setStatus("Review unavailable. Refresh the queue.");
+      setStatus("Could not confirm the operation. Refresh the list.");
     } finally {
       setBusy(false);
     }
@@ -443,26 +448,28 @@ function WishReviews() {
       <button
         className="font-semibold underline"
         disabled={busy}
-        onClick={() => void review()}
+        onClick={() => void manage("list")}
       >
-        Review pending wishes
+        Manage published wishes
       </button>
       <span role="status" className="ml-2">
         {status}
       </span>
-      {pending.map((w) => (
+      {rows.map((w) => (
         <div key={w.id} className="flex items-center gap-4 py-3">
           <p dir="auto" className="min-w-0 flex-1 break-all">
             {w.content}
           </p>
-          <button disabled={busy} onClick={() => void review(w.id, true)}>
-            Approve
-          </button>
-          <button disabled={busy} onClick={() => void review(w.id, false)}>
-            Reject
+          <button disabled={busy} onClick={() => void manage("delete", w.id)}>
+            Delete wish
           </button>
         </div>
       ))}
+      {more && (
+        <button disabled={busy} onClick={() => void manage("next")}>
+          Load more
+        </button>
+      )}
     </div>
   );
 }
