@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
@@ -127,6 +128,8 @@ export function HomeCompanion() {
 
 export function MedalWall({ owner }: { owner: string }) {
   const { wall, setWall, failed, retry } = useWall(owner);
+  const { showChristmas, shared } = useMemorialMode();
+  const { viewerAccess, viewerLoading } = useAuth();
   const syncEnabled = downloads().ready;
   useEffect(() => {
     if (window.location.hash === "#medals")
@@ -193,6 +196,20 @@ export function MedalWall({ owner }: { owner: string }) {
                   : "Your medals will appear here."}
               </p>
             )}
+            {!globe &&
+              showChristmas &&
+              shared &&
+              !viewerAccess &&
+              !viewerLoading && (
+                <div className="em-download">
+                  <Link href="/" prefetch={false}>
+                    {zh
+                      ? "去圣诞树下许愿或拆礼物"
+                      : "Visit the tree to make a wish or open your gift"}{" "}
+                    →
+                  </Link>
+                </div>
+              )}
             <label>
               {zh ? "首页挂件" : "Home companion"}
               <select
