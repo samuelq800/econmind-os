@@ -180,7 +180,7 @@ export function BetaEditionSwitch({ available, enabled, busy, toggle }: ReturnTy
         <span>Beta edition</span>
         <span aria-hidden="true" className="text-[var(--ink-muted)]">{enabled ? "On" : "Off"}</span>
       </button>
-      {enabled && <p className="px-3 pb-1 text-[11px] text-[var(--ink-muted)]">No Beta releases yet.</p>}
+      {enabled && <p className="px-3 pb-1 text-[11px] text-[var(--ink-muted)]">Beta edition is on.</p>}
     </div>
   );
 }

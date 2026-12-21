@@ -9,3 +9,4 @@ infra/cloudflare/supabase-gateway/worker-configuration.d.ts text eol=lf
 infra/cloudflare/admin-mail-worker/worker-configuration.d.ts text eol=lf
 content/legal/*.md text eol=lf
 patches/*.patch text eol=lf
+public/christmas-2026.ics text eol=crlf

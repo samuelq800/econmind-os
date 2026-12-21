@@ -8,6 +8,13 @@ import {
   type Gesture,
 } from "@/lib/christmas-gestures";
 
+const obscured = () =>
+  Boolean(
+    document.querySelector(
+      '#mobile-navigation, [aria-modal="true"][role="dialog"],dialog[open]',
+    ),
+  );
+
 export function ChristmasCamera({
   onHand,
   onReveal,
@@ -26,16 +33,20 @@ export function ChristmasCamera({
   useEffect(() => {
     let active = true;
     function enter() {
-      if (active && autoStart?.current && !document.hidden) {
+      if (active && autoStart?.current && !document.hidden && !obscured()) {
         autoStart.current = false;
         setMessage("Allow camera access for gestures");
         setEnabled(true);
       }
     }
     queueMicrotask(enter);
+    // If a modal was already open on entry, wait for an unobscured tree.
+    const onClear = new MutationObserver(enter);
+    onClear.observe(document.body, { childList: true, subtree: true });
     document.addEventListener("visibilitychange", enter);
     return () => {
       active = false;
+      onClear.disconnect();
       document.removeEventListener("visibilitychange", enter);
     };
   }, [autoStart]);
@@ -167,6 +178,19 @@ export function ChristmasCamera({
       { signal },
     );
     window.addEventListener("pagehide", () => end("Camera off"), { signal });
+    // IntersectionObserver does not detect a modal covering the preview.
+    const overlays = new MutationObserver(() => {
+      if (!signal.aborted && obscured()) end("Camera off");
+    });
+    overlays.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open", "aria-modal"],
+    });
+    signal.addEventListener("abort", () => overlays.disconnect(), {
+      once: true,
+    });
     const visible = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting && !signal.aborted) end("Camera off");
     });
@@ -176,7 +200,9 @@ export function ChristmasCamera({
       once: true,
     });
     queueMicrotask(() => {
-      if (!signal.aborted) void start();
+      if (signal.aborted) return;
+      if (document.hidden || obscured()) end("Camera off");
+      else void start();
     });
     return stop;
   }, [enabled]);

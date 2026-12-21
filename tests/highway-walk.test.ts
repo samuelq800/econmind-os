@@ -36,7 +36,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function walk() {
+async function walk(light = false) {
   const wnd = new EventTarget(),
     doc = new EventTarget();
   vi.stubGlobal("window", wnd);
@@ -46,6 +46,7 @@ async function walk() {
     "Image",
     class {
       async decode() {}
+      removeAttribute() {}
     },
   );
   let frame: FrameRequestCallback | undefined,
@@ -57,9 +58,17 @@ async function walk() {
   vi.stubGlobal("cancelAnimationFrame", () => {
     frame = undefined;
   });
+  const grad = { addColorStop() {} };
+  const ink = new Proxy(
+    { createLinearGradient: () => grad, createRadialGradient: () => grad },
+    {
+      get: (target, name) => Reflect.get(target, name) ?? (() => undefined),
+    },
+  );
   const canvas = Object.assign(new EventTarget(), {
     focus: vi.fn(),
-    getContext: () => ({ getExtension: () => null }),
+    getContext: (name: string) =>
+      light ? (name === "2d" ? ink : null) : { getExtension: () => null },
   });
   let view: WalkState = initial;
   const session = createSession(
@@ -69,6 +78,7 @@ async function walk() {
     (state) => {
       view = state;
     },
+    light,
   );
   await vi.dynamicImportSettled();
   function frames(count: number, ms = 16) {
@@ -85,6 +95,35 @@ async function walk() {
 }
 
 describe("Mile 25", () => {
+  it("completes the same four objectives with a 2D canvas and no WebGL or decoded art", async () => {
+    const run = await walk(true);
+    expect(run.view().mode).toBe("ready");
+    run.key("KeyW");
+    run.key("ShiftLeft");
+    run.key("KeyF");
+    run.frames(2);
+    expect(run.view().flash).toBe(true);
+    for (let stage = 0; stage < stops.length; stage++) {
+      for (let frame = 0; frame < 800 && !run.view().near; frame++) {
+        const angle = run.view().angle;
+        run.key("KeyW", Math.abs(angle) < 30 ? "keydown" : "keyup");
+        run.key("ArrowLeft", angle < -5 ? "keydown" : "keyup");
+        run.key("ArrowRight", angle > 5 ? "keydown" : "keyup");
+        run.frames(1, 32);
+      }
+      expect(run.view().near).toBe(true);
+      run.key("KeyE");
+      expect(run.view().stage).toBe(stage + 1);
+      run.frames(1, 32);
+    }
+    expect(run.view().mode).toBe("ended");
+    run.key("Escape");
+    expect(run.view().mode).toBe("ready");
+    expect(run.view().stage).toBe(0);
+    run.session.dispose();
+    expect(render).not.toHaveBeenCalled();
+  });
+
   it.each([
     [420, 830],
     [1024, 768],

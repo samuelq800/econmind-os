@@ -189,7 +189,7 @@ function Directory({ userId, role, platformRole }: DirectoryProps) {
         {
           title: "Christmas mode",
           detail:
-            "Holiday television and published wishes, December 19–26 (UTC+8). Memorial mode takes priority.",
+            "Holiday television and published wishes, December 19 – January 1 (UTC+8). Memorial mode takes priority.",
           icon: TreePine,
           action: "christmas",
           visible: observer,

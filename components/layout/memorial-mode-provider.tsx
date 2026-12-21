@@ -22,6 +22,7 @@ type MemorialState = {
   christmasMember: boolean;
   seasonal: boolean;
   shared: boolean;
+  postReady: boolean;
   busy: boolean;
   error: string | null;
   toggle: (theme?: "memorial" | "christmas") => Promise<void>;
@@ -38,6 +39,7 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
   const [christmas, setChristmas] = useState(false);
   const [seasonal, setSeasonal] = useState(false);
   const [shared, setShared] = useState(false);
+  const [postReady, setPostReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const writing = useRef(false);
@@ -66,7 +68,12 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
       const requestGeneration = generation.current;
       try {
         if (seasonal && !legacy) {
-          const result = await client.rpc("get_christmas_modes");
+          // A Pages deployment may precede the owner's manual SQL install.
+          // Preserve the original holiday and Beta audience until the final migration.
+          let result = await client.rpc("christmas_post_status_2026");
+          if (!active || requestGeneration !== generation.current) return;
+          if (result.error?.code === "PGRST202" || result.error?.code === "42883")
+            result = await client.rpc("get_christmas_modes");
           if (!active || requestGeneration !== generation.current) return;
           if (result.error?.code === "PGRST202") legacy = true;
           else {
@@ -78,6 +85,7 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
             ) {
               setEnabled(modes.memorial);
               setChristmas(modes.christmas && christmasSeason(Date.now()));
+              setPostReady(modes.post2026 === true);
               setShared(true);
             }
             return;
@@ -158,7 +166,7 @@ export function MemorialModeProvider({ children }: { children: ReactNode }) {
 
   return (
     <MemorialContext.Provider
-      value={{ enabled, christmas, showChristmas, christmasMember: beta, seasonal, shared, busy, error, toggle }}
+      value={{ enabled, christmas, showChristmas, christmasMember: beta, seasonal, shared, postReady, busy, error, toggle }}
     >
       {children}
     </MemorialContext.Provider>
