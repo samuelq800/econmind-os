@@ -11,10 +11,102 @@ type Wall = {
   selection: string;
   medals: { id: string; earned: string }[];
 };
+const releases = "https://github.com/EconMind/EM-Pet/releases/latest/download/";
 const platforms = [
-  ["Windows", process.env.NEXT_PUBLIC_GLOBE_WINDOWS_URL],
-  ["macOS", process.env.NEXT_PUBLIC_GLOBE_MACOS_URL],
+  [
+    "Windows",
+    process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL,
+    "EM-Pet-Windows-x64.msi",
+  ],
+  [
+    "macOS",
+    process.env.NEXT_PUBLIC_EM_PET_MACOS_URL,
+    "EM-Pet-macOS-Universal.zip",
+  ],
 ] as const;
+function Downloads({ zh }: { zh: boolean }) {
+  const [files, setFiles] = useState<string[]>([]);
+  useEffect(() => {
+    if (platforms.every(([, url]) => url?.startsWith("https://"))) return;
+    const req = new AbortController();
+    void fetch("https://api.github.com/repos/EconMind/EM-Pet/releases/latest", {
+      signal: req.signal,
+      referrerPolicy: "no-referrer",
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const release = await response.json();
+        setFiles(release.assets.map((asset: { name: string }) => asset.name));
+      })
+      .catch(() => {
+        /* Keep the configured links available offline. */
+      });
+    return () => req.abort();
+  }, []);
+  return (
+    <div className="em-download">
+      EM-Pet{" "}
+      {platforms.map(([name, configured, file]) => {
+        const href = configured?.startsWith("https://")
+          ? configured
+          : files.includes(file)
+            ? releases + file
+            : null;
+        return href ? (
+          <a key={name} href={href}>
+            {name} ↓
+          </a>
+        ) : (
+          <span key={name}>
+            {name} · {zh ? "暂无下载" : "Unavailable"}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+function Code({ zh }: { zh: boolean }) {
+  const [code, setCode] = useState("");
+  const [message, setMessage] = useState("");
+  async function copy() {
+    try {
+      let value = code;
+      if (!value) {
+        const result = await getSupabaseBrowserClient()?.rpc("my_pet_code", {
+          p_medal: "globe-2026",
+        });
+        if (!result || result.error || typeof result.data !== "string") {
+          setMessage(
+            zh ? "暂时无法获取兑换码" : "Code unavailable. Try again.",
+          );
+          return;
+        }
+        value = result.data;
+        setCode(value);
+      }
+      await navigator.clipboard.writeText(value);
+      setMessage(zh ? "已复制" : "Copied");
+    } catch {
+      setMessage(zh ? "请重试或手动复制" : "Retry or copy manually");
+    }
+  }
+  return (
+    <div className="em-code">
+      <button type="button" onClick={copy}>
+        {zh ? "复制桌宠兑换码" : "Copy EM-Pet code"}
+      </button>{" "}
+      <span role="status">{message}</span>
+      {code && (
+        <input
+          aria-label="EM-Pet code"
+          readOnly
+          onFocus={(e) => e.currentTarget.select()}
+          value={code}
+        />
+      )}
+    </div>
+  );
+}
 function useWall(owner: string | undefined) {
   const [wall, setWall] = useState<Wall | null>(null);
   const [failed, setFailed] = useState(false);
@@ -165,24 +257,15 @@ export function MedalWall({ owner }: { owner: string }) {
                   : "Couldn’t save. Please try again."}
               </p>
             )}
-            {globe && (
-              <div className="em-download">
-                {zh ? "下载桌宠" : "Desktop downloads"}
-                {platforms.map(([name, url]) =>
-                  url?.startsWith("https://") ? (
-                    <a key={name} href={url} rel="noopener noreferrer">
-                      {name} ↓
-                    </a>
-                  ) : (
-                    <span key={name}>
-                      {name} · {zh ? "即将开放" : "Coming soon"}
-                    </span>
-                  ),
-                )}
-              </div>
-            )}
+            {globe && <Code key={owner} zh={zh} />}{" "}
           </>
         )}
+        <Downloads zh={zh} />
+        <p>
+          {zh
+            ? "安装一次。长按桌宠，选择 Redeem，粘贴兑换码。首次兑换需联网。"
+            : "Install once. Hold your pet, choose Redeem and paste your code while online."}
+        </p>
       </div>
       {globe && <MusicBox zh={zh} />}
     </section>
