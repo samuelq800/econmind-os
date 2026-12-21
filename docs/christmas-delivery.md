@@ -14,7 +14,7 @@ Apply the medals migration after the Christmas TV and Beta entitlement prerequis
 
 The two private tables have RLS and no direct browser grants. The authenticated RPCs derive the owner from the session. Awarding requires an active, non-anonymous Beta member during the campaign and the server-side gift window. The client requests the medal only on Claim your charm. Drag the globe to rotate it, or tap to play the music box. Replaying returns the existing award. The server does not attest gameplay. No wish text, hand data or location is stored in the medal. After expiry members keep their awards and can still change their selection.
 
-Use `/profile#medals` to choose the latest earned companion, pin an owned companion or hide it. Drag the home companion or move it with the arrow keys. Click or tap to play or pause. The wall lists EM-Pet at the collection level. It discovers Windows and macOS installers on the latest stable [EM-Pet release](https://github.com/EconMind/EM-Pet/releases/latest). Optional HTTPS overrides are NEXT_PUBLIC_EM_PET_WINDOWS_URL and NEXT_PUBLIC_EM_PET_MACOS_URL.
+Use `/profile#medals` to choose the latest earned companion, pin an owned companion or hide it. Drag the home companion or move it with the arrow keys. Click or tap to play or pause. The wall lists EM-Pet at the collection level. The preview links point to [EM-Pet 1.1 Beta](https://github.com/EconMind/EM-Pet/releases/tag/v1.1.0-beta.1) and disclose its platform signing status. The native automatic updater stays on the stable channel. Optional HTTPS overrides are NEXT_PUBLIC_EM_PET_WINDOWS_URL and NEXT_PUBLIC_EM_PET_MACOS_URL.
 
 ## Desktop activation
 
