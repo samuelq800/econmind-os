@@ -271,14 +271,18 @@ jobs:
           done
           exit 1
 
+      - name: Check the optional EM-Pet release
+        id: em-pet
+        env:
+          EM_PET_TAG: ${{ vars.NEXT_PUBLIC_EM_PET_SYNC_TAG }}
+        run: node scripts/check-em-pet-downloads.mjs
+
       - name: Export static website
         env:
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_BASE_PATH: ""
           NEXT_PUBLIC_SITE_URL: "https://econmind.group"
-          NEXT_PUBLIC_EM_PET_SYNC_TAG: ${{ vars.NEXT_PUBLIC_EM_PET_SYNC_TAG }}
-          NEXT_PUBLIC_EM_PET_WINDOWS_URL: ${{ vars.NEXT_PUBLIC_EM_PET_WINDOWS_URL }}
-          NEXT_PUBLIC_EM_PET_MACOS_URL: ${{ vars.NEXT_PUBLIC_EM_PET_MACOS_URL }}
+          NEXT_PUBLIC_EM_PET_SYNC_TAG: ${{ steps.em-pet.outputs.tag }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_SUPABASE_PROXY_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_PROXY_URL }}

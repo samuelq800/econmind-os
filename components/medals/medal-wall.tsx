@@ -14,7 +14,15 @@ type Wall = {
   owner: string;
   selection: string;
   medals: { id: string; earned: string }[];
+  includedPets?: string[];
 };
+
+function includesMusicBox(wall?: Wall | null) {
+  return (
+    Array.isArray(wall?.includedPets) &&
+    wall.includedPets.includes("globe-2026")
+  );
+}
 function Code({ zh }: { zh: boolean }) {
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
@@ -79,6 +87,10 @@ function useWall(owner: string | undefined) {
     const req = new AbortController();
     const load = () => refresh((n) => n + 1);
     window.addEventListener("econmind:medal", load);
+    const visible = () => {
+      if (!document.hidden) load();
+    };
+    document.addEventListener("visibilitychange", visible);
     async function read() {
       try {
         const result = await getSupabaseBrowserClient()
@@ -97,8 +109,18 @@ function useWall(owner: string | undefined) {
     return () => {
       req.abort();
       window.removeEventListener("econmind:medal", load);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [owner, revision]);
+  const included = wall?.owner === owner && includesMusicBox(wall);
+  useEffect(() => {
+    if (!owner || !included) return;
+    // Role-only companions are rechecked while the tab remains open.
+    const timer = window.setInterval(() => {
+      if (!document.hidden) refresh((n) => n + 1);
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [included, owner]);
   return {
     wall: !failed && wall?.owner === owner ? wall : null,
     setWall,
@@ -120,15 +142,19 @@ export function HomeCompanion() {
       : undefined;
   const { wall } = useWall(owner);
   if (!owner || !wall) return null;
-  const id = wall.selection === "latest" ? wall.medals[0]?.id : wall.selection;
-  return id === "globe-2026" && wall.medals.some((m) => m.id === id) ? (
+  const id =
+    wall.selection === "latest"
+      ? (wall.medals[0]?.id ?? wall.includedPets?.[0])
+      : wall.selection;
+  return id === "globe-2026" &&
+    (wall.medals.some((m) => m.id === id) || includesMusicBox(wall)) ? (
     <MusicBox key={owner} movable zh={navigator.language.startsWith("zh")} />
   ) : null;
 }
 
 export function MedalWall({ owner }: { owner: string }) {
   const { wall, setWall, failed, retry } = useWall(owner);
-  const { showChristmas, shared } = useMemorialMode();
+  const { showChristmas, shared, postReady, seasonal } = useMemorialMode();
   const { viewerAccess, viewerLoading } = useAuth();
   const syncEnabled = downloads().ready;
   useEffect(() => {
@@ -142,6 +168,8 @@ export function MedalWall({ owner }: { owner: string }) {
     typeof navigator !== "undefined" &&
     navigator.language.startsWith("zh");
   const globe = wall?.medals.find((m) => m.id === "globe-2026");
+  const included = includesMusicBox(wall);
+  const hasPet = !!globe || included;
   async function choose(selection: string) {
     setSaving(true);
     setError(false);
@@ -189,6 +217,15 @@ export function MedalWall({ owner }: { owner: string }) {
                     : "Drag the globe on your home screen. Tap it to play a tune."}
                 </p>
               </>
+            ) : included ? (
+              <>
+                <h3>{zh ? "雪夜八音盒" : "Midnight music box"} · Superme</h3>
+                <p>
+                  {zh
+                    ? "已自动解锁全部桌宠。在支持登录的 EM-Pet 中连接此账户即可同步。圣诞礼物仍可在 12 月 25 日拆开。"
+                    : "All pets are included with Superme. Connect this account in a sign-in enabled EM-Pet build to sync. Your Christmas gift is still yours to open on December 25."}
+                </p>
+              </>
             ) : (
               <p>
                 {zh
@@ -198,6 +235,7 @@ export function MedalWall({ owner }: { owner: string }) {
             )}
             {!globe &&
               showChristmas &&
+              postReady &&
               shared &&
               !viewerAccess &&
               !viewerLoading && (
@@ -220,7 +258,7 @@ export function MedalWall({ owner }: { owner: string }) {
                 <option value="latest">
                   {zh ? "最近获得（默认）" : "Newest earned (default)"}
                 </option>
-                {globe && (
+                {hasPet && (
                   <option value="globe-2026">
                     {zh ? "雪夜八音盒" : "Midnight music box"}
                   </option>
@@ -243,13 +281,19 @@ export function MedalWall({ owner }: { owner: string }) {
         <PetDownloads zh={zh} />
         {globe && syncEnabled && (
           <details className="post-devices">
-            <summary>Using an older version? Redeem with a code</summary>
+            <summary>
+              {zh
+                ? "使用 1.0 或 1.1？通过兑换码启用"
+                : "Using 1.0 or 1.1? Redeem with a code"}
+            </summary>
             <Code key={owner} zh={zh} />
           </details>
         )}
-        {wall && !failed && <PairedDesktops key={owner} />}
+        {wall && !failed && (postReady || !seasonal || syncEnabled) && (
+          <PairedDesktops key={owner} />
+        )}
       </div>
-      {globe && !failed && <MusicBox zh={zh} />}
+      {hasPet && !failed && <MusicBox zh={zh} />}
     </section>
   );
 }

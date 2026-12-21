@@ -3,11 +3,7 @@ const previewTag = "v1.1.0-beta.1";
 const download = (tag: string, name: string) =>
   releases + "/download/" + tag + "/EM-Pet-" + name;
 
-export function downloads(
-  published = process.env.NEXT_PUBLIC_EM_PET_SYNC_TAG,
-  win = process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL,
-  mac = process.env.NEXT_PUBLIC_EM_PET_MACOS_URL,
-) {
+export function downloads(published = process.env.NEXT_PUBLIC_EM_PET_SYNC_TAG) {
   // Only enable browser sign-in instructions for a published compatible build.
   const compatible =
     !!published &&
@@ -27,13 +23,9 @@ export function downloads(
       : null;
   const preview = {
     notes: releases + "/tag/" + previewTag,
-    win: win?.startsWith("https://")
-      ? win
-      : download(previewTag, "Windows-x64.zip"),
+    win: download(previewTag, "Windows-x64.zip"),
     exe: download(previewTag, "Windows-x64.exe"),
-    mac: mac?.startsWith("https://")
-      ? mac
-      : download(previewTag, "macOS-Universal.zip"),
+    mac: download(previewTag, "macOS-Universal.zip"),
   };
   return {
     ready,

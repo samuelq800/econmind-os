@@ -2,19 +2,19 @@ name: Christmas database checks
 on:
   pull_request:
     paths:
-      - '.github/workflows/christmas-checks.yml'
-      - 'scripts/christmas-2026/**'
-      - 'supabase/migrations/*christmas*.sql'
-      - 'supabase/migrations/*em_pet*.sql'
-      - 'supabase/migrations/*superme_pet*.sql'
-      - 'tests/sql/christmas*.sql'
+      - ".github/workflows/christmas-checks.yml"
+      - "scripts/christmas-2026/**"
+      - "supabase/migrations/*christmas*.sql"
+      - "supabase/migrations/*em_pet*.sql"
+      - "supabase/migrations/*superme_pet*.sql"
+      - "tests/sql/christmas*.sql"
   push:
     branches: [main]
     paths:
-      - 'scripts/christmas-2026/**'
-      - 'supabase/migrations/*christmas*.sql'
-      - 'supabase/migrations/*em_pet*.sql'
-      - 'supabase/migrations/*superme_pet*.sql'
+      - "scripts/christmas-2026/**"
+      - "supabase/migrations/*christmas*.sql"
+      - "supabase/migrations/*em_pet*.sql"
+      - "supabase/migrations/*superme_pet*.sql"
 
 permissions:
   contents: read

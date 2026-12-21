@@ -22,12 +22,15 @@ export function isPost(value: unknown): value is OwnPost {
 export async function memberBoard(
   beta: boolean,
   signal: AbortSignal,
+  postReady = true,
 ): Promise<{ entries: Wish[]; mine: OwnPost | null; removed?: boolean }> {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error("Unavailable");
-  const result = await client
-    .rpc("member_christmas_board_2026", { p_include_beta: beta })
-    .abortSignal(signal);
+  const result = postReady
+    ? await client
+        .rpc("member_christmas_board_2026", { p_include_beta: beta })
+        .abortSignal(signal)
+    : { data: null, error: { code: "PGRST202" } };
   let board = result.data;
   if (beta && result.error?.code === "PGRST202" && !signal.aborted) {
     // Preserve the original readers during a rolling upgrade. New submissions

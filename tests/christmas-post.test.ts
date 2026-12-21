@@ -145,7 +145,7 @@ describe("Same-tab sign-in returns", () => {
 describe("EM-Pet release paths", () => {
   const base = "https://github.com/EconMind/EM-Pet/releases/download/";
   it("defaults to the actual stable MSI and universal ZIP with 1.1 kept separate", () => {
-    const r = downloads("", "", "");
+    const r = downloads("");
     expect(r.ready).toBe(false);
     expect(r.windows).toBe(base + "v1.0.0/EM-Pet-Windows-x64.msi");
     expect(r.mac).toBe(base + "v1.0.0/EM-Pet-macOS-Universal.zip");
@@ -156,18 +156,14 @@ describe("EM-Pet release paths", () => {
       base + "v1.1.0-beta.1/EM-Pet-macOS-Universal.zip",
     );
   });
-  it("keeps prereleases and preview overrides out of the main download", () => {
-    const r = downloads(
-      "v1.2.0-beta.1",
-      "https://cdn.example/test.zip",
-      "http://example.invalid/insecure.zip",
-    );
+  it("keeps prereleases out of the main download", () => {
+    const r = downloads("v1.2.0-beta.1");
     expect(r.ready).toBe(false);
     expect(r.release).toBe("v1.0.0");
     expect(r.syncPreview?.windows).toBe(
       base + "v1.2.0-beta.1/EM-Pet-Windows-x64.exe",
     );
-    expect(r.preview.win).toBe("https://cdn.example/test.zip");
+    expect(r.preview.win).toBe(base + "v1.1.0-beta.1/EM-Pet-Windows-x64.zip");
     expect(r.preview.mac).toMatch(/^https:\/\/github\.com/);
     for (const input of [
       "v1.1.0",
@@ -179,6 +175,20 @@ describe("EM-Pet release paths", () => {
       "1.2.0",
     ])
       expect(downloads(input).ready).toBe(false);
+  });
+  it("keeps every link on the official EM-Pet repository for either platform", () => {
+    const a = downloads("");
+    for (const url of [
+      a.windows,
+      a.mac,
+      a.notes,
+      ...Object.values(a.preview),
+    ]) {
+      expect(url).toMatch(
+        /^https:\/\/github\.com\/EconMind\/EM-Pet\/releases\//,
+      );
+    }
+    expect(downloads("https://example.invalid/fake.zip")).toEqual(a);
   });
   it("enables sync and exact new paths only with an explicit compatible stable tag", () => {
     const r = downloads("v1.2.0");

@@ -1,4 +1,39 @@
 /* Additional stationery, isolated from the existing TV and delivery artwork. */
+/* The 2D walk replaces the photographic TV only while the player is on foot. */
+body:has(.road-back[data-walking="true"] .walk-light:not([hidden]))
+  .visual-pilot,
+.road-back[data-walking="true"]:has(.walk-light:not([hidden])) .road-receiver {
+  visibility: hidden;
+}
+.road-back[data-walking="true"] {
+  visibility: visible;
+}
+.road-back canvas.walk-world[hidden] {
+  display: none;
+}
+.gesture-secret .post-mile {
+  pointer-events: auto;
+  min-height: 26px;
+  padding-inline: 4px;
+  cursor: pointer;
+  color: #ffe3a2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.post-checksums code {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.post-checksums p {
+  overflow-wrap: anywhere;
+}
+.post-checksums summary {
+  font-size: 13px;
+}
+
 .xmas .post-ticket {
   position: absolute;
   z-index: 3;

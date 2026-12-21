@@ -109,9 +109,11 @@ function startBells() {
 export function ChristmasHero({
   shared,
   member,
+  postReady,
 }: {
   shared: boolean;
   member: boolean;
+  postReady: boolean;
 }) {
   const { user, loading, viewerAccess, viewerLoading } = useAuth();
   const owner =
@@ -125,6 +127,7 @@ export function ChristmasHero({
       cameraRequest={loading || viewerLoading ? null : cameraRequest}
       key={owner ?? "guest"}
       owner={owner}
+      postReady={postReady}
       member={member}
       shared={shared && Boolean(owner)}
       signedIn={Boolean(owner)}
@@ -157,6 +160,7 @@ function Television({
   owner,
   member,
   shared,
+  postReady,
   signedIn,
 }: {
   member: boolean;
@@ -164,6 +168,7 @@ function Television({
   cameraRequest: { current: boolean } | null;
   owner?: string;
   signedIn: boolean;
+  postReady: boolean;
 }) {
   const [road, setRoad] = useState(false);
   const [gift, setGift] = useState(false);
@@ -178,7 +183,7 @@ function Television({
   const receipt = useRef(0);
 
   useEffect(() => {
-    if (!owner) return;
+    if (!owner || !postReady) return;
     const req = new AbortController();
     const version = ++receipt.current;
     const refresh = () => refreshLetter((n) => n + 1);
@@ -216,7 +221,7 @@ function Television({
       window.removeEventListener("econmind:medal", refresh);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [owner, revision, today]);
+  }, [owner, revision, today, postReady]);
 
   function backToTree() {
     setResumed(false);
@@ -266,7 +271,13 @@ function Television({
   const wishes = shared ? community : [];
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(false);
-  const audience = shared ? (member ? "beta" : "member") : "guest";
+  const audience = shared
+    ? !postReady
+      ? "legacy-beta"
+      : member
+        ? "beta"
+        : "member"
+    : "guest";
   const [previousShared, setPreviousShared] = useState(audience);
   // The private feed resets on a permission change. Keep the TV and camera
   // mounted when the entitlement check finishes after camera permission.
@@ -381,7 +392,11 @@ function Television({
     const token = ++request.current;
     setLoading(true);
     try {
-      const board = await memberBoard(member, AbortSignal.timeout(10000));
+      const board = await memberBoard(
+        member,
+        AbortSignal.timeout(10000),
+        postReady,
+      );
       if (token !== request.current) return;
       setMine(board.mine);
       setRemoved(board.removed === true);
@@ -414,7 +429,7 @@ function Television({
       active = false;
       request.current += 1;
     };
-  }, [shared, member]);
+  }, [shared, member, postReady]);
   function openDesk() {
     showScreen();
     scene.current?.hand(null, null);
@@ -423,7 +438,12 @@ function Television({
     setDesk(true);
   }
   function reveal() {
-    if (deliveryOpen(Date.now()) && !letter?.sealed && !letter?.collected) {
+    if (
+      postReady &&
+      deliveryOpen(Date.now()) &&
+      !letter?.sealed &&
+      !letter?.collected
+    ) {
       openDesk();
       return;
     }
@@ -522,6 +542,7 @@ function Television({
           close={backToTree}
           shared={shared && signedIn}
           beta={member}
+          postReady={postReady}
           resumed={resumed}
           onErased={() => {
             receipt.current += 1;
@@ -532,7 +553,7 @@ function Television({
           owner={owner}
         />
       )}
-      {desk && !authOpen && (
+      {postReady && desk && !authOpen && (
         <LetterDesk
           owner={owner}
           arrival={today}
@@ -556,7 +577,8 @@ function Television({
           drive={drive}
         />
       )}
-      {playing &&
+      {postReady &&
+        playing &&
         !reading &&
         !board &&
         !road &&
@@ -606,7 +628,9 @@ function Television({
                     ? "Your music box is here"
                     : letter?.sealed
                       ? "Your letter is on the last truck"
-                      : "Bring your palms together to make a wish"
+                      : postReady
+                        ? "Bring your palms together to make a wish"
+                        : "Bring your palms together for a surprise."
                   : "Bring your palms together for a surprise."}
                 <small>
                   {hint === "gift" && letter?.collected
@@ -676,6 +700,7 @@ function Television({
                 <div className="tree-board" hidden={reading}>
                   <WishBoard
                     key={audience}
+                    postReady={postReady}
                     mine={mine}
                     removed={removed}
                     setMine={(post) => {
@@ -760,7 +785,7 @@ function Television({
                   {shared && (
                     <button onClick={() => openBoard("write")}>
                       <Mail size={16} />
-                      Public wish
+                      {postReady ? "Public wish" : "Write a wish"}
                     </button>
                   )}
                   <button onClick={() => openBoard("browse")}>
@@ -770,8 +795,18 @@ function Television({
                 {guide && !hint && (
                   <small className="gesture-secret">
                     Hold palms together for 1s or tap{" "}
-                    <Snowflake size={14} aria-label="the snowflake" /> for a
-                    surprise.
+                    <Snowflake size={14} aria-label="the snowflake" />{" "}
+                    {today ? (
+                      "for a surprise."
+                    ) : (
+                      <button
+                        className="post-mile"
+                        type="button"
+                        onClick={reveal}
+                      >
+                        Play Mile 25
+                      </button>
+                    )}
                   </small>
                 )}
                 {!road && !authOpen && (

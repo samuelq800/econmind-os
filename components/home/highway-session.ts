@@ -2,6 +2,7 @@ import { advance, assessFrames, stops, targetAt } from "@/lib/highway-walk";
 import { highwaySound } from "@/lib/highway-sound";
 import { withBasePath } from "@/lib/base-path";
 import type { makeWorld } from "./highway-world";
+import { makeLightWorld } from "./highway-light";
 
 export type WalkState = {
   mode: "testing" | "ready" | "playing" | "paused" | "ended" | "unavailable";
@@ -38,6 +39,7 @@ export function createSession(
   lang: number,
   soundOn: boolean,
   notify: (state: WalkState) => void,
+  light = false,
 ) {
   const state = { ...initial, audio: soundOn };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -47,7 +49,10 @@ export function createSession(
     stickY = 0;
   const controller = new AbortController();
   const { signal } = controller;
-  let world: ReturnType<typeof makeWorld> | undefined;
+  let world:
+    | ReturnType<typeof makeWorld>
+    | ReturnType<typeof makeLightWorld>
+    | undefined;
   let audio: ReturnType<typeof highwaySound> | undefined;
   let entry: { page: HTMLElement; eye: number; progress: number } | undefined;
   let rise = 0;
@@ -60,18 +65,20 @@ export function createSession(
     ceiling = touch ? 0 : 3;
   let x = 4.55,
     z = 9,
-    yaw = 0.1,
+    yaw = light ? -0.06 : 0.1,
     pitch = -0.11,
     stride = 0,
     bob = 0,
     ringAt = 0,
     lineUntil = 0;
   const times: number[] = [];
-  const gl = canvas.getContext("webgl2", {
-    alpha: false,
-    antialias: false,
-    powerPreference: touch ? "default" : "high-performance",
-  });
+  const gl = light
+    ? null
+    : canvas.getContext("webgl2", {
+        alpha: false,
+        antialias: false,
+        powerPreference: touch ? "default" : "high-performance",
+      });
   const emit = () => notify({ ...state });
   function freeMouse() {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -181,6 +188,12 @@ export function createSession(
     state.near = false;
     state.flash = false;
     bob = stride = 0;
+    if (light) {
+      x = 4.55;
+      z = 9;
+      yaw = -0.06;
+      pitch = -0.11;
+    }
     changeMode("ready");
   }
   function interact() {
@@ -292,6 +305,10 @@ export function createSession(
         times.filter((v) => v > 150).length >= 2
       ) {
         fail();
+        return;
+      }
+      if (light) {
+        frame = requestAnimationFrame(tick);
         return;
       }
       if (warmup) warmup--;
@@ -411,6 +428,12 @@ export function createSession(
   );
   canvas.addEventListener("webglcontextlost", fail, { signal });
   async function prepare() {
+    if (light) {
+      world = makeLightWorld(canvas, reduced);
+      resize();
+      changeMode("ready");
+      return;
+    }
     if (!gl) {
       fail();
       return;
@@ -427,7 +450,13 @@ export function createSession(
   }
   void prepare().catch(fail);
   function project(t: number, pull: number, page: HTMLElement) {
-    if (state.mode !== "ready" || !world || signal.aborted) return;
+    if (
+      state.mode !== "ready" ||
+      !world ||
+      !("drive" in world) ||
+      signal.aborted
+    )
+      return;
     try {
       const pose = world.drive(t, pull, page);
       ({ x, z, yaw, pitch } = pose);

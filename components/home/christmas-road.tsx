@@ -331,6 +331,7 @@ export default function ChristmasRoad({
     state.mode === "ended";
   const game = useRef<ReturnType<typeof createSession> | null>(null);
   const world = useRef<HTMLCanvasElement>(null);
+  const lite = useRef<HTMLCanvasElement>(null);
   const back = useRef<HTMLCanvasElement>(null),
     front = useRef<HTMLCanvasElement>(null),
     receiver = useRef<HTMLDivElement>(null);
@@ -342,10 +343,10 @@ export default function ChristmasRoad({
   const [slow, setSlow] = useState(false);
   const skipped = useRef(false);
   useEffect(() => {
-    if (!gift || phase !== "loading") return;
+    if (phase !== "loading") return;
     const timer = window.setTimeout(() => setSlow(true), 6000);
     return () => clearTimeout(timer);
-  }, [gift, phase]);
+  }, [phase]);
   useEffect(() => {
     let active = true;
     const page = document.querySelector<HTMLElement>(
@@ -365,38 +366,69 @@ export default function ChristmasRoad({
     // WebGL must never hold the original lightweight drive indefinitely.
     let timeout: number | undefined;
     const probe = new Promise<void>((resolve) => {
+      if (gift) {
+        resolve();
+        return;
+      }
+      let usingLight = false;
+      function switchToLight() {
+        if (!active || usingLight) return;
+        usingLight = true;
+        window.clearTimeout(timeout);
+        game.current?.dispose();
+        // A canvas with a WebGL context cannot subsequently become a 2D canvas.
+        // Keep the original photographic drive and start the same walk from it.
+        world.current!.hidden = true;
+        lite.current!.hidden = false;
+        game.current = createSession(
+          lite.current!,
+          zh ? 1 : 0,
+          soundOn,
+          (next) => {
+            if (!active) return;
+            setState(next);
+            resolve();
+          },
+          true,
+        );
+        drive.current?.refresh();
+      }
       if (
-        gift ||
         (mobileScene() &&
           ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ??
             4) <= 2) ||
         !window.WebGL2RenderingContext
       ) {
-        resolve();
+        queueMicrotask(switchToLight);
         return;
       }
       // React may run setup and cleanup twice in development. Acquire the
       // WebGL context only once the mount has survived that first cleanup.
       queueMicrotask(() => {
         if (!active) return;
-        timeout = window.setTimeout(() => {
-          game.current?.dispose();
-          game.current = null;
-          resolve();
-        }, 2600);
-        game.current = createSession(
-          world.current!,
-          zh ? 1 : 0,
-          soundOn,
-          (next) => {
-            if (!active) return;
-            if (next.mode === "testing") return;
-            window.clearTimeout(timeout);
-            setState(next);
-            if (next.mode === "unavailable") drive.current?.refresh();
-            resolve();
-          },
-        );
+        world.current!.hidden = false;
+        lite.current!.hidden = true;
+        timeout = window.setTimeout(switchToLight, 2600);
+        try {
+          game.current = createSession(
+            world.current!,
+            zh ? 1 : 0,
+            soundOn,
+            (next) => {
+              if (!active || usingLight) return;
+              if (next.mode === "testing") return;
+              window.clearTimeout(timeout);
+              if (next.mode === "unavailable") {
+                queueMicrotask(switchToLight);
+                return;
+              }
+              setState(next);
+              resolve();
+            },
+          );
+        } catch {
+          switchToLight();
+        }
       });
     });
     Promise.all([probe, ...imgs.map((img) => img.decode())])
@@ -452,7 +484,7 @@ export default function ChristmasRoad({
     };
   }, [soundOn, zh, gift]);
   useEffect(() => {
-    game.current?.enable(phase === "ready");
+    game.current?.enable(phase === "ready" || (!gift && phase === "failed"));
     drive.current?.pause(walking || phase === "delivery");
     if (walking || phase === "delivery") return;
     function escape(e: KeyboardEvent) {
@@ -465,13 +497,20 @@ export default function ChristmasRoad({
     window.addEventListener("keydown", escape);
     if (phase === "ready") ring.current?.focus({ preventScroll: true });
     return () => window.removeEventListener("keydown", escape);
-  }, [phase, close, walking]);
+  }, [phase, close, walking, gift, state.mode]);
   return createPortal(
     <>
       <div className="road-back" aria-hidden={!walking} data-walking={walking}>
         <canvas
           ref={world}
           className="walk-world"
+          tabIndex={-1}
+          aria-label={zh ? "雪夜公路" : "Mile 25"}
+        />
+        <canvas
+          ref={lite}
+          className="walk-world walk-light"
+          hidden
           tabIndex={-1}
           aria-label={zh ? "雪夜公路" : "Mile 25"}
         />
@@ -520,13 +559,36 @@ export default function ChristmasRoad({
             Tuning…
           </span>
         )}
-        {phase === "failed" && (
-          <button className="road-loading" onClick={close}>
-            Scene unavailable · Return
+        {!gift && phase === "loading" && slow && state.mode === "ready" && (
+          <button
+            className="road-skip post-shortcut"
+            onClick={() => {
+              skipped.current = true;
+              setPhase("failed");
+              game.current?.start();
+            }}
+          >
+            Play Mile 25
+          </button>
+        )}
+        {phase === "failed" && !walking && (
+          <button
+            className="road-loading"
+            onClick={
+              !gift && state.mode === "ready"
+                ? () => game.current?.start()
+                : close
+            }
+          >
+            {!gift && state.mode === "ready"
+              ? "Snowy road · Press W or tap the footprints"
+              : "Scene unavailable · Return"}
           </button>
         )}
 
-        {phase === "ready" && <HighwayWalk game={game} state={state} zh={zh} />}
+        {(phase === "ready" || (!gift && phase === "failed")) && (
+          <HighwayWalk game={game} state={state} zh={zh} />
+        )}
         {phase === "ready" && !walking && (
           <>
             <button

@@ -20,6 +20,7 @@ export default function WishBoard({
   reload,
   shared,
   signedIn,
+  postReady,
   offline,
   loading,
   wishes,
@@ -36,6 +37,7 @@ export default function WishBoard({
   reload: () => void;
   shared: boolean;
   signedIn: boolean;
+  postReady: boolean;
   offline: boolean;
   loading: boolean;
   wishes: Wish[];
@@ -94,9 +96,14 @@ export default function WishBoard({
       const client = getSupabaseBrowserClient()!;
       if (id) {
         const { data, error } = await client
-          .rpc("heart_member_christmas_wish_2026", {
-            p_id: id,
-          })
+          .rpc(
+            postReady
+              ? "heart_member_christmas_wish_2026"
+              : "heart_christmas_wish",
+            {
+              p_id: id,
+            },
+          )
           .abortSignal(signal);
         if (req.signal.aborted) return;
         if (error || typeof data !== "number") throw error;
@@ -107,9 +114,14 @@ export default function WishBoard({
         );
       } else {
         const { data, error } = await client
-          .rpc("post_member_christmas_wish_2026", {
-            p_content: draft.trim(),
-          })
+          .rpc(
+            postReady
+              ? "post_member_christmas_wish_2026"
+              : "publish_christmas_wish",
+            {
+              p_content: draft.trim(),
+            },
+          )
           .abortSignal(signal);
         if (req.signal.aborted) return;
         if (error?.code === "23505") {
@@ -117,14 +129,19 @@ export default function WishBoard({
           reload();
           return;
         }
-        if (error || !isPost(data) || data.wide !== true) throw error;
+        if (error || !isPost(data) || (postReady && data.wide !== true))
+          throw error;
         if (data.approved !== true) {
           setStatus("Publication was not confirmed. Refresh the board.");
           return;
         }
         update((rows) => [data, ...rows.filter((w) => w.id !== data.id)]);
         setMine(data);
-        setStatus("Published to the member board.");
+        setStatus(
+          postReady
+            ? "Published to the member board."
+            : "Published to the Beta board.",
+        );
         setDraft("");
         setSearch("");
         changeMode("browse");
@@ -146,7 +163,7 @@ export default function WishBoard({
             aria-pressed={mode === "write"}
             onClick={() => changeMode("write")}
           >
-            Public wish
+            {postReady ? "Public wish" : "Write a wish"}
           </button>
         )}
         <button
@@ -205,10 +222,11 @@ export default function WishBoard({
           ) : signedIn && shared ? (
             <>
               <p id="board-audience">
-                Post one public wish for all signed-in members. It may appear in
-                someone else’s gift. Leave out personal details.
+                {postReady
+                  ? "Post one public wish for all signed-in members. It may appear in someone else’s gift. Leave out personal details."
+                  : "One wish per account. It appears on the Beta board immediately. Keep personal details out."}
               </p>
-              {mine && !mine.wide && (
+              {postReady && mine && !mine.wide && (
                 <p>
                   A new post replaces your Beta wish. Your old words stay on the
                   Beta board until you choose to post.
@@ -229,7 +247,11 @@ export default function WishBoard({
                   disabled={busy || loading || !draft.trim()}
                   onClick={() => void submit()}
                 >
-                  {busy ? "Publishing…" : "Publish to members"}
+                  {busy
+                    ? "Publishing…"
+                    : postReady
+                      ? "Publish to members"
+                      : "Publish wish"}
                 </button>
                 <small>{draft.length}/120</small>
               </div>
@@ -240,7 +262,7 @@ export default function WishBoard({
         </>
       ) : (
         <>
-          {!signedIn && !viewerAccess && (
+          {postReady && !signedIn && !viewerAccess && (
             <div className="tv-actions">
               <button
                 onClick={() => {

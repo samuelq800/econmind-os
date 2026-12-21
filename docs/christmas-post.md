@@ -6,7 +6,7 @@ This change extends [Christmas TV](christmas-tv.md) and [the last delivery](chri
 
 | Beijing time | Homepage | Member actions |
 | --- | --- | --- |
-| Dec 19–24, 2026 | Make a wish | Sign in to seal a letter. Save an optional calendar reminder for Dec 25 at 09:00 Beijing time. The snowflake still leads to the snowy road. |
+| Dec 19–24, 2026 | Make a wish | Sign in to seal a letter. Save an optional calendar reminder for Dec 25 at 09:00 Beijing time. The snowflake, palms-together gesture and **Play Mile 25** all lead to the original snowy road. |
 | Dec 25, 2026 at 00:00 through Jan 1, 2027 | Hold palms together for one second or tap the prompt or snowflake | Retrieve a sealed wish or write one before the journey. A wish is optional. Follow the driver, unload the parcel, untie it and lift the lid. The letter and music box appear together. |
 | After collection | Open again | Reopen the letter without repeating the drive, or use the snowflake to replay. The medal wall holds the companion, downloads and connected desktops. |
 | From Jan 2 at 00:00 | Regular homepage | The event closes. Earned charms and desktop settings remain available. |
@@ -17,13 +17,21 @@ This change extends [Christmas TV](christmas-tv.md) and [the last delivery](chri
 - Only the intent survives a same-tab sign-in for 15 minutes. Drafts are held in memory. The static calendar contains no personal text. The private message is returned to the owner's open-card request only during the gift window. The server checks the window and account, without attesting gameplay or requiring a gesture.
 - Both Windows and macOS links appear on the opened gift. An explicit **Claim your charm** persists the medal. Repeated requests return the existing award. Existing desktop codes remain private and reusable.
 
+The walk is available to visitors as well as members through 23:59:59 Beijing time on Dec 24. A session started before midnight can finish all four objectives. Returning to the tree then offers the delivery. The existing WebGL view is preferred. A slow GPU, missing WebGL or a failed drive image can fall back to the same controls, clues, sounds and ending using Canvas 2D.
+
 ## Release order for an authorized operator
 
 1. Check the Christmas migrations through `20261221010000_em_pet_codes.sql`, existing RLS, the active expiry job, the Dec 19 to Jan 2 calendar and pg_cron. Check the target ledger before applying anything. The first new migration stops if the original calendar or cleanup prerequisite is missing.
-2. Apply only the reviewed new migrations in order. These are `20261221210000_christmas_letters.sql`, `20261221211000_em_pet_link.sql` and `20261221212000_christmas_member_board.sql`. Keep the event switch and memorial priority in force. The letter job clears the private table on its first hourly run after the deadline. The original cleanup handles public posts and hearts. The daily device job removes expired links. Do not apply any test fixture to a live database.
+2. Confirm the target, backup and review for the [operator files](../scripts/christmas-2026/). Run **01-preflight** first. Only READY permits **02-install**. ALREADY_INSTALLED skips directly to **03-verify**. Stop on mismatch or error. **02** applies only 20261221210000, 20261221211000 and 20261221212000, and records the original migrations atomically. After **03** returns PASS, apply **04-superme-admin-pets** for 20261221230000. It verifies its own grants before commit. Never replay the individual source migrations on top of the operator files. Do not run test fixtures in production. The website preserves the original game and Beta board until the final board migration exposes the readiness flag.
 3. Verify the website on staging and check the release assets before activating any new download. The default is the [published 1.0.0](https://github.com/EconMind/EM-Pet/releases/tag/v1.0.0) MSI and universal ZIP. [1.1 Beta](https://github.com/EconMind/EM-Pet/releases/tag/v1.1.0-beta.1) remains optional. Both legacy builds lack a Windows publisher signature and Apple notarization. Keep OS protections enabled.
-4. For a future verified 1.x release with sync support, set the build variable `NEXT_PUBLIC_EM_PET_SYNC_TAG` to its exact published tag, starting at v1.2.0. A beta tag creates a separate opt-in preview. Confirm the signed asset names and hosted digests, Windows publisher, Apple signing and notarization, and update signatures before distribution. A future stable tag needs `EM-Pet-Windows-x64.exe`, `EM-Pet-Windows-x64.zip` and `EM-Pet-macOS-Universal.zip`. The two existing URL overrides continue to apply only to the older preview.
+4. Set `NEXT_PUBLIC_EM_PET_SYNC_TAG` to an exact compatible release published by EconMind/EM-Pet. A beta stays separate from the primary download. The Pages check validates the GitHub channel, publication state, official URLs, size, and hosted SHA-256 metadata for the x64 EXE, x64 ZIP and universal macOS ZIP. A missing or mismatched release falls back to 1.0. External download overrides are ignored. A portable preview can have a macOS ad hoc integrity signature and GitHub build provenance without conferring Windows publisher trust or Apple notarization. Check those separately before a stable update.
 5. Clearing the new variable and rebuilding restores the original stable download. This leaves installed software unchanged. Reverting the website preserves existing tables, scheduled erasure, the legacy RPCs and awarded medals. Do not downgrade installed apps automatically or roll back by deleting data. To pause the event, use the existing Christmas mode switch.
+
+The existing event switch and memorial priority remain in force. After the deadline the hourly jobs remove public wishes, hearts and private letters. A daily job expires desktop links. Keep cleanup enabled during rollback. Undo access changes through a reviewed forward migration that restores the previous functions and preserves the database ledger, real awards and user content.
+
+## Superme access
+
+The server checks the active account and existing `is_superme_platform_admin` designation for the owner of each approved device. The built-in crest and the music box are the complete current EM-Pet catalog. Role-only pets appear on the wall and sync without a claim. They never create award rows or transferable codes. A normal admin, a Beta user or another browser account cannot confer this access. On the next successful sync, removal of the designation removes the role-only pet. Existing offline copies remain usable until a refresh. Real awards and manual redemptions survive. A Superme member can still open the parcel and collect the permanent medal on Dec 25.
 
 ## Device permissions
 
@@ -32,6 +40,8 @@ The client opens `https://econmind.group/em-pet/connect/` with a one-way digest 
 Each account has up to ten active or pending connections. A grant lasts 180 days. The desktop can retrieve only supported charm identifiers and disconnect itself. No website login session or private letter crosses that boundary. Website sign-out does not revoke a previously approved desktop. Revoke one under **Connected desktops** or sign out of the app. Offline cached items remain until reconnection. An explicit disconnect removes synced items on the next successful refresh. Manual redemptions remain independent.
 
 ## Verification
+
+The Christmas database checks workflow uses disposable PostgreSQL 17 instances. One job runs the guest, member, device and Superme journey. The other runs the exact operator files, intentionally corrupts the third source to check transaction rollback, retries cleanly and compares the ledger with all four source hashes. These are isolated fixtures with simulated authentication and cron. Always check the intended project's receipts independently.
 
 - Run `pnpm typecheck`, `pnpm lint` and `pnpm test`. The new tests cover receipt isolation, intent expiry, delivery timing, download channels, browser routing and the shared desktop test vector.
 - Use a fresh disposable PostgreSQL cluster for `psql -X -v ON_ERROR_STOP=1 -f tests/sql/christmas-letters-and-pet.sql`. The test includes earlier migrations, fake identities and a cron stand-in. It exercises the cutoff, member versus guest access, approval scopes, deletion, retry, device activation, quotas and revocation.

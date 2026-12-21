@@ -103,6 +103,7 @@ export default function ChristmasDelivery({
   close,
   shared,
   beta,
+  postReady,
   owner,
   resumed,
   onErased,
@@ -110,6 +111,7 @@ export default function ChristmasDelivery({
   close: () => void;
   shared: boolean;
   beta: boolean;
+  postReady: boolean;
   owner?: string;
   resumed: boolean;
   onErased: () => void;
@@ -155,7 +157,7 @@ export default function ChristmasDelivery({
     back.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (!card || !owner) return;
+    if (!card || !owner || !postReady) return;
     const req = new AbortController();
     letterRequest(
       owner,
@@ -172,7 +174,7 @@ export default function ChristmasDelivery({
         if (!req.signal.aborted) setFailed(true);
       });
     return () => req.abort();
-  }, [owner, card, retry]);
+  }, [owner, card, retry, postReady]);
   const lock = useRef(0);
   const pending = useRef<AbortController | null>(null);
   function next() {
@@ -214,6 +216,7 @@ export default function ChristmasDelivery({
           ? await memberBoard(
               beta,
               AbortSignal.any([req.signal, AbortSignal.timeout(10000)]),
+              postReady,
             )
           : null;
         const messages = board?.entries
@@ -230,7 +233,7 @@ export default function ChristmasDelivery({
     return () => {
       req.abort();
     };
-  }, [shared, beta]);
+  }, [shared, beta, postReady]);
   useEffect(() => () => pending.current?.abort(), []);
   async function claim() {
     if (!user || user.is_anonymous) {
@@ -250,10 +253,17 @@ export default function ChristmasDelivery({
         AbortSignal.timeout(12000),
       ]);
       let result = await client
-        ?.rpc("claim_christmas_delivery_2026")
+        ?.rpc(
+          postReady ? "claim_christmas_delivery_2026" : "claim_christmas_globe",
+        )
         .abortSignal(signal);
       // Old installations can still honor the original Beta claim.
-      if (beta && result?.error?.code === "PGRST202" && !signal.aborted)
+      if (
+        postReady &&
+        beta &&
+        result?.error?.code === "PGRST202" &&
+        !signal.aborted
+      )
         result = await client?.rpc("claim_christmas_globe").abortSignal(signal);
       if (controller.signal.aborted) return;
       if (
@@ -415,6 +425,11 @@ export default function ChristmasDelivery({
                     My medal wall →
                   </Link>
                 </>
+              ) : !postReady && !beta ? (
+                <span>
+                  Member collection is not available yet. Please check back
+                  later.
+                </span>
               ) : viewerAccess ? (
                 <span>Leave viewing mode to collect your charm.</span>
               ) : (
