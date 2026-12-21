@@ -16,7 +16,7 @@ const platforms = [
   [
     "Windows",
     process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL,
-    "EM-Pet-Windows-x64.msi",
+    "EM-Pet-Windows-x64.exe",
   ],
   [
     "macOS",
@@ -54,7 +54,13 @@ function Downloads({ zh }: { zh: boolean }) {
             : null;
         return href ? (
           <a key={name} href={href}>
-            {name} ↓
+            {name}
+            {name === "Windows" && href.endsWith(".exe")
+              ? zh
+                ? " 免安装"
+                : " · standalone"
+              : ""}{" "}
+            ↓
           </a>
         ) : (
           <span key={name}>
