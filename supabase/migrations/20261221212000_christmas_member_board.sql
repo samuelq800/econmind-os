@@ -95,5 +95,13 @@ revoke all on function public.member_christmas_board_2026(boolean),
 grant execute on function public.member_christmas_board_2026(boolean),
  public.post_member_christmas_wish_2026(text),public.heart_member_christmas_wish_2026(uuid),
  public.withdraw_member_christmas_wish_2026(uuid) to authenticated;
+-- Advertise readiness only in the last transaction. Keep get_christmas_modes()
+-- byte-for-byte compatible with the original private.christmas_open() comparison.
+create function public.christmas_post_status_2026() returns jsonb
+language sql stable security definer set search_path='' as $$
+  select public.get_christmas_modes() || jsonb_build_object('post2026',true)
+$$;
+revoke all on function public.christmas_post_status_2026() from public,anon,authenticated;
+grant execute on function public.christmas_post_status_2026() to anon,authenticated;
 notify pgrst,'reload schema';
 commit;

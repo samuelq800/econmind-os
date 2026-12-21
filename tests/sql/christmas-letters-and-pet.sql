@@ -27,6 +27,8 @@ set test.uid='00000000-0000-0000-0000-000000000003';
 set test.beta='no';
 set role anon;
 do $$begin
+ if public.christmas_post_status_2026() is distinct from '{"memorial":false,"christmas":false,"post2026":true}'::jsonb then
+   raise exception 'Unexpected public status outside the season'; end if;
  begin perform public.member_christmas_board_2026(); raise exception 'guest feed';exception when insufficient_privilege then null;end;
  begin perform public.my_christmas_letter_2026(true); raise exception 'guest read'; exception when insufficient_privilege then null;end;
  begin perform public.approve_em_pet(repeat('a',64),0);raise exception 'guest link';exception when insufficient_privilege then null;end;
@@ -41,6 +43,9 @@ end$$;
 set test.clock='2026-12-19 00:00+08';
 
 do $$declare receipt jsonb;begin
+ if public.christmas_post_status_2026() is distinct from '{"memorial":false,"christmas":true,"post2026":true}'::jsonb
+   or public.get_christmas_modes() is distinct from '{"memorial":false,"christmas":true}'::jsonb then
+   raise exception 'Unexpected public status during the season'; end if;
  begin perform public.seal_christmas_letter_2026(repeat('a',121));raise exception 'oversize';exception when invalid_parameter_value then null;end;
  begin perform public.seal_christmas_letter_2026('   ');raise exception 'empty';exception when invalid_parameter_value then null;end;
  receipt:=public.seal_christmas_letter_2026(' Happy   holidays ');
