@@ -11,58 +11,40 @@ type Wall = {
   selection: string;
   medals: { id: string; earned: string }[];
 };
-const releases = "https://github.com/EconMind/EM-Pet/releases/latest/download/";
-const platforms = [
-  [
-    "Windows",
-    process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL,
-    "EM-Pet-Windows-x64.msi",
-  ],
-  [
-    "macOS",
-    process.env.NEXT_PUBLIC_EM_PET_MACOS_URL,
-    "EM-Pet-macOS-Universal.zip",
-  ],
-] as const;
+// Pin the preview explicitly. The desktop updater follows stable releases only.
+const preview =
+  "https://github.com/EconMind/EM-Pet/releases/download/v1.1.0-beta.1/";
 function Downloads({ zh }: { zh: boolean }) {
-  const [files, setFiles] = useState<string[]>([]);
-  useEffect(() => {
-    if (platforms.every(([, url]) => url?.startsWith("https://"))) return;
-    const req = new AbortController();
-    void fetch("https://api.github.com/repos/EconMind/EM-Pet/releases/latest", {
-      signal: req.signal,
-      referrerPolicy: "no-referrer",
-    })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const release = await response.json();
-        setFiles(release.assets.map((asset: { name: string }) => asset.name));
-      })
-      .catch(() => {
-        /* Keep the configured links available offline. */
-      });
-    return () => req.abort();
-  }, []);
+  const win = process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL;
+  const mac = process.env.NEXT_PUBLIC_EM_PET_MACOS_URL;
   return (
-    <div className="em-download">
-      EM-Pet{" "}
-      {platforms.map(([name, configured, file]) => {
-        const href = configured?.startsWith("https://")
-          ? configured
-          : files.includes(file)
-            ? releases + file
-            : null;
-        return href ? (
-          <a key={name} href={href}>
-            {name} ↓
-          </a>
+    <>
+      <div className="em-download">
+        EM-Pet 1.1 Beta
+        {win?.startsWith("https://") ? (
+          <a href={win}>Windows ↓</a>
         ) : (
-          <span key={name}>
-            {name} · {zh ? "暂无下载" : "Unavailable"}
-          </span>
-        );
-      })}
-    </div>
+          <>
+            <a href={preview + "EM-Pet-Windows-x64.zip"}>Windows ZIP ↓</a>
+            <a href={preview + "EM-Pet-Windows-x64.exe"}>Windows EXE ↓</a>
+          </>
+        )}
+        <a
+          href={
+            mac?.startsWith("https://")
+              ? mac
+              : preview + "EM-Pet-macOS-Universal.zip"
+          }
+        >
+          macOS ↓
+        </a>
+      </div>
+      <p>
+        {zh
+          ? "Windows 可直接运行 EXE，或对 ZIP 选择「全部解压」并指定目录。测试版未经 Windows 发布者签名或 Apple 公证，系统可能会阻止运行。"
+          : "On Windows, run the EXE or choose Extract All on the ZIP to pick a folder. This beta lacks Windows publisher signing and Apple notarization. Your system may block it."}
+      </p>
+    </>
   );
 }
 function Code({ zh }: { zh: boolean }) {
@@ -263,8 +245,8 @@ export function MedalWall({ owner }: { owner: string }) {
         <Downloads zh={zh} />
         <p>
           {zh
-            ? "安装一次。长按桌宠，选择 Redeem，粘贴兑换码。首次兑换需联网。"
-            : "Install once. Hold your pet, choose Redeem and paste your code while online."}
+            ? "长按桌宠，选择 Redeem，粘贴兑换码。首次兑换需联网。"
+            : "Hold your pet, choose Redeem and paste your code while online."}
         </p>
       </div>
       {globe && <MusicBox zh={zh} />}
