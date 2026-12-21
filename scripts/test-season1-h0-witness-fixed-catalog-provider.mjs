@@ -57,3 +57,8 @@ const excluded = [
 ];
 for (const clause of excluded) assert.equal(legacy.filter(line => line === clause).length, 1);
 assert.deepEqual(checked.calls[7].split("\n"), legacy.filter(line => !excluded.includes(line)));
+
+const seedGuard = "     or pg_relation_size('world_v2.opening_seed'::regclass) is distinct from 0::bigint";
+for (const sql of [ok.calls[7], checked.calls[7]]) {
+  assert.equal(sql.split("\n").filter(line => line === seedGuard).length, 1);
+}

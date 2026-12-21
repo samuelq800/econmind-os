@@ -70,6 +70,28 @@ await admin.query("create role world_v2_season1_h0_observer nologin");
 await A.rejects(read(),deny);
 await admin.query("drop role world_v2_season1_h0_observer");
 A.equal((await read()).targetSha256,fingerprint);
+// Preserve the immutable seed table and its triggers. Exercise the same
+// provider with a disposable heap so DELETE can leave pages behind.
+await admin.query(`
+  alter table world_v2.opening_seed rename to original_seed;
+  create table world_v2.opening_seed(world_id text) with (autovacuum_enabled=false);
+  alter table world_v2.opening_seed enable row level security;
+  alter table world_v2.opening_seed force row level security;
+  alter table world_v2.opening_seed owner to postgres;
+`);
+const heap = async () => (await admin.query(
+  "select count(*)::int as rows, pg_relation_size('world_v2.opening_seed'::regclass)::int as bytes from world_v2.opening_seed"
+)).rows[0];
+A.deepEqual(await heap(), {rows:0, bytes:0});
+A.equal((await read()).targetSha256, fingerprint);
+await admin.query("insert into world_v2.opening_seed values ('fixture'); delete from world_v2.opening_seed");
+const afterDelete = await heap();
+A.equal(afterDelete.rows, 0);
+A.ok(afterDelete.bytes > 0);
+await A.rejects(read(), deny);
+console.log("PASS opening_seed: fresh accepted, deleted heap rejected", afterDelete);
+await admin.query("alter table world_v2.opening_seed rename to deleted_seed; alter table world_v2.original_seed rename to opening_seed");
+A.equal((await read()).targetSha256, fingerprint);
 await admin.query("insert into world_v2.world_head(world_id) values ('disposable-native-probe')");
 await A.rejects(read(),deny);
 } catch (e) {
