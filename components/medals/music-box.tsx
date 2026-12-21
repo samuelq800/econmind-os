@@ -4,9 +4,11 @@ import { withBasePath } from "@/lib/base-path";
 import lamps from "./globe-lights.json";
 
 export function MusicBox({
+  children,
   movable = false,
   zh = false,
 }: {
+  children?: React.ReactNode;
   movable?: boolean;
   zh?: boolean;
 }) {
@@ -95,9 +97,9 @@ export function MusicBox({
       aria-label={label}
       onPointerDown={(e) => {
         moved.current = false;
-        if (!movable || !e.isPrimary || e.button !== 0) return;
+        if ((!movable && !children) || !e.isPrimary || e.button !== 0) return;
         const el = e.currentTarget;
-        el.setPointerCapture(e.pointerId);
+        if (movable) el.setPointerCapture(e.pointerId);
         drag.current = {
           id: e.pointerId,
           x: e.clientX,
@@ -112,7 +114,7 @@ export function MusicBox({
         const dx = e.clientX - d.x,
           dy = e.clientY - d.y;
         if (Math.hypot(dx, dy) > 5) moved.current = true;
-        if (moved.current) place(d.left + dx, d.top + dy);
+        if (movable && moved.current) place(d.left + dx, d.top + dy);
       }}
       onLostPointerCapture={() => {
         drag.current = null;
@@ -131,36 +133,38 @@ export function MusicBox({
         if (!e.detail || !moved.current) toggle();
       }}
     >
-      <span
-        className="em-toy"
-        style={{
-          backgroundImage:
-            'url("' + withBasePath("/images/christmas/music-box.webp") + '")',
-        }}
-      >
-        <span aria-hidden="true" className="em-dome">
-          {Array.from({ length: movable ? 12 : 26 }, (_, i) => (
-            <i
+      {children ?? (
+        <span
+          className="em-toy"
+          style={{
+            backgroundImage:
+              'url("' + withBasePath("/images/christmas/music-box.webp") + '")',
+          }}
+        >
+          <span aria-hidden="true" className="em-dome">
+            {Array.from({ length: movable ? 12 : 26 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  left: ((i * 37) % 96) + 2 + "%",
+                  animationDelay: -i * 0.81 + "s",
+                  animationDuration: (playing ? 1.8 : 4) + (i % 4) * 0.51 + "s",
+                }}
+              />
+            ))}
+          </span>
+          {lamps.map(([left, top], i) => (
+            <b
               key={i}
               style={{
-                left: ((i * 37) % 96) + 2 + "%",
-                animationDelay: -i * 0.81 + "s",
-                animationDuration: (playing ? 1.8 : 4) + (i % 4) * 0.51 + "s",
+                left: left + "%",
+                top: top + "%",
+                animationDelay: -i * 0.33 + "s",
               }}
             />
           ))}
         </span>
-        {lamps.map(([left, top], i) => (
-          <b
-            key={i}
-            style={{
-              left: left + "%",
-              top: top + "%",
-              animationDelay: -i * 0.33 + "s",
-            }}
-          />
-        ))}
-      </span>
+      )}
     </button>
   );
 }

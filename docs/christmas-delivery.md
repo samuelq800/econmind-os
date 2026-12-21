@@ -4,7 +4,7 @@
 
 The [Christmas homepage](christmas-tv.md) keeps the Mile 25 game through December 24, 2026 in Shanghai. Opening a wish reveals a small, dismissible prompt. A one-second palms-together gesture or a tap on the snowflake works with or without that prompt. Until the end of January 1, 2027, starting at midnight on December 25, the same controls summon the last delivery. A timer changes the prompt for an already open tree.
 
-During delivery the truck decelerates and stops. The scene uses two photographic shots with animated snow, dialogue and an interactive parcel. It skips the WebGL walk probe. Pull down to unload and untie, then lift the lid. Each action also has a tap and keyboard option. The Christmas card picks from the current published feed, falling back to a seasonal note when the board is empty or unavailable.
+During delivery the truck decelerates and stops. The camera follows the driver to the trailer in an interactive 3D scene. Drag to look around. Mobile devices use a smaller pixel budget and a 30 fps cap. Without WebGL 2 a software renderer projects the same geometry. Pull down to unload and untie, then lift the lid. Each action also has a tap and keyboard option. The Christmas card picks from the current published feed, falling back to a seasonal note when the board is empty or unavailable.
 
 ## Accounts
 
@@ -12,27 +12,23 @@ Anonymous and public-edition visitors can complete the story and play the music 
 
 Apply the medals migration after the Christmas TV and Beta entitlement prerequisites and the published-wish updates through `20261220093000`. Apply it before December 27, 2026 in Shanghai, while the original cleanup job still exists. Only apply it once. The owner’s SQL Editor script records the same migration in the ledger. The expected result is `2027-01-02 00:00:00 | 2 | true`. The event cleanup job uses the new deadline and clears wishes and hearts only.
 
-The two private tables have RLS and no direct browser grants. The authenticated RPCs derive the owner from the session. Awarding requires an active, non-anonymous Beta member during the campaign and the server-side gift window. The client requests the medal at the end of the story. Replaying returns the existing award. The server does not attest gameplay. No wish text, hand data or location is stored in the medal. After expiry members keep their awards and can still change their selection.
+The two private tables have RLS and no direct browser grants. The authenticated RPCs derive the owner from the session. Awarding requires an active, non-anonymous Beta member during the campaign and the server-side gift window. The client requests the medal only on Claim your charm. Drag the globe to rotate it, or tap to play the music box. Replaying returns the existing award. The server does not attest gameplay. No wish text, hand data or location is stored in the medal. After expiry members keep their awards and can still change their selection.
 
-Use `/profile#medals` to choose the latest earned companion, pin an owned companion or hide it. Drag the home companion or move it with the arrow keys. Click or tap to play or pause. Download links use the build-time repository variables `NEXT_PUBLIC_GLOBE_WINDOWS_URL` and `NEXT_PUBLIC_GLOBE_MACOS_URL`. Empty values show “Coming soon”. Set them to HTTPS release URLs and rebuild after signing and testing the distributions.
+Use `/profile#medals` to choose the latest earned companion, pin an owned companion or hide it. Drag the home companion or move it with the arrow keys. Click or tap to play or pause. The wall lists EM-Pet at the collection level. It discovers Windows and macOS installers on the latest stable [EM-Pet release](https://github.com/EconMind/EM-Pet/releases/latest). Optional HTTPS overrides are NEXT_PUBLIC_EM_PET_WINDOWS_URL and NEXT_PUBLIC_EM_PET_MACOS_URL.
 
-## Rebuild and verify
+## Desktop activation
 
-The desktop app embeds [the same artwork](../public/images/christmas/music-box.webp), [light positions](../components/medals/globe-lights.json) and [recording](../public/audio/snow-globe.mp3) as the website. Run `node desktop/music-box/melody.mjs` only when changing the composition. The web player and desktop player use the checked-in MP3. The desktop app works offline without account credentials.
+The owner applies 20261221010000_em_pet_codes.sql once after 20261220140000. Each existing or new award receives a reusable, private UUID. Only the active owner can fetch it with my_pet_code. Anyone with the code can redeem the local charm, including on multiple devices. Never log or publish these codes. The desktop stores the resulting charm ID, and offline use does not recheck ownership. Local selection is independent of the website.
 
-On Windows x64 use Go as pinned in `desktop/music-box/go.mod`, Python 3.11 with msilib, and FFmpeg. Pass an existing output folder and a build cache directory. The packager refuses to overwrite existing packages.
+Build the static site with NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. The desktop reads the public connection details at /em-pet.json. A preview without Supabase variables exports an empty object and cannot activate a desktop charm. See the [native project](https://github.com/EconMind/EM-Pet) for builds and signed updates.
 
-```powershell
-python desktop/music-box/build.py <output-directory> <build-cache-directory>
-```
+## Verification
 
-The per-user MSI creates a Start menu shortcut. The universal macOS ZIP contains a drag-to-Applications app for Apple silicon and Intel on macOS 14+. Click or press Space for music, drag to move, and right-click or press Escape to quit. Check platform signatures and Apple notarization before public distribution. The local build produces unsigned test packages.
-
-Run `pnpm typecheck` and `pnpm test`. Test the SQL only in a fresh, disposable local PostgreSQL cluster using `psql -X -v ON_ERROR_STOP=1 -f tests/sql/christmas-medals.sql`. The test uses a simulated clock and a local cron stand-in. Check day boundaries, repeat claims, account isolation, guest access and selection after expiry. On Windows, preserve canonical Git LF bytes in the World policy and binding JSON fixtures and use `pnpm install --frozen-lockfile` for the full patch paths expected by the dependency checks.
+Run `pnpm typecheck` and `pnpm test`. Test the SQL only in a fresh, disposable local PostgreSQL cluster using `psql -X -v ON_ERROR_STOP=1 -f tests/sql/em-pet-codes.sql`. The test uses a simulated clock and a local cron stand-in. Check day boundaries, repeat claims, account isolation, guest access and selection after expiry. On Windows, preserve canonical Git LF bytes in the World policy and binding JSON fixtures and use `pnpm install --frozen-lockfile` for the full patch paths expected by the dependency checks.
 
 ## Artwork
 
-The built-in image generator produced the two delivery shots and edited the owner-selected music box using the [site badge](../public/brand/econmind-badge-512.png). The web assets use WebP. The game draws the falling snow and lights independently.
+The original delivery shots are retained for reference only. The built-in image generator produced them and edited the owner-selected music box using the [site badge](../public/brand/econmind-badge-512.png). The web assets use WebP. The game draws the falling snow and lights independently.
 
 <details>
 <summary>Image prompts</summary>
