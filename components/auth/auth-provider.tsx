@@ -1,9 +1,11 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { takePetReturn } from "@/lib/em-pet";
+import { withBasePath } from "@/lib/base-path";
+import { parsePetLink, rememberPetApproval, takePetReturn } from "@/lib/em-pet";
 import { useRouter } from "next/navigation";
 import {
+  rememberGooglePlayerReturn,
   season1LoginReturn,
   shouldGoHomeAfterAuth,
   takeGooglePlayerReturn,
@@ -374,6 +376,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authMode,
       authNotice,
       openAuth: (mode = "sign-in") => {
+        if (!authOpen && mode === "sign-in") {
+          // Switching modes in an open dialog continues the same sign-in.
+          // The pairing button saves its request just before opening this dialog.
+          rememberGooglePlayerReturn(null);
+          const { pathname, hash } = window.location;
+          if (
+            pathname.replace(/\/$/, "") !== withBasePath("/em-pet/connect") ||
+            !parsePetLink(hash)
+          )
+            rememberPetApproval(null);
+        }
         setAuthNotice(null);
         setAuthMode(mode);
         setAuthOpen(true);
