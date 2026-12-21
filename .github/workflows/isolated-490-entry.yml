@@ -1,0 +1,61 @@
+name: Isolated 490 entry
+on:
+  pull_request:
+    paths:
+      - .github/workflows/isolated-490-entry.yml
+permissions:
+  contents: read
+jobs:
+  official-entry:
+    if: github.head_ref == 'codex/world-248-catalog-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SEASON1_FIXTURE_REVISION: 752f4cf46ed5edcb9cf4ecfb74fdd2a79fd5023b
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24.20.0
+      - name: Build pinned World worker
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/world"
+          git init -q "$root"
+          cd "$root"
+          git remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git fetch --depth=1 origin "$SEASON1_FIXTURE_REVISION"
+          git checkout --detach FETCH_HEAD
+          npm install -g pnpm@12.3.4
+          pnpm install --frozen-lockfile
+          pnpm --filter @econmind/core build
+          pnpm --filter @econmind/world-worker build
+          echo "WORLD_V2_RELEASE_SOURCE_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Verify public child and run unmodified entry fixture
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          cd "$dir"
+          curl -fsSL --retry 2 https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip -o opening.zip
+          echo '2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  opening.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib, zipfile
+          with zipfile.ZipFile('opening.zip') as z:
+              name, = [n for n in z.namelist() if n.split('/')[-2:] == ['child','candidate-seed.json']]
+              pathlib.Path('seed.json').write_bytes(z.read(name))
+          PY
+          echo '835f9ec096746e3bc8f8cd1a7235fc7a2af0daee06d4ceeedff1fdff99d0262f  seed.json' | sha256sum -c -
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout server.key -out server.crt
+          export SEASON1_FIXTURE_TLS_CA="$dir/server.crt" SEASON1_FIXTURE_SEED="$dir/seed.json"
+          export SEASON1_FIXTURE_CONTAINER="econmind-os-490-entry-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          image=postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          docker pull "$image"
+          sudo chown 999:999 server.key
+          sudo chmod 600 server.key
+          docker run --rm -d --name "$SEASON1_FIXTURE_CONTAINER" --label purpose=econmind-490-disposable -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust -v "$dir/server.key:/server.key:ro" -v "$dir/server.crt:/server.crt:ro" "$image" -c ssl=on -c ssl_cert_file=/server.crt -c ssl_key_file=/server.key
+          trap 'docker stop "$SEASON1_FIXTURE_CONTAINER" >/dev/null' EXIT
+          docker exec "$SEASON1_FIXTURE_CONTAINER" bash -c 'for i in {1..45}; do pg_isready -h 127.0.0.1 && exit 0; sleep 1; done; exit 1'
+          cd "$GITHUB_WORKSPACE"
+          node --max-old-space-size=4600 scripts/test-world-v2-season1-490-execution.mjs
