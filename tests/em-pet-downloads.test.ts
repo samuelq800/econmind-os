@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import records from "../lib/em-pet-releases.json";
 import { resolveTag } from "../scripts/check-em-pet-downloads.mjs";
 const tag = "v1.2.0",
   source = "https://github.com/EconMind/EM-Pet/releases/download/";
@@ -22,7 +23,7 @@ function fixture() {
 }
 it("recognizes only a published preview at the official tag and channel", async () => {
   const release = fixture();
-  const preview = "v1.2.0-beta.1";
+  const preview = "v1.2.0-beta.2";
   release.tag_name = preview;
   release.prerelease = true;
   for (const file of release.assets) {
@@ -35,6 +36,34 @@ it("recognizes only a published preview at the official tag and channel", async 
   release.prerelease = true;
   release.assets[1].state = "starter";
   expect(await resolveTag(preview, read)).toBe("");
+});
+
+it("checks the attested preview, including the checksum file, against the published digests", async () => {
+  const version = records.preview;
+  const files = records.releases["v1.2.0-beta.1"];
+  expect(version).toBe("v1.2.0-beta.1");
+  expect(Object.keys(files)).toHaveLength(4);
+  expect(files.SHA256SUMS).toMatch(/^[a-f0-9]{64}$/);
+  const release = {
+    tag_name: version,
+    draft: false,
+    prerelease: true,
+    assets: Object.entries(files).map(([name, digest]) => ({
+      name,
+      digest: "sha256:" + digest,
+      state: "uploaded",
+      size: 123,
+      browser_download_url: source + version + "/" + name,
+    })),
+  };
+  const read = async () => Response.json(release);
+  expect(await resolveTag(version, read)).toBe(version);
+  const first = release.assets[0].digest;
+  release.assets[0].digest = "sha256:" + "0".repeat(64);
+  expect(await resolveTag(version, read)).toBe("");
+  release.assets[0].digest = first;
+  release.assets = release.assets.filter((a) => a.name !== "SHA256SUMS");
+  expect(await resolveTag(version, read)).toBe("");
 });
 
 it("uses only complete, published official desktop packages", async () => {
@@ -63,6 +92,26 @@ it("uses only complete, published official desktop packages", async () => {
   release.assets.splice(1, 1);
   expect(await resolveTag(tag, get)).toBe("");
 });
+it("retries a transient failure once but never promotes an invalid release", async () => {
+  const slow = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Timeout"))
+    .mockResolvedValueOnce(Response.json(fixture()));
+  expect(await resolveTag(tag, slow)).toBe(tag);
+  expect(slow).toHaveBeenCalledTimes(2);
+  const error = vi.fn(async () => new Response(null, { status: 503 }));
+  expect(await resolveTag(tag, error)).toBe("");
+  expect(error).toHaveBeenCalledTimes(2);
+  const missing = vi.fn(async () => new Response(null, { status: 404 }));
+  expect(await resolveTag(tag, missing)).toBe("");
+  expect(missing).toHaveBeenCalledTimes(1);
+  const invalid = vi.fn(async () =>
+    Response.json({ ...fixture(), draft: true }),
+  );
+  expect(await resolveTag(tag, invalid)).toBe("");
+  expect(invalid).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the fallback during outages, missing digests and a mismatched preview", async () => {
   const release = fixture();
   expect(

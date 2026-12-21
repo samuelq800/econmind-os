@@ -156,7 +156,7 @@ export function MedalWall({ owner }: { owner: string }) {
   const { wall, setWall, failed, retry } = useWall(owner);
   const { showChristmas, shared, postReady, seasonal } = useMemorialMode();
   const { viewerAccess, viewerLoading } = useAuth();
-  const syncEnabled = downloads().ready;
+  const { ready: syncEnabled, syncPreview } = downloads();
   useEffect(() => {
     if (window.location.hash === "#medals")
       document.getElementById("medals")?.scrollIntoView({ block: "center" });
@@ -225,6 +225,13 @@ export function MedalWall({ owner }: { owner: string }) {
                     ? "已自动解锁全部桌宠。在支持登录的 EM-Pet 中连接此账户即可同步。圣诞礼物仍可在 12 月 25 日拆开。"
                     : "All pets are included with Superme. Connect this account in a sign-in enabled EM-Pet build to sync. Your Christmas gift is still yours to open on December 25."}
                 </p>
+                {syncPreview && (
+                  <p>
+                    {zh
+                      ? "请展开下方「浏览器登录」下载试用版。Superme 权限无需兑换码，也不会生成兑换码。"
+                      : "Expand Browser sign-in below for the preview. Superme access syncs without a redemption code and does not issue one."}
+                  </p>
+                )}
               </>
             ) : (
               <p>
