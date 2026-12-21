@@ -1,10 +1,23 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { Heart, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { houseWishes, type Wish } from "@/lib/christmas";
 
+import { isPost, type OwnPost } from "@/lib/christmas-board";
+import { rememberChristmas } from "@/lib/christmas-parcel";
+
 export default function WishBoard({
+  mine,
+  setMine,
+  removed,
+  reload,
   shared,
   signedIn,
   offline,
@@ -17,6 +30,10 @@ export default function WishBoard({
   choose,
   selected,
 }: {
+  mine: OwnPost | null;
+  removed: boolean;
+  setMine: (item: OwnPost | null) => void;
+  reload: () => void;
   shared: boolean;
   signedIn: boolean;
   offline: boolean;
@@ -29,7 +46,36 @@ export default function WishBoard({
   choose: (wish: Wish | null) => void;
   selected?: string;
 }) {
-  const { openAuth } = useAuth();
+  const { openAuth, viewerAccess } = useAuth();
+  const [confirm, setConfirm] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  async function withdraw() {
+    if (!shared || !signedIn || busy || !mine?.wide || active.current) return;
+    const req = new AbortController();
+    active.current = req;
+    setBusy(true);
+    try {
+      const result = await getSupabaseBrowserClient()
+        ?.rpc("withdraw_member_christmas_wish_2026", { p_id: mine.id })
+        .abortSignal(AbortSignal.any([req.signal, AbortSignal.timeout(10000)]));
+      if (req.signal.aborted) return;
+      if (result?.error || result?.data !== true)
+        throw new Error("Unavailable");
+      update((rows) => rows.filter((row) => row.id !== mine.id));
+      choose(null);
+      setMine(null);
+      setConfirm(false);
+      setStatus("Wish removed.");
+      changeMode("browse");
+    } catch {
+      if (!req.signal.aborted)
+        setStatus("Could not confirm removal. Please try again.");
+    } finally {
+      active.current = null;
+      if (!req.signal.aborted) setBusy(false);
+    }
+  }
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -38,15 +84,21 @@ export default function WishBoard({
     w.content.toLowerCase().includes(search.trim().toLowerCase()),
   );
   async function submit(id?: string) {
-    if (!shared || !signedIn || busy) return;
+    if (!shared || !signedIn || busy || active.current) return;
+    const req = new AbortController();
+    active.current = req;
+    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(10000)]);
     setBusy(true);
     setStatus("");
     try {
       const client = getSupabaseBrowserClient()!;
       if (id) {
-        const { data, error } = await client.rpc("heart_christmas_wish", {
-          p_id: id,
-        });
+        const { data, error } = await client
+          .rpc("heart_member_christmas_wish_2026", {
+            p_id: id,
+          })
+          .abortSignal(signal);
+        if (req.signal.aborted) return;
         if (error || typeof data !== "number") throw error;
         update((rows) =>
           rows.map((w) =>
@@ -54,29 +106,36 @@ export default function WishBoard({
           ),
         );
       } else {
-        const { data, error } = await client.rpc("publish_christmas_wish", {
-          p_content: draft.trim(),
-        });
+        const { data, error } = await client
+          .rpc("post_member_christmas_wish_2026", {
+            p_content: draft.trim(),
+          })
+          .abortSignal(signal);
+        if (req.signal.aborted) return;
         if (error?.code === "23505") {
           setStatus("You have already submitted your Christmas wish.");
+          reload();
           return;
         }
-        if (error || !data?.id || !data.content) throw error;
+        if (error || !isPost(data) || data.wide !== true) throw error;
         if (data.approved !== true) {
           setStatus("Publication was not confirmed. Refresh the board.");
           return;
         }
         update((rows) => [data, ...rows.filter((w) => w.id !== data.id)]);
-        setStatus("Published.");
+        setMine(data);
+        setStatus("Published to the member board.");
         setDraft("");
         setSearch("");
         changeMode("browse");
         choose(data);
       }
     } catch {
-      setStatus("Could not confirm. Please try again.");
+      if (!req.signal.aborted)
+        setStatus("Could not confirm. Please try again.");
     } finally {
-      setBusy(false);
+      active.current = null;
+      if (!req.signal.aborted) setBusy(false);
     }
   }
   return (
@@ -87,7 +146,7 @@ export default function WishBoard({
             aria-pressed={mode === "write"}
             onClick={() => changeMode("write")}
           >
-            Write a wish
+            Public wish
           </button>
         )}
         <button
@@ -102,46 +161,104 @@ export default function WishBoard({
       </div>
       {mode === "write" ? (
         <>
-          <p>
-            {shared
-              ? "One wish per account. It appears on the Beta board immediately. Keep personal details out."
-              : "Publishing is currently unavailable. No wish will be saved on this device."}
-          </p>
-          <textarea
-            aria-label="Your Christmas wish"
-            placeholder="Write a wish…"
-            maxLength={120}
-            disabled={busy}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <div className="tv-actions">
-            {shared &&
-              (signedIn ? (
+          {removed ? (
+            <p>
+              Your public wish was removed. You can still read the board and
+              send hearts. Your private letter is separate.
+            </p>
+          ) : signedIn && shared && mine?.wide ? (
+            <>
+              <p>
+                Your public wish is on the board. It may appear in other
+                members’ gifts.
+              </p>
+              <p className="post-sample" dir="auto">
+                {mine.content}
+              </p>
+              {confirm ? (
+                <>
+                  <p>
+                    Remove this wish and its hearts? You won’t be able to post
+                    again this season.
+                  </p>
+                  <div className="tv-actions">
+                    <button
+                      className="tv-red"
+                      disabled={busy}
+                      onClick={() => void withdraw()}
+                    >
+                      Remove wish
+                    </button>
+                    <button disabled={busy} onClick={() => setConfirm(false)}>
+                      Keep it
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="tv-actions">
+                  <button onClick={() => setConfirm(true)}>
+                    Take down my wish
+                  </button>
+                </div>
+              )}
+            </>
+          ) : signedIn && shared ? (
+            <>
+              <p id="board-audience">
+                Post one public wish for all signed-in members. It may appear in
+                someone else’s gift. Leave out personal details.
+              </p>
+              {mine && !mine.wide && (
+                <p>
+                  A new post replaces your Beta wish. Your old words stay on the
+                  Beta board until you choose to post.
+                </p>
+              )}
+              <textarea
+                aria-label="Your public Christmas wish"
+                aria-describedby="board-audience"
+                placeholder="Wish someone a little joy…"
+                maxLength={120}
+                disabled={busy}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <div className="tv-actions">
                 <button
                   className="tv-red"
                   disabled={busy || loading || !draft.trim()}
                   onClick={() => void submit()}
                 >
-                  Publish wish
+                  {busy ? "Publishing…" : "Publish to members"}
                 </button>
-              ) : (
-                <button
-                  onClick={() => {
-                    close();
-                    openAuth("sign-in");
-                  }}
-                >
-                  Sign in to share
-                </button>
-              ))}
-            <small>{draft.length}/120</small>
-          </div>
+                <small>{draft.length}/120</small>
+              </div>
+            </>
+          ) : (
+            <p>Sign in to share a public wish.</p>
+          )}
         </>
       ) : (
         <>
+          {!signedIn && !viewerAccess && (
+            <div className="tv-actions">
+              <button
+                onClick={() => {
+                  rememberChristmas("board");
+                  close();
+                  openAuth("sign-in");
+                }}
+              >
+                Sign in for the member wish board
+              </button>
+            </div>
+          )}
           {offline && (
-            <p>Community wishes are unavailable. Reopen the game to retry.</p>
+            <div className="tv-actions">
+              <button disabled={loading} onClick={reload}>
+                Reload member wishes
+              </button>
+            </div>
           )}
           <input
             type="search"

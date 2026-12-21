@@ -276,6 +276,7 @@ jobs:
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_BASE_PATH: ""
           NEXT_PUBLIC_SITE_URL: "https://econmind.group"
+          NEXT_PUBLIC_EM_PET_SYNC_TAG: ${{ vars.NEXT_PUBLIC_EM_PET_SYNC_TAG }}
           NEXT_PUBLIC_EM_PET_WINDOWS_URL: ${{ vars.NEXT_PUBLIC_EM_PET_WINDOWS_URL }}
           NEXT_PUBLIC_EM_PET_MACOS_URL: ${{ vars.NEXT_PUBLIC_EM_PET_MACOS_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

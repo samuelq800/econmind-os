@@ -8,15 +8,17 @@ During delivery the truck decelerates and stops. The camera follows the driver t
 
 ## Accounts
 
-Anonymous and public-edition visitors can complete the story and play the music box. They see built-in seasonal notes and do not submit a medal claim. The shared wish board and permanent medal awards retain their verified Beta restrictions.
+[Christmas Post](christmas-post.md) adds private wishes and opens the member board and awards to all active, registered members. Guests can complete the story and play the music box with built-in notes. Sign-in returns guests to the selected step. Older Beta posts retain their original audience.
 
 Apply the medals migration after the Christmas TV and Beta entitlement prerequisites and the published-wish updates through `20261220093000`. Apply it before December 27, 2026 in Shanghai, while the original cleanup job still exists. Only apply it once. The owner’s SQL Editor script records the same migration in the ledger. The expected result is `2027-01-02 00:00:00 | 2 | true`. The event cleanup job uses the new deadline and clears wishes and hearts only.
 
-The two private tables have RLS and no direct browser grants. The authenticated RPCs derive the owner from the session. Awarding requires an active, non-anonymous Beta member during the campaign and the server-side gift window. The client requests the medal only on Claim your charm. Drag the globe to rotate it, or tap to play the music box. Replaying returns the existing award. The server does not attest gameplay. No wish text, hand data or location is stored in the medal. After expiry members keep their awards and can still change their selection.
+The two private tables have RLS and no direct browser grants. The authenticated RPCs derive the owner from the session. The original Beta award RPC remains available for older clients. The new member award checks active registration, the server-side gift window and event mode. The client requests the medal only on Claim your charm. Drag the globe to rotate it, or tap to play the music box. Replaying returns the existing award. The server does not attest gameplay. No wish text, hand data or location is stored in the medal. After expiry members keep their awards and can still change their selection.
 
-Use `/profile#medals` to choose the latest earned companion, pin an owned companion or hide it. Drag the home companion or move it with the arrow keys. Click or tap to play or pause. The wall lists EM-Pet at the collection level. The preview links point to [EM-Pet 1.1 Beta](https://github.com/EconMind/EM-Pet/releases/tag/v1.1.0-beta.1) and disclose its platform signing status. The native automatic updater stays on the stable channel. Optional HTTPS overrides are NEXT_PUBLIC_EM_PET_WINDOWS_URL and NEXT_PUBLIC_EM_PET_MACOS_URL.
+Use `/profile#medals` to choose the latest earned companion, pin an owned companion or hide it. Drag the home companion or move it with the arrow keys. Click or tap to play or pause. The wall lists EM-Pet at the collection level. The default download is [EM-Pet 1.0.0](https://github.com/EconMind/EM-Pet/releases/tag/v1.0.0). The optional preview links point to [EM-Pet 1.1 Beta](https://github.com/EconMind/EM-Pet/releases/tag/v1.1.0-beta.1) and disclose its platform signing status. The native automatic updater stays on the stable channel. Optional HTTPS overrides are NEXT_PUBLIC_EM_PET_WINDOWS_URL and NEXT_PUBLIC_EM_PET_MACOS_URL.
 
 ## Desktop activation
+
+See [Christmas Post and EM-Pet](christmas-post.md) for the browser-approved flow, exact download tags and release order. The following activation path remains available for older clients.
 
 The owner applies 20261221010000_em_pet_codes.sql once after 20261220140000. Each existing or new award receives a reusable, private UUID. Only the active owner can fetch it with my_pet_code. Anyone with the code can redeem the local charm, including on multiple devices. Never log or publish these codes. The desktop stores the resulting charm ID, and offline use does not recheck ownership. Local selection is independent of the website.
 

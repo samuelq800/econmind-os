@@ -301,3 +301,10 @@ export function passingTruck(
     );
   c.restore();
 }
+
+// Keep the existing 10.6-second arrival curve on slow software renderers.
+// Ignore suspension and long stalls. The original Mile 25 simulation retains
+// its shorter step limit to keep interactive movement unchanged.
+export function roadFrameSeconds(deltaMs: number, gift: boolean) {
+  return Math.min(Math.max(0, deltaMs) / 1000, gift ? 1 : 0.095);
+}

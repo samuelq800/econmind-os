@@ -1,0 +1,615 @@
+/* Additional stationery, isolated from the existing TV and delivery artwork. */
+.xmas .post-ticket {
+  position: absolute;
+  z-index: 3;
+  top: 18%;
+  left: 4%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 17px;
+  text-align: left;
+  color: #ffe7ac;
+  background: linear-gradient(145deg, #21352af5, #08160fe8);
+  border: 1px solid #d3ac60aa;
+  border-radius: 32px;
+  box-shadow:
+    inset 0 0 0 3px #14241b,
+    0 3px 22px #0006;
+  font:
+    600 16px/1.2 Georgia,
+    serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.post-ticket small {
+  display: block;
+  font:
+    12px/1.3 Georgia,
+    serif;
+  color: #fff4d8;
+  margin-top: 3px;
+}
+.post-ticket:hover {
+  border-color: #ffe9b3;
+  background: #284338;
+}
+.post-ticket:focus-visible,
+.post-desk :focus-visible {
+  outline: 3px solid #cc8d32;
+  outline-offset: 3px;
+}
+.wish-board .post-sample {
+  overflow-wrap: anywhere;
+  padding: 12px 0;
+  font-style: italic;
+  color: #723b21;
+}
+.post-desk {
+  margin: auto;
+  width: min(460px, 94vw);
+  max-height: 92dvh;
+  padding: 7px;
+  border: 1px solid #f5d28b;
+  border-radius: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #3d341e;
+  background: #f3e4c0;
+  box-shadow: 0 28px 120px #000b;
+  font:
+    16px/1.55 Georgia,
+    serif;
+  text-align: center;
+  pointer-events: auto;
+}
+.post-desk[open] {
+  animation: em-unseal 0.45s ease-out both;
+}
+.post-desk::backdrop {
+  background: #020c12b8;
+  backdrop-filter: blur(5px);
+}
+.post-desk article {
+  position: relative;
+  padding: 20px clamp(14px, 5vw, 32px);
+  border: 3px double #aa7632;
+  background: radial-gradient(ellipse at 50% 30%, #fff9ea, #f2e2bd);
+}
+.post-desk .post-mark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: 24px;
+  color: #81532a;
+  letter-spacing: 0.09em;
+  font: 10px/1.4 monospace;
+  text-align: left;
+}
+.post-close {
+  position: absolute;
+  right: 4px;
+  top: 9px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #552c20;
+}
+.post-seal {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 17px auto 12px;
+  border: 3px double #e59369;
+  border-radius: 50%;
+  background: radial-gradient(#aa352a, #781f1a);
+  color: #ffe3a0;
+  box-shadow: 0 3px 6px #76330f4d;
+}
+.post-desk h2 {
+  font:
+    italic 27px/1.15 Georgia,
+    serif;
+  color: #872b1d;
+  margin: 0 0 14px;
+  text-wrap: balance;
+}
+.post-desk p {
+  margin: 0 auto 13px;
+  text-wrap: pretty;
+}
+.post-desk :is(button, a) {
+  cursor: pointer;
+}
+.post-desk .post-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: fit-content;
+  min-height: 44px;
+  margin: 14px auto 0;
+  padding: 10px 20px;
+  border-radius: 30px;
+  background: #153d30;
+  color: #fff0cd;
+  font: 600 14px/1.4 system-ui;
+}
+.post-desk .post-primary:hover {
+  background: #245440;
+}
+.post-desk button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.post-desk .post-quiet,
+.post-erase button {
+  min-height: 41px;
+  padding: 3px 9px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font:
+    14px/1.3 Georgia,
+    serif;
+  color: #663815;
+}
+.post-erase {
+  margin-top: 16px;
+}
+.post-desk textarea {
+  width: 100%;
+  margin: 10px 0 0;
+  min-height: 100px;
+  resize: vertical;
+  background: #fff9eb;
+  color: #312518;
+  border: 1px solid #9e723a;
+  padding: 13px;
+  font:
+    16px/1.5 Georgia,
+    serif;
+  border-radius: 7px;
+}
+.post-count {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  text-align: left;
+  font: 14px/1.35 system-ui;
+}
+.post-desk footer {
+  border-top: 1px dashed #a47740;
+  padding-top: 12px;
+  margin-top: 12px;
+  font: 12px/1.55 system-ui;
+  color: #674420;
+}
+.post-desk [role="status"] {
+  font: 14px/1.35 system-ui;
+  color: #862317;
+  margin: 12px 0 0;
+}
+.post-desk [role="status"]:empty {
+  display: none;
+}
+.em-letter .post-personal {
+  font-style: italic;
+  white-space: pre-wrap;
+}
+.em-gift .post-link {
+  font-size: 13px;
+  color: #ffe8b7;
+  padding: 5px 8px;
+  box-shadow: none;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.em-gift .post-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+.em-gift .post-actions a {
+  margin: 0;
+}
+body:has(.post-desk[open], .em-story) .em-pet {
+  display: none;
+}
+body:has([aria-label="Season 1 announcement"]) .em-pet:not([style*="left"]) {
+  bottom: min(57vh, 300px);
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .xmas .post-ticket {
+    top: 17%;
+    left: 3%;
+    border-radius: 16px;
+    padding: 8px 10px;
+    max-width: 30vw;
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+    font-size: 14px;
+  }
+  .post-ticket small {
+    font-size: 11px;
+  }
+  .xmas .post-ticket svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 380px) and (max-height: 690px) {
+  body:has(.xmas) .em-pet:not([style*="left"]) {
+    bottom: 44%;
+  }
+  .post-desk article {
+    padding: 14px;
+  }
+  .post-seal {
+    width: 40px;
+    height: 40px;
+    margin: 8px auto;
+  }
+  .post-desk h2 {
+    font-size: 22px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .xmas .post-ticket {
+    left: 50%;
+    top: auto;
+    bottom: 2%;
+    transform: translateX(-50%);
+    min-height: 36px;
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+  .post-ticket small {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-desk[open] {
+    animation: none;
+  }
+}
+.post-app,
+.post-devices {
+  font: 14px/1.5 system-ui;
+  max-width: 590px;
+  margin-top: 18px;
+}
+.post-app strong,
+.post-download a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.post-app summary,
+.post-devices summary {
+  cursor: pointer;
+  color: #ffdf97;
+  padding: 9px 0;
+}
+.post-devices button {
+  text-decoration: underline;
+  cursor: pointer;
+  color: #ffdf97;
+  padding: 7px;
+}
+.post-download {
+  margin: 14px auto 0;
+  display: grid;
+  gap: 9px;
+  max-width: 410px;
+}
+.post-download small {
+  font: 12px/1.4 system-ui;
+  color: #ecdab6;
+}
+.post-pair {
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 7vw, 85px) 15px;
+  min-height: 75svh;
+}
+.post-pair section {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: clamp(21px, 5vw, 46px);
+  max-width: min(475px, 94vw);
+  color: #fff1d4;
+  text-align: center;
+  background: radial-gradient(ellipse at 80% 0, #29453f, #0c1c29 68%);
+  border: 1px solid #c69d5c;
+  border-radius: 20px;
+  box-shadow: 0 12px 60px #00181a30;
+}
+.post-pair small {
+  font: 600 11px/1.3 monospace;
+  letter-spacing: 0.15em;
+  color: #e2bc7b;
+}
+.post-pair :is(h1, h2) {
+  font:
+    italic 32px/1.22 Georgia,
+    serif;
+  color: #ffe5b5;
+}
+.post-pair p,
+.post-pair label {
+  font: 15px/1.55 system-ui;
+  overflow-wrap: anywhere;
+}
+.post-pair a,
+.post-pair .post-cancel {
+  color: #ffdf97;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.post-pair button:not(.post-cancel) {
+  font: 600 15px/1.4 system-ui;
+  padding: 12px 22px;
+  border-radius: 26px;
+  background: #ffdf97;
+  color: #1d3026;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.post-pair button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.post-pair input {
+  accent-color: #b98a42;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.post-pair [role="status"] {
+  display: grid;
+  gap: 15px;
+  justify-items: center;
+}
+.post-pair-id {
+  font: 700 27px/1.5 monospace;
+  color: #ffe4ae;
+  letter-spacing: 0.1em;
+  padding: 4px 16px;
+  outline: 1px dashed #dcc388;
+  border-radius: 8px;
+}
+
+/* The original TV, highway, truck and music box keep their own animation. */
+.post-desk .post-promise {
+  max-width: 31ch;
+  margin: 0 auto 14px;
+  font:
+    14px/1.45 Georgia,
+    serif;
+  color: #714219;
+}
+.post-seal[data-sealed="true"] {
+  position: relative;
+  background: radial-gradient(#245944, #112c22);
+}
+.post-seal[data-sealed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 1px dashed #bb9056;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .post-seal[data-sealed="true"] {
+    animation: em-stamp 0.38s ease-out both;
+  }
+  @keyframes em-stamp {
+    0% {
+      opacity: 0;
+      transform: rotate(-17deg) scale(1.45);
+    }
+    72% {
+      opacity: 1;
+      transform: rotate(2deg) scale(0.95);
+    }
+    100% {
+      transform: rotate(0) scale(1);
+    }
+  }
+}
+.post-ticket[data-sealed="true"] svg {
+  color: #ffda87;
+}
+.post-desk .post-note {
+  margin-top: 7px;
+  display: block;
+  width: 100%;
+}
+.em-letter .post-remove,
+.em-gift .post-read {
+  cursor: pointer;
+  font: 13px/1.4 system-ui;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #723b21;
+  margin: 0;
+  min-height: 36px;
+  padding-right: 12px;
+}
+.em-gift .post-read {
+  display: none;
+  color: #ffe3a2;
+  margin: 4px auto;
+  padding: 7px 12px;
+}
+@media (max-width: 690px) {
+  .em-gift .post-read {
+    display: block;
+  }
+}
+.em-story .post-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0 auto 8px;
+}
+.post-step span {
+  width: 17px;
+  height: 2px;
+  background: #d6b77352;
+  border-radius: 2px;
+}
+.post-step span[data-lit="true"] {
+  background: #ffdfa1;
+}
+.road-hud .post-shortcut {
+  font-size: 14px;
+  letter-spacing: 0.03em;
+}
+.post-desk a:focus-visible,
+.post-desk button:focus-visible,
+.em-story .post-read:focus-visible,
+.post-pair :focus-visible {
+  outline: 2px solid #d99e4e;
+  outline-offset: 3px;
+}
+.em-gift .post-actions a:focus-visible {
+  outline: 2px solid #ffdf97;
+  outline-offset: 4px;
+}
+@media (max-height: 690px) {
+  .post-desk article {
+    padding: 15px 16px;
+  }
+  .post-desk .post-mark {
+    margin-top: 3px;
+  }
+  .post-desk .post-promise {
+    font-size: 13px;
+    margin-bottom: 9px;
+  }
+  .post-desk .post-seal {
+    width: 38px;
+    height: 38px;
+    margin: 8px auto 12px;
+  }
+  .post-desk textarea {
+    min-height: 74px;
+  }
+  .post-desk .post-primary {
+    margin-top: 9px;
+  }
+  .post-desk footer {
+    margin-top: 5px;
+    padding-top: 7px;
+  }
+}
+
+/* Keep writing and the primary action in view on a short phone screen. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .post-desk {
+    width: min(630px, 96vw);
+    max-height: 96dvh;
+  }
+  .post-desk article {
+    padding: 10px 14px;
+  }
+  .post-desk .post-mark {
+    margin: 0 32px 2px 0;
+  }
+  .post-desk .post-mark svg {
+    width: 18px;
+    height: 18px;
+  }
+  .post-desk .post-seal {
+    position: absolute;
+    top: 25px;
+    left: 17px;
+    width: 30px;
+    height: 30px;
+  }
+  .post-desk .post-seal svg {
+    width: 17px;
+  }
+  .post-desk h2 {
+    font-size: 22px;
+    margin: 0 36px 5px;
+  }
+  .post-desk .post-promise {
+    max-width: 90%;
+    margin: 3px auto;
+  }
+  .post-desk form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(125px, 27%);
+    column-gap: 12px;
+    align-items: center;
+  }
+  .post-desk form :is(.post-promise, label, .post-count) {
+    grid-column: 1/-1;
+  }
+  .post-desk textarea {
+    margin: 4px 0;
+    min-height: 68px;
+    padding: 9px;
+  }
+  .post-desk .post-primary {
+    margin-top: 0;
+  }
+  .post-desk form .post-primary {
+    grid-area: 3/2;
+    padding: 9px 12px;
+  }
+  .post-desk .post-quiet {
+    min-height: 34px;
+  }
+  .post-desk .post-note {
+    margin-top: 0;
+  }
+  .post-desk footer {
+    font-size: 11px;
+    margin-top: 4px;
+    padding-top: 5px;
+  }
+  .post-desk footer br {
+    display: none;
+  }
+  .post-close {
+    top: 0;
+  }
+}
+@media (max-width: 380px) and (max-height: 610px) {
+  .post-desk {
+    width: 96vw;
+    max-height: 96dvh;
+  }
+  .post-desk article {
+    padding: 12px;
+  }
+  .post-desk .post-promise {
+    line-height: 1.25;
+  }
+  .post-desk .post-seal {
+    margin: 5px auto 12px;
+  }
+  .post-desk h2 {
+    margin-bottom: 9px;
+  }
+  .post-desk .post-quiet {
+    min-height: 36px;
+  }
+  .post-desk footer {
+    font-size: 11px;
+  }
+}

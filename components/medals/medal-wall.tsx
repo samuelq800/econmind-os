@@ -1,9 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { useMemorialMode } from "@/components/layout/memorial-mode-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { downloads } from "@/lib/em-pet";
+import { PetDownloads } from "./pet-downloads";
+import { PairedDesktops } from "./pet-devices";
 import { MusicBox } from "./music-box";
 
 type Wall = {
@@ -11,45 +14,16 @@ type Wall = {
   selection: string;
   medals: { id: string; earned: string }[];
 };
-// Pin the preview explicitly. The desktop updater follows stable releases only.
-const preview =
-  "https://github.com/EconMind/EM-Pet/releases/download/v1.1.0-beta.1/";
-function Downloads({ zh }: { zh: boolean }) {
-  const win = process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL;
-  const mac = process.env.NEXT_PUBLIC_EM_PET_MACOS_URL;
-  return (
-    <>
-      <div className="em-download">
-        EM-Pet 1.1 Beta
-        {win?.startsWith("https://") ? (
-          <a href={win}>Windows ↓</a>
-        ) : (
-          <>
-            <a href={preview + "EM-Pet-Windows-x64.zip"}>Windows ZIP ↓</a>
-            <a href={preview + "EM-Pet-Windows-x64.exe"}>Windows EXE ↓</a>
-          </>
-        )}
-        <a
-          href={
-            mac?.startsWith("https://")
-              ? mac
-              : preview + "EM-Pet-macOS-Universal.zip"
-          }
-        >
-          macOS ↓
-        </a>
-      </div>
-      <p>
-        {zh
-          ? "Windows 可直接运行 EXE，或对 ZIP 选择「全部解压」并指定目录。测试版未经 Windows 发布者签名或 Apple 公证，系统可能会阻止运行。"
-          : "On Windows, run the EXE or choose Extract All on the ZIP to pick a folder. This beta lacks Windows publisher signing and Apple notarization. Your system may block it."}
-      </p>
-    </>
-  );
-}
 function Code({ zh }: { zh: boolean }) {
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   async function copy() {
     try {
       let value = code;
@@ -57,6 +31,7 @@ function Code({ zh }: { zh: boolean }) {
         const result = await getSupabaseBrowserClient()?.rpc("my_pet_code", {
           p_medal: "globe-2026",
         });
+        if (!alive.current) return;
         if (!result || result.error || typeof result.data !== "string") {
           setMessage(
             zh ? "暂时无法获取兑换码" : "Code unavailable. Try again.",
@@ -74,6 +49,11 @@ function Code({ zh }: { zh: boolean }) {
   }
   return (
     <div className="em-code">
+      <p>
+        {zh
+          ? "若使用早期版本，长按桌宠，选择 Redeem 并粘贴兑换码。1.0 选择 Save，1.1 选择 Redeem。首次兑换需联网。请保密，持码者均可解锁。"
+          : "Using v1.0 or 1.1? Hold your pet, choose Redeem and paste the code while online. Choose Save in 1.0 or Redeem in 1.1. Keep this reusable code private. Anyone with it can unlock your charm."}
+      </p>
       <button type="button" onClick={copy}>
         {zh ? "复制桌宠兑换码" : "Copy EM-Pet code"}
       </button>{" "}
@@ -119,7 +99,7 @@ function useWall(owner: string | undefined) {
     };
   }, [owner, revision]);
   return {
-    wall: wall?.owner === owner ? wall : null,
+    wall: !failed && wall?.owner === owner ? wall : null,
     setWall,
     failed,
     retry: () => refresh((n) => n + 1),
@@ -147,6 +127,7 @@ export function HomeCompanion() {
 
 export function MedalWall({ owner }: { owner: string }) {
   const { wall, setWall, failed, retry } = useWall(owner);
+  const syncEnabled = downloads().ready;
   useEffect(() => {
     if (window.location.hash === "#medals")
       document.getElementById("medals")?.scrollIntoView({ block: "center" });
@@ -181,7 +162,7 @@ export function MedalWall({ owner }: { owner: string }) {
           ECONMIND　/　{String(wall?.medals.length ?? 0).padStart(2, "0")}
         </small>
         <h2>{zh ? "勋章墙" : "Medal wall"}</h2>
-        {!wall ? (
+        {!wall || failed ? (
           failed ? (
             <button onClick={retry}>
               {zh ? "暂时无法加载，点击重试" : "Couldn’t load medals. Retry"}
@@ -239,17 +220,19 @@ export function MedalWall({ owner }: { owner: string }) {
                   : "Couldn’t save. Please try again."}
               </p>
             )}
-            {globe && <Code key={owner} zh={zh} />}{" "}
+            {globe && !syncEnabled && <Code key={owner} zh={zh} />}
           </>
         )}
-        <Downloads zh={zh} />
-        <p>
-          {zh
-            ? "长按桌宠，选择 Redeem，粘贴兑换码。首次兑换需联网。"
-            : "Hold your pet, choose Redeem and paste your code while online."}
-        </p>
+        <PetDownloads zh={zh} />
+        {globe && syncEnabled && (
+          <details className="post-devices">
+            <summary>Using an older version? Redeem with a code</summary>
+            <Code key={owner} zh={zh} />
+          </details>
+        )}
+        {wall && !failed && <PairedDesktops key={owner} />}
       </div>
-      {globe && <MusicBox zh={zh} />}
+      {globe && !failed && <MusicBox zh={zh} />}
     </section>
   );
 }

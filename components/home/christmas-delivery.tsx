@@ -5,9 +5,16 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Snowflake } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth/auth-provider";
+import { memberBoard } from "@/lib/christmas-board";
 import { houseWishes } from "@/lib/christmas";
 import { withBasePath } from "@/lib/base-path";
 import { MusicBox } from "@/components/medals/music-box";
+import {
+  letterRequest,
+  rememberChristmas,
+  type Letter,
+} from "@/lib/christmas-parcel";
+import { PetDownloads } from "@/components/medals/pet-downloads";
 import { createDelivery } from "./delivery-world";
 
 const lines = [
@@ -95,19 +102,77 @@ function Scene({ step, next }: { step: number; next: () => void }) {
 export default function ChristmasDelivery({
   close,
   shared,
-  canClaim,
+  beta,
+  owner,
+  resumed,
+  onErased,
 }: {
   close: () => void;
   shared: boolean;
-  canClaim: boolean;
+  beta: boolean;
+  owner?: string;
+  resumed: boolean;
+  onErased: () => void;
 }) {
-  const { user, openAuth } = useAuth();
-  const [step, setStep] = useState(0);
+  const { user, openAuth, viewerAccess } = useAuth();
+  const [step, setStep] = useState(resumed ? 5 : 0);
   const card = step === 5;
   const [status, setStatus] = useState<"ready" | "saving" | "saved" | "error">(
     "ready",
   );
   const [wish, setWish] = useState("");
+  const [personal, setPersonal] = useState<Letter | null>(null);
+  const [retry, refresh] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [erase, setErase] = useState<
+    "idle" | "ask" | "busy" | "error" | "done"
+  >("idle");
+  const erasing = useRef<AbortController | null>(null);
+  const letter = useRef<HTMLElement>(null);
+  useEffect(() => () => erasing.current?.abort(), []);
+  async function eraseLetter() {
+    if (!owner || !personal?.message || erasing.current) return;
+    const req = new AbortController();
+    erasing.current = req;
+    setErase("busy");
+    try {
+      const result = await getSupabaseBrowserClient()
+        ?.rpc("erase_christmas_letter_2026")
+        .abortSignal(AbortSignal.any([req.signal, AbortSignal.timeout(10000)]));
+      if (req.signal.aborted) return;
+      if (result?.error || result?.data !== true) throw new Error();
+      setPersonal({ ...personal, message: null, sealed: false });
+      setErase("done");
+      onErased();
+    } catch {
+      if (!req.signal.aborted) setErase("error");
+    } finally {
+      erasing.current = null;
+    }
+  }
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    back.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!card || !owner) return;
+    const req = new AbortController();
+    letterRequest(
+      owner,
+      AbortSignal.any([req.signal, AbortSignal.timeout(10000)]),
+      "open",
+    )
+      .then((data) => {
+        if (!req.signal.aborted) {
+          setPersonal(data);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!req.signal.aborted) setFailed(true);
+      });
+    return () => req.abort();
+  }, [owner, card, retry]);
   const lock = useRef(0);
   const pending = useRef<AbortController | null>(null);
   function next() {
@@ -139,22 +204,22 @@ export default function ChristmasDelivery({
   useEffect(() => {
     const req = new AbortController();
     async function pick() {
+      setWish("");
       const fallback = houseWishes
         .map((w) => w.content)
         .filter((s) => /^[A-Za-z]/.test(s));
       let choices = fallback;
       try {
-        const feed = shared
-          ? await getSupabaseBrowserClient()
-              ?.rpc("get_christmas_wishes")
-              .abortSignal(req.signal)
+        const board = shared
+          ? await memberBoard(
+              beta,
+              AbortSignal.any([req.signal, AbortSignal.timeout(10000)]),
+            )
           : null;
-        const messages = Array.isArray(feed?.data)
-          ? feed.data
-              .map((r) => r.content)
-              .filter((s) => typeof s === "string" && s.trim())
-          : [];
-        if (messages.length) choices = messages;
+        const messages = board?.entries
+          .filter((entry) => entry.id !== board.mine?.id)
+          .map((entry) => entry.content);
+        if (messages?.length) choices = messages;
       } catch {
         /* Built-in wishes are available offline. */
       }
@@ -164,23 +229,32 @@ export default function ChristmasDelivery({
     void pick();
     return () => {
       req.abort();
-      pending.current?.abort();
     };
-  }, [shared]);
+  }, [shared, beta]);
+  useEffect(() => () => pending.current?.abort(), []);
   async function claim() {
     if (!user || user.is_anonymous) {
+      rememberChristmas("card");
       close();
       openAuth("sign-in");
       return;
     }
-    if (!canClaim || pending.current) return;
+    if (!owner || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setStatus("saving");
     try {
-      const result = await getSupabaseBrowserClient()
-        ?.rpc("claim_christmas_globe")
-        .abortSignal(controller.signal);
+      const client = getSupabaseBrowserClient();
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(12000),
+      ]);
+      let result = await client
+        ?.rpc("claim_christmas_delivery_2026")
+        .abortSignal(signal);
+      // Old installations can still honor the original Beta claim.
+      if (beta && result?.error?.code === "PGRST202" && !signal.aborted)
+        result = await client?.rpc("claim_christmas_globe").abortSignal(signal);
       if (controller.signal.aborted) return;
       if (
         !result ||
@@ -214,7 +288,7 @@ export default function ChristmasDelivery({
             }
       }
     >
-      <button className="em-back" onClick={close}>
+      <button ref={back} className="em-back" onClick={close}>
         <ArrowLeft size={17} /> Back to tree
       </button>
       {!card ? (
@@ -222,6 +296,11 @@ export default function ChristmasDelivery({
           <Scene step={step} next={next} />
           <div aria-hidden="true" className="em-flurry" />
           <div className="em-dialogue" key={step}>
+            <div className="post-step" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} data-lit={step >= i} />
+              ))}
+            </div>
             <p aria-live="polite">{lines[step][0]}</p>
             {step < 4 && (
               <button onClick={next}>
@@ -242,20 +321,82 @@ export default function ChristmasDelivery({
         </>
       ) : (
         <div className="em-keepsake">
-          <article className="em-letter">
+          <article
+            className="em-letter"
+            ref={letter}
+            tabIndex={-1}
+            aria-label="Your Christmas letter"
+          >
             <div className="em-post">
               <span>ECONMIND　/　UTAH</span>
               <Snowflake size={25} />
               <span>25　DEC　2026</span>
             </div>
-            <p>Dear user,</p>
-            <p>Econmind wishes you a Merry Christmas and a Happy New Year!</p>
+            <p>{personal?.message ? "Dear future me," : "Dear friend,"}</p>
+            {personal?.message && (
+              <div className="em-postscript">
+                <small>YOUR SEALED WISH · JUST FOR YOU</small>
+                <p dir="auto" className="post-personal">
+                  {personal.message}
+                </p>
+                {erase === "idle" ? (
+                  <button
+                    className="post-remove"
+                    onClick={() => setErase("ask")}
+                  >
+                    Erase my wish
+                  </button>
+                ) : (
+                  <>
+                    <small role="status">
+                      {erase === "error"
+                        ? "Couldn’t confirm. Please retry."
+                        : "Erase only your private wish? Your charm stays."}
+                    </small>
+                    <div>
+                      <button
+                        disabled={erase === "busy"}
+                        className="post-remove"
+                        onClick={() => void eraseLetter()}
+                      >
+                        Erase wish
+                      </button>
+                      <button
+                        className="post-remove"
+                        disabled={erase === "busy"}
+                        onClick={() => setErase("idle")}
+                      >
+                        Keep it
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            {erase === "done" && (
+              <small role="status">Your private wish was erased.</small>
+            )}
+            {failed && (
+              <div className="em-postscript">
+                <small>We couldn’t check for your letter. </small>
+                <button
+                  onClick={() => {
+                    setFailed(false);
+                    refresh((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+            <p>EconMind wishes you a Merry Christmas and a Happy New Year!</p>
             <p>
               May you continue to delve into your academic pursuits and discover
               the joys of economics in the coming year!
             </p>
             {wish && (
               <div className="em-postscript">
+                <small>A LITTLE EXTRA WISH</small>
                 <p dir="auto">{wish}</p>
               </div>
             )}
@@ -266,16 +407,16 @@ export default function ChristmasDelivery({
             </MusicBox>
             <p>Drag to turn · Tap to play the music box</p>
             <div role="status">
-              {status === "saved" ? (
+              {status === "saved" || personal?.collected ? (
                 <>
                   <strong>Midnight music box collected</strong>
-                  <span>
-                    Find your code and EM-Pet downloads on your medal wall.
-                  </span>
-                  <Link href="/profile#medals">My medal wall →</Link>
+                  <span>Yours to keep, even after the snow melts.</span>
+                  <Link className="post-link" href="/profile#medals">
+                    My medal wall →
+                  </Link>
                 </>
-              ) : !canClaim && user && !user.is_anonymous ? (
-                <span>Switch to Beta to save this charm.</span>
+              ) : viewerAccess ? (
+                <span>Leave viewing mode to collect your charm.</span>
               ) : (
                 <>
                   <button disabled={status === "saving"} onClick={claim}>
@@ -286,7 +427,10 @@ export default function ChristmasDelivery({
                         : "Claim your charm"}
                   </button>
                   {(!user || user.is_anonymous) && (
-                    <span>Sign in to a Beta account to save your charm.</span>
+                    <span>
+                      Sign in to keep your charm. We’ll bring you back to this
+                      gift.
+                    </span>
                   )}
                   {status === "error" && (
                     <span>Couldn’t save your charm. Please try again.</span>
@@ -294,6 +438,24 @@ export default function ChristmasDelivery({
                 </>
               )}
             </div>
+            {personal?.message && (
+              <button
+                className="post-read"
+                onClick={() => {
+                  letter.current?.focus({ preventScroll: true });
+                  letter.current?.scrollIntoView({
+                    block: "center",
+                    behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                      .matches
+                      ? "instant"
+                      : "smooth",
+                  });
+                }}
+              >
+                Read my wish ↓
+              </button>
+            )}
+            <PetDownloads compact />
           </div>
         </div>
       )}

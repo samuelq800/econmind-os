@@ -12,7 +12,7 @@ export function MemorialHeroSwitch({ children }: { children: ReactNode }) {
   return enabled ? (
     <MemorialHero />
   ) : showChristmas ? (
-    <ChristmasHero shared={shared && christmasMember} member={christmasMember} />
+    <ChristmasHero shared={shared} member={christmasMember} />
   ) : (
     <>{children}</>
   );

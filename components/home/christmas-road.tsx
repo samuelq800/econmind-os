@@ -7,6 +7,7 @@ import { createSession, initial } from "./highway-session";
 import { HighwayWalk } from "./highway-walk";
 import {
   deliveryDistance,
+  roadFrameSeconds,
   passingTruck,
   glow,
   tubeWidth,
@@ -171,7 +172,7 @@ function nightDrive(
       return;
     }
     if (last && now - last < (arrived ? 46 : 31)) return;
-    if (last) time += Math.min((now - last) * 0.001, 0.095);
+    if (last) time += roadFrameSeconds(now - last, gift);
     last = now;
     if (!arrived || redraw) {
       paint();
@@ -204,6 +205,10 @@ function nightDrive(
     resize();
     if (reduced && !paused) paint();
   }
+  const resetFrameClock = () => {
+    last = 0;
+  };
+  document.addEventListener("visibilitychange", resetFrameClock);
   window.addEventListener("resize", layout);
   resize();
   tick(performance.now());
@@ -233,6 +238,7 @@ function nightDrive(
     },
     dispose() {
       cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", resetFrameClock);
       window.removeEventListener("resize", layout);
       back.width = front.width = 0;
     },
@@ -333,6 +339,13 @@ export default function ChristmasRoad({
   const [phase, setPhase] = useState<
     "loading" | "playing" | "ready" | "story" | "failed" | "delivery"
   >("loading");
+  const [slow, setSlow] = useState(false);
+  const skipped = useRef(false);
+  useEffect(() => {
+    if (!gift || phase !== "loading") return;
+    const timer = window.setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(timer);
+  }, [gift, phase]);
   useEffect(() => {
     let active = true;
     const page = document.querySelector<HTMLElement>(
@@ -388,7 +401,7 @@ export default function ChristmasRoad({
     });
     Promise.all([probe, ...imgs.map((img) => img.decode())])
       .then(() => {
-        if (!active) return;
+        if (!active || skipped.current) return;
         const box = receiver.current!;
         box.style.setProperty("--cabinet", 'url("' + imgs[1].src + '")');
         box.style.setProperty("--snowbank", 'url("' + imgs[2].src + '")');
@@ -418,7 +431,7 @@ export default function ChristmasRoad({
         );
       })
       .catch(() => {
-        if (active) setPhase("failed");
+        if (active && !skipped.current) setPhase("failed");
       });
     return () => {
       active = false;
@@ -486,6 +499,22 @@ export default function ChristmasRoad({
             <ArrowLeft size={17} /> Back to tree
           </button>
         )}
+        {gift &&
+          (phase === "playing" ||
+            phase === "failed" ||
+            (phase === "loading" && slow)) && (
+            <button
+              className="road-skip post-shortcut"
+              onClick={() => {
+                skipped.current = true;
+                drive.current?.pause(true);
+                setPhase("delivery");
+                onDelivered();
+              }}
+            >
+              Meet the driver
+            </button>
+          )}
         {phase === "loading" && (
           <span className="road-loading" role="status">
             Tuning…

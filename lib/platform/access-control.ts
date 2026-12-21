@@ -60,6 +60,7 @@ export const PAGE_ACCESS_RULES: readonly PageAccessRule[] = [
 
   // Public editorial and explanatory pages.
   { path: "/", audience: "public" },
+  { path: "/em-pet/connect", audience: "public" },
   { path: "/about", audience: "public" },
   // Only the static archive information page is public; the Beta enforces its own access.
   { path: "/activity-archive", audience: "public" },

@@ -1,6 +1,7 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
+import { takePetReturn } from "@/lib/em-pet";
 import { useRouter } from "next/navigation";
 import {
   season1LoginReturn,
@@ -150,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAuthOpen(true);
         } else if (nextUser) {
           const pendingReturn = takeGooglePlayerReturn();
-          if (!nextUser.is_anonymous) googleReturn = pendingReturn;
+          if (!nextUser.is_anonymous) googleReturn = pendingReturn ?? takePetReturn();
           setAuthNotice(null);
           setAuthOpen(false);
         }
@@ -196,7 +197,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         )
       ) {
         setAuthOpen(false);
-        const target = googleReturn ?? season1LoginReturn(currentUrl) ?? "/";
+        const target = googleReturn ?? season1LoginReturn(currentUrl) ??
+          (nextUser && !nextUser.is_anonymous && /\/em-pet\/connect\/?$/.test(currentUrl.pathname) ? takePetReturn() : null) ?? "/";
         queueMicrotask(() => {
           if (active) router.replace(target);
         });

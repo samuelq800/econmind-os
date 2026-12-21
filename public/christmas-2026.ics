@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//EconMind//Christmas Post 2026//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:christmas-2026@econmind.group
+DTSTAMP:20261221T000000Z
+DTSTART:20261225T010000Z
+DTEND:20261225T011500Z
+SUMMARY:Open your EconMind Christmas gift
+URL:https://econmind.group/
+DESCRIPTION:Meet me by the tree. Sign in with the account you used to wish.
+BEGIN:VALARM
+TRIGGER:-PT10M
+ACTION:DISPLAY
+DESCRIPTION:Your EconMind Christmas gift is ready.
+END:VALARM
+END:VEVENT
+END:VCALENDAR
