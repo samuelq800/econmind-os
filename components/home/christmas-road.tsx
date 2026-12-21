@@ -397,6 +397,8 @@ export default function ChristmasRoad({
         document.body.style.setProperty("--tube-height", tubeHeight + "px");
         document.body.dataset.snowRoad = "on";
         if (gift) {
+          const driver = new Image();
+          driver.src = asset("driver");
           void import("./christmas-delivery");
         }
         setPhase("playing");

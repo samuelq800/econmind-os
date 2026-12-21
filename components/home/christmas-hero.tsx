@@ -152,7 +152,7 @@ function Television({
     deliveryOpen(Date.now()) ? "gift" : null,
   );
   const [boxPlaying, setBoxPlaying] = useState(false);
-
+  const zh = navigator.language.startsWith("zh");
   useEffect(() => {
     function onMusic(e: Event) {
       setBoxPlaying((e as CustomEvent<boolean>).detail);
@@ -394,17 +394,26 @@ function Television({
           onDelivered={() => setDelivered(true)}
         />
       )}
-      {delivered && <Delivery close={backToTree} shared={shared} canClaim={member} />}
+      {delivered && <Delivery zh={zh} close={backToTree} shared={shared} canClaim={member} />}
       {hint && playing && !board && !road && (
         <aside className="em-hint" role="status">
           <button className="em-hint-action" onClick={reveal}>
             <Snowflake size={23} />
             <span>
-              {hint === "gift" ? "Bring your palms together to claim your Christmas gift!" : "Bring your palms together for a surprise."}<small>Hold for a second or tap here</small>
+              {hint === "gift"
+                ? zh
+                  ? "双手合十，领取你的圣诞礼物！"
+                  : "Bring your palms together to claim your Christmas gift!"
+                : zh
+                  ? "双手合十，看看雪夜里有什么。"
+                  : "Bring your palms together for a surprise."}
+              <small>
+                {zh ? "保持一秒，或点这里" : "Hold for a second or tap here"}
+              </small>
             </span>
           </button>
           <button
-            aria-label="Dismiss tip"
+            aria-label={zh ? "关闭提示" : "Dismiss tip"}
             onClick={() => setHint(null)}
           >
             <X size={15} />
@@ -414,7 +423,7 @@ function Television({
       <div className="tv-options">
         {playing && !board && (
           <button
-            aria-label={today ? "Christmas delivery" : "Snowy road"}
+            aria-label={today ? (zh ? "圣诞送礼" : "Christmas delivery") : "Snowy road"}
             title="Bring your palms together or click to discover"
             onClick={reveal}
           >

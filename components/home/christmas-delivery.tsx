@@ -2,133 +2,80 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Snowflake } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowDown,
+  Music2,
+  Snowflake,
+} from "lucide-react";
+import { withBasePath } from "@/lib/base-path";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth/auth-provider";
 import { houseWishes } from "@/lib/christmas";
-import { withBasePath } from "@/lib/base-path";
 import { MusicBox } from "@/components/medals/music-box";
-import { createDelivery } from "./delivery-world";
 
-const lines = [
-  ["Hey, could you give me a hand with the last box?", "Follow the driver"],
-  [
-    "The green one with the red ribbon. Easy now, there’s glass inside.",
-    "Lift it down",
-  ],
-  ["Look at the tag. That one’s yours!", "Pull the ribbon"],
-  ["Go on. Open it.", "Lift the lid"],
-  ["Merry Christmas!", ""],
-];
-function Scene({ step, next }: { step: number; next: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const world = useRef<ReturnType<typeof createDelivery> | null>(null);
-  const pointer = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    startX: number;
-    startY: number;
-  } | null>(null);
-  const card = step === 5;
-  useEffect(() => {
-    const scene = createDelivery(canvas.current!, card);
-    world.current = scene;
-    const music = (e: Event) => scene.music((e as CustomEvent<boolean>).detail);
-    window.addEventListener("econmind:musicbox", music);
-    return () => {
-      world.current = null;
-      window.removeEventListener("econmind:musicbox", music);
-      scene.dispose();
-    };
-  }, [card]);
-  useEffect(() => {
-    world.current?.step(step);
-  }, [step]);
-  return (
-    <canvas
-      className="em-model"
-      ref={canvas}
-      aria-label={
-        card
-          ? "Rotate the snow globe"
-          : "Snowy Utah highway. Drag to look around."
-      }
-      onPointerDown={(e) => {
-        if (!e.isPrimary) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        pointer.current = {
-          id: e.pointerId,
-          x: e.clientX,
-          y: e.clientY,
-          startX: e.clientX,
-          startY: e.clientY,
-        };
-      }}
-      onPointerMove={(e) => {
-        const p = pointer.current;
-        if (!p || p.id !== e.pointerId) return;
-        world.current?.look(e.clientX - p.x, e.clientY - p.y);
-        p.x = e.clientX;
-        p.y = e.clientY;
-      }}
-      onPointerCancel={() => (pointer.current = null)}
-      onPointerUp={(e) => {
-        const p = pointer.current;
-        if (!p || p.id !== e.pointerId) return;
-        pointer.current = null;
-        const dx = e.clientX - p.startX,
-          dy = e.clientY - p.startY;
-        if (card) {
-          if (Math.hypot(dx, dy) > 6) e.preventDefault();
-          return;
-        }
-        if (
-          Math.hypot(dx, dy) < 7 ||
-          (step > 0 && Math.abs(dx) < 60 && (step === 3 ? -dy : dy) > 48)
-        )
-          next();
-      }}
-    />
-  );
-}
+type Step = "driver" | "help" | "unload" | "ribbon" | "lid" | "card";
+const asset = (name: string) =>
+  'url("' + withBasePath("/images/christmas/" + name + ".webp") + '")';
 export default function ChristmasDelivery({
+  zh,
   close,
   shared,
   canClaim,
 }: {
+  zh: boolean;
   close: () => void;
   shared: boolean;
   canClaim: boolean;
 }) {
   const { user, openAuth } = useAuth();
-  const [step, setStep] = useState(0);
-  const card = step === 5;
+  const [step, setStep] = useState<Step>("driver");
   const [status, setStatus] = useState<"ready" | "saving" | "saved" | "error">(
     "ready",
   );
   const [wish, setWish] = useState("");
-  const lock = useRef(0);
   const pending = useRef<AbortController | null>(null);
-  function next() {
-    if (performance.now() < lock.current || step >= 4) return;
-    lock.current =
-      performance.now() +
-      (matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 0
-        : step === 0
-          ? 2300
-          : 750);
-    setStep(step + 1);
-  }
-  useEffect(() => {
-    if (step !== 4) return;
-    const timer = window.setTimeout(
-      () => setStep(5),
-      matchMedia("(prefers-reduced-motion: reduce)").matches ? 80 : 1040,
-    );
-    return () => clearTimeout(timer);
-  }, [step]);
+  const action = useRef<HTMLButtonElement>(null);
+  const start = useRef<number | null>(null);
+  const driver = step === "driver" || step === "help";
+  const card = step === "card";
+  const text = (en: string, cn: string) => (zh ? cn : en);
+  const labels = {
+    driver: [
+      text(
+        "Hey! Could you give me a hand? I’ve got one last box in the back.",
+        "嘿，能搭把手吗？后面还剩一个大箱子。",
+      ),
+      text("Sure, let’s go.", "好，我来帮你。"),
+    ],
+    help: [
+      text(
+        "It’s the one with the red ribbon. Easy now, there’s glass inside.",
+        "就那个系着红缎带的。咱们轻点儿，里面有玻璃。",
+      ),
+      text("Take a look", "去车厢看看"),
+    ],
+    unload: [
+      text("Pull the box down to unload it.", "向下拉，把箱子搬下来。"),
+      text("Lift it down", "搬下包裹"),
+    ],
+    ribbon: [
+      text("It’s yours. Go on, pull the ribbon.", "是给你的。拉开缎带看看吧。"),
+      text("Untie the ribbon", "解开缎带"),
+    ],
+    lid: [
+      text("There’s something inside…", "里面好像藏着什么……"),
+      text("Lift the lid", "打开盒盖"),
+    ],
+  };
+  const next = {
+    driver: "help",
+    help: "unload",
+    unload: "ribbon",
+    ribbon: "lid",
+    lid: "card",
+  } as const;
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -137,11 +84,18 @@ export default function ChristmasDelivery({
     return () => window.removeEventListener("keydown", escape);
   }, [close]);
   useEffect(() => {
+    action.current?.focus({ preventScroll: true });
+    if (step === "driver") {
+      const img = new Image();
+      img.src = withBasePath("/images/christmas/cargo.webp");
+    }
+  }, [step]);
+  useEffect(() => {
     const req = new AbortController();
     async function pick() {
       const fallback = houseWishes
         .map((w) => w.content)
-        .filter((s) => /^[A-Za-z]/.test(s));
+        .filter((s) => (zh ? /[\u4e00-\u9fff]/.test(s) : /^[A-Za-z]/.test(s)));
       let choices = fallback;
       try {
         const feed = shared
@@ -166,7 +120,7 @@ export default function ChristmasDelivery({
       req.abort();
       pending.current?.abort();
     };
-  }, [shared]);
+  }, [shared, zh]);
   async function claim() {
     if (!user || user.is_anonymous) {
       close();
@@ -199,45 +153,75 @@ export default function ChristmasDelivery({
   }
   return createPortal(
     <div
-      className="em-story"
-      data-step={card ? "card" : step}
       role="dialog"
       aria-modal="true"
-      lang="en"
-      aria-label="The last delivery"
-      style={
-        card
-          ? undefined
-          : {
-              backgroundImage:
-                'url("' + withBasePath("/images/christmas/utah.webp") + '")',
-            }
-      }
+      lang={zh ? "zh-CN" : "en"}
+      aria-label={text("The last delivery", "最后一件包裹")}
+      className="em-story"
+      data-step={step}
+      style={{ backgroundImage: asset(driver ? "driver" : "cargo") }}
     >
+      {!card && <div aria-hidden="true" className="em-flurry" />}
       <button className="em-back" onClick={close}>
-        <ArrowLeft size={17} /> Back to tree
+        <ArrowLeft size={17} />
+        {text("Back to tree", "返回圣诞树")}
       </button>
       {!card ? (
         <>
-          <Scene step={step} next={next} />
-          <div aria-hidden="true" className="em-flurry" />
-          <div className="em-dialogue" key={step}>
-            <p aria-live="polite">{lines[step][0]}</p>
-            {step < 4 && (
-              <button onClick={next}>
-                {lines[step][1]}
+          {!driver && (
+            <button
+              key={step}
+              className="em-package"
+              aria-label={labels[step][1]}
+              onPointerDown={(e) => {
+                if (!e.isPrimary) return;
+                start.current = e.clientY;
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (start.current === null || !e.isPrimary) return;
+                const dy =
+                  (e.clientY - start.current) * (step === "lid" ? -1 : 1);
+                e.currentTarget.style.setProperty(
+                  "--pull",
+                  Math.max(0, Math.min(dy, 85)) + "px",
+                );
+              }}
+              onPointerUp={(e) => {
+                if (start.current === null) return;
+                const distance =
+                  (e.clientY - start.current) * (step === "lid" ? -1 : 1);
+                start.current = null;
+                e.currentTarget.style.removeProperty("--pull");
+                if (distance > 44) setStep(next[step]);
+              }}
+              onPointerCancel={(e) => {
+                start.current = null;
+                e.currentTarget.style.removeProperty("--pull");
+              }}
+              onClick={() => setStep(next[step])}
+            >
+              <span className="em-crate">
+                <span className="em-cap" />
+                <span className="em-band" />
+                <span className="em-label">
+                  For you
+                  <br />
+                  <small>ECONMIND</small>
+                </span>
+              </span>
+            </button>
+          )}
+          <div className="em-dialogue" key={"line-" + step}>
+            <p aria-live="polite">{labels[step][0]}</p>
+            <button ref={action} onClick={() => setStep(next[step])}>
+              {labels[step][1]}
+              {step === "unload" ? (
+                <ArrowDown size={16} />
+              ) : (
                 <ArrowRight size={16} />
-              </button>
-            )}
-            <small>
-              {step === 0
-                ? "Drag to look around"
-                : step === 3
-                  ? "Swipe up or tap"
-                  : step < 3
-                    ? "Swipe down or tap"
-                    : ""}
-            </small>
+              )}
+            </button>
           </div>
         </>
       ) : (
@@ -248,11 +232,18 @@ export default function ChristmasDelivery({
               <Snowflake size={25} />
               <span>25　DEC　2026</span>
             </div>
-            <p>Dear user,</p>
-            <p>Econmind wishes you a Merry Christmas and a Happy New Year!</p>
+            <p>{text("Dear user,", "亲爱的朋友，")}</p>
             <p>
-              May you continue to delve into your academic pursuits and discover
-              the joys of economics in the coming year!
+              {text(
+                "Econmind wishes you a Merry Christmas and a Happy New Year!",
+                "EconMind 祝你圣诞快乐，新年快乐！",
+              )}
+            </p>
+            <p>
+              {text(
+                "May you continue to delve into your academic pursuits and discover the joys of economics in the coming year!",
+                "愿你在新的一年里继续探索所学，在经济学中发现更多乐趣！",
+              )}
             </p>
             {wish && (
               <div className="em-postscript">
@@ -261,35 +252,58 @@ export default function ChristmasDelivery({
             )}
           </article>
           <div className="em-gift">
-            <MusicBox>
-              <Scene step={step} next={next} />
-            </MusicBox>
-            <p>Drag to turn · Tap to play the music box</p>
+            <MusicBox zh={zh} />
+            <p>
+              <Music2 size={15} />{" "}
+              {text("Tap the globe for a tune", "轻点水晶球，听一首八音盒小曲")}
+            </p>
             <div role="status">
               {status === "saved" ? (
                 <>
-                  <strong>Midnight music box collected</strong>
+                  <strong>
+                    {text("Midnight music box collected", "已收藏雪夜八音盒")}
+                  </strong>
                   <span>
-                    Find your code and EM-Pet downloads on your medal wall.
+                    {text(
+                      "Find your code and EM-Pet downloads on your medal wall.",
+                      "可在勋章墙查看兑换码和 EM-Pet 下载入口。",
+                    )}
                   </span>
-                  <Link href="/profile#medals">My medal wall →</Link>
+                  <Link href="/profile#medals">
+                    {text("My medal wall", "我的勋章墙")} →
+                  </Link>
                 </>
               ) : !canClaim && user && !user.is_anonymous ? (
-                <span>Switch to Beta to save this charm.</span>
+                <span>
+                  {text(
+                    "Switch to Beta to save this charm.",
+                    "请切换到 Beta 版后再领取这枚勋章。",
+                  )}
+                </span>
               ) : (
                 <>
                   <button disabled={status === "saving"} onClick={claim}>
                     {status === "saving"
-                      ? "Saving…"
+                      ? text("Saving…", "正在保存……")
                       : status === "error"
-                        ? "Try again"
-                        : "Claim your charm"}
+                        ? text("Try again", "重试")
+                        : text("Claim your charm", "领取勋章")}
                   </button>
                   {(!user || user.is_anonymous) && (
-                    <span>Sign in to a Beta account to save your charm.</span>
+                    <span>
+                      {text(
+                        "Sign in to a Beta account to save your charm.",
+                        "请登录已获 Beta 权限的账号后领取勋章。",
+                      )}
+                    </span>
                   )}
                   {status === "error" && (
-                    <span>Couldn’t save your charm. Please try again.</span>
+                    <span>
+                      {text(
+                        "Couldn’t save your charm. Please try again.",
+                        "勋章尚未保存，请重试。",
+                      )}
+                    </span>
                   )}
                 </>
               )}
