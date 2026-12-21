@@ -11,16 +11,40 @@ type Wall = {
   selection: string;
   medals: { id: string; earned: string }[];
 };
-// Pin the preview explicitly. The desktop updater follows stable releases only.
-const preview =
-  "https://github.com/EconMind/EM-Pet/releases/download/v1.1.0-beta.1/";
+const releases = "https://github.com/EconMind/EM-Pet/releases";
+const previewTag = "v1.1.0-beta.1";
+const preview = `${releases}/download/${previewTag}/`;
 function Downloads({ zh }: { zh: boolean }) {
-  const win = process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL;
-  const mac = process.env.NEXT_PUBLIC_EM_PET_MACOS_URL;
   return (
     <>
       <div className="em-download">
-        EM-Pet 1.1 Beta
+        EM-Pet
+        <a href={`${releases}/tag/v1.0.0`}>
+          {zh ? "稳定版下载 · v1.0.0" : "Stable downloads · v1.0.0"}
+        </a>
+        Windows MSI · macOS ZIP
+      </div>
+      <p>
+        {zh
+          ? "这两个版本均未经 Windows 发布者签名或 Apple 公证。系统可能阻止安装，请保持系统防护开启。"
+          : "Both releases lack Windows publisher signing and Apple notarization. Your system may block installation. Keep device protections enabled."}
+      </p>
+      <PreviewDownloads zh={zh} />
+    </>
+  );
+}
+function PreviewDownloads({ zh }: { zh: boolean }) {
+  const win = process.env.NEXT_PUBLIC_EM_PET_WINDOWS_URL;
+  const mac = process.env.NEXT_PUBLIC_EM_PET_MACOS_URL;
+  return (
+    <details className="mt-3 text-sm">
+      <summary className="cursor-pointer">
+        {zh ? "自愿试用 EM-Pet 1.1 Beta" : "Optional preview · EM-Pet 1.1 Beta"}
+      </summary>
+      <div className="em-download">
+        <a href={`${releases}/tag/${previewTag}`}>
+          {zh ? "预览版说明" : "Preview release notes"}
+        </a>
         {win?.startsWith("https://") ? (
           <a href={win}>Windows ↓</a>
         ) : (
@@ -41,10 +65,10 @@ function Downloads({ zh }: { zh: boolean }) {
       </div>
       <p>
         {zh
-          ? "Windows 可直接运行 EXE，或对 ZIP 选择「全部解压」并指定目录。测试版未经 Windows 发布者签名或 Apple 公证，系统可能会阻止运行。"
-          : "On Windows, run the EXE or choose Extract All on the ZIP to pick a folder. This beta lacks Windows publisher signing and Apple notarization. Your system may block it."}
+          ? "预览版不会自动退回稳定版 v1.0.0。"
+          : "The preview won’t automatically revert to stable v1.0.0."}
       </p>
-    </>
+    </details>
   );
 }
 function Code({ zh }: { zh: boolean }) {
@@ -86,6 +110,11 @@ function Code({ zh }: { zh: boolean }) {
           value={code}
         />
       )}
+      <p>
+        {zh
+          ? "长按桌宠，选择 Redeem，粘贴兑换码。首次兑换需联网。"
+          : "Hold your pet, choose Redeem and paste your code while online."}
+      </p>
     </div>
   );
 }
@@ -239,15 +268,10 @@ export function MedalWall({ owner }: { owner: string }) {
                   : "Couldn’t save. Please try again."}
               </p>
             )}
-            {globe && <Code key={owner} zh={zh} />}{" "}
+            {globe && !failed && <Code key={owner} zh={zh} />}
           </>
         )}
         <Downloads zh={zh} />
-        <p>
-          {zh
-            ? "长按桌宠，选择 Redeem，粘贴兑换码。首次兑换需联网。"
-            : "Hold your pet, choose Redeem and paste your code while online."}
-        </p>
       </div>
       {globe && <MusicBox zh={zh} />}
     </section>
