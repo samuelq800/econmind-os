@@ -27,6 +27,18 @@ export function season1LoginReturn(
   return path + (country ? `?country=${country}` : "") + url.hash;
 }
 
+/** Preserve the native archive destination without carrying any private URL state. */
+export function accountLoginReturn(url: URL, basePath = BASE_PATH) {
+  if (
+    (url.pathname === basePath + "/activity-archive/" ||
+      url.pathname === basePath + "/activity-archive") &&
+    !url.search &&
+    !url.hash
+  )
+    return "/activity-archive/";
+  return season1LoginReturn(url, basePath);
+}
+
 export function rememberGooglePlayerReturn(target: string | null) {
   try {
     if (target) window.sessionStorage.setItem(googleReturnKey, target);
@@ -44,7 +56,7 @@ export function takeGooglePlayerReturn(): string | null {
       return null;
     const url = new URL(target, window.location.origin);
     if (url.origin !== window.location.origin) return null;
-    return season1LoginReturn(url, "");
+    return accountLoginReturn(url, "");
   } catch {
     return null;
   }
