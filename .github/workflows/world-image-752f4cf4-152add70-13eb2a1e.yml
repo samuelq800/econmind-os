@@ -1,0 +1,122 @@
+name: Registered HTTP image pair (build only)
+on:
+  push:
+    branches: ['ci/world-image-752f4cf4-152add70-13eb2a1e']
+    paths: ['.github/workflows/world-image-752f4cf4-152add70-13eb2a1e.yml']
+permissions: {}
+jobs:
+  image:
+    if: >-
+      github.event_name == 'push' && github.event.created && !github.event.forced &&
+      github.repository == 'samuelq800/econmind-os' && github.actor == 'samuelq800' &&
+      github.ref == 'refs/heads/ci/world-image-752f4cf4-152add70-13eb2a1e' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WORLD: '752f4cf46ed5edcb9cf4ecfb74fdd2a79fd5023b'
+      OS: '152add7091a6dd78be5e25dda71cfcb6e76fe34e'
+      GIT_TERMINAL_PROMPT: '0'
+      IMAGE: local/registered-http:pair-check
+    steps:
+      - name: Verify the two public source commits and select only declared inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}')" = linux/amd64
+          cd "$RUNNER_TEMP"
+          git init -q os
+          git -C os -c credential.helper= fetch -q --no-tags --depth=2 --filter=blob:none https://github.com/samuelq800/econmind-os.git "$GITHUB_SHA"
+          test "$(git -C os show -s --format=%P "$GITHUB_SHA")" = "$OS"
+          test "$(git -C os diff --no-renames --name-only "$OS" "$GITHUB_SHA")" = '.github/workflows/world-image-752f4cf4-152add70-13eb2a1e.yml'
+          test "$(git -C os rev-parse "$OS^{tree}")" = 579ef96622685504c5a9aa98f79243a528e44147
+          test "$(git -C os rev-parse "$OS:supabase/migrations")" = 45b2e355332e0224a7776790a292e9975db602d4
+          git init -q world
+          git -C world -c credential.helper= fetch -q --no-tags --depth=1 https://github.com/samuelq800/econmind-os-world-simulation.git "$WORLD"
+          test "$(git -C world rev-parse FETCH_HEAD)" = "$WORLD"
+          test "$(git -C world rev-parse "$WORLD^{tree}")" = 5588c07e9671a8133cbcd053ff4d484cda9eba23
+          test "$(git -C world rev-parse "$WORLD:database/migrations")" = 97cd00dea1a9e9ff600278fb2c41fa67a037c667
+          git -C world show "$WORLD:deploy/registered-node/context.sh" >context.sh
+          echo '588f64f6d20594460157812c640bf4ebe6332918afce075f5df01e69caccdcba  context.sh' | sha256sum -c -
+          (cd world && sh ../context.sh "$WORLD") >context.tar
+          test "$(git get-tar-commit-id <context.tar)" = "$WORLD"
+          python3 -I - <<'PY'
+          import hashlib, tarfile
+          files = {}
+          with tarfile.open('context.tar') as context:
+              for member in context:
+                  if member.isdir():
+                      continue
+                  assert member.isfile() and member.name not in files
+                  files[member.name] = hashlib.sha256(context.extractfile(member).read()).hexdigest()
+          inventory = ''.join(f'{files[name]}  {name}\n' for name in sorted(files))
+          assert len(files) == 683
+          assert hashlib.sha256(inventory.encode()).hexdigest() == 'ce50d521bb949c868847e89616563f1d9396ae2b56b94eaf2422a457c599b625'
+          PY
+          sha256sum context.tar
+      - name: Build the registered node locally on the hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          docker build --platform linux/amd64 -f deploy/registered-node/Dockerfile \
+            --build-arg WORLD_REVISION="$WORLD" --build-arg COMPANION_REVISION="$OS" \
+            -t "$IMAGE" - <context.tar
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")" = "$WORLD"
+          test "$(docker image inspect -f '{{index .Config.Labels "io.econmind.companion.revision"}}' "$IMAGE")" = "$OS"
+          test "$(docker image inspect -f '{{.Config.User}} {{.Os}}/{{.Architecture}}' "$IMAGE")" = 'node linux/amd64'
+          test "$(docker image inspect -f '{{json .Config.Entrypoint}}' "$IMAGE")" = '["node","apps/world-api/dist/registered-main.js"]'
+          test "$(docker image inspect -f '{{json .Config.Cmd}}' "$IMAGE")" = '["/run/econmind/node.json"]'
+      - name: Check pinned sources and rejection without runtime configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          opts=(--rm --pull=never --read-only --cap-drop ALL --security-opt no-new-privileges --network none)
+          docker run "${opts[@]}" --entrypoint node "$IMAGE" --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import {loadPostwarSourceContext} from './apps/world-worker/dist/preparation/postwar-source-context.js';
+            assert.notEqual(process.getuid(), 0);
+            assert.equal(process.version, 'v24.20.0');
+            assert.equal(process.env.ECONMIND_REGISTERED_NODE_REVISION, '$WORLD');
+            const c = await loadPostwarSourceContext(process.cwd());
+            assert.equal(c.loaded.validatedFiles.length, 93);
+            assert.equal(Object.keys(c.loaded.inputs.source.datasets).length, 34);"
+          status=0
+          docker run "${opts[@]}" "$IMAGE" >startup.log 2>&1 || status=$?
+          test "$status" -eq 1
+          test "$(cat startup.log)" = '{"event":"REGISTERED_NODE_STARTUP_FAILED","code":"STARTUP_DEPENDENCY_FAILED"}'
+          echo 'source_files=93 datasets=34 network=none absent_config=STARTUP_DEPENDENCY_FAILED exit=1'
+      - name: Report only the local image and export digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          id=$(docker image inspect -f '{{.Id}}' "$IMAGE")
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker image save "$IMAGE" >image.tar
+          python3 -I - <<'PY'
+          import hashlib, json, tarfile
+          with tarfile.open('image.tar') as archive:
+              if 'index.json' in archive.getnames():
+                  def read(descriptor):
+                      algorithm, digest = descriptor['digest'].split(':')
+                      data = archive.extractfile(f'blobs/{algorithm}/{digest}').read()
+                      assert algorithm == 'sha256' and hashlib.sha256(data).hexdigest() == digest
+                      return json.loads(data)
+                  def visit(index):
+                      for desc in index['manifests']:
+                          doc = read(desc)
+                          if 'manifests' in doc:
+                              visit(doc)
+                          elif 'config' in doc:
+                              cfg = read(doc['config'])
+                              if (cfg.get('os'), cfg.get('architecture')) == ('linux', 'amd64'):
+                                  print('linux_amd64_manifest=' + desc['digest'])
+                                  print('config_digest=' + doc['config']['digest'])
+                  visit(json.load(archive.extractfile('index.json')))
+          PY
+          gzip -n -1 image.tar
+          gzip -t image.tar.gz
+          printf 'world=%s os=%s image_id=%s\n' "$WORLD" "$OS" "$id"
+          sha256sum image.tar.gz
