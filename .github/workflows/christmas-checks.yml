@@ -1,0 +1,80 @@
+name: Christmas database checks
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/christmas-checks.yml'
+      - 'scripts/christmas-2026/**'
+      - 'supabase/migrations/*christmas*.sql'
+      - 'supabase/migrations/*em_pet*.sql'
+      - 'supabase/migrations/*superme_pet*.sql'
+      - 'tests/sql/christmas*.sql'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/christmas-2026/**'
+      - 'supabase/migrations/*christmas*.sql'
+      - 'supabase/migrations/*em_pet*.sql'
+      - 'supabase/migrations/*superme_pet*.sql'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [journey, handoff]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+          POSTGRES_DB: christmas_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: disposable-test-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise guest, member, legacy Beta, paired device and Superme access
+        if: matrix.fixture == 'journey'
+        run: psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d christmas_test -f tests/sql/christmas-superme-pets.sql
+      - name: Run the exact operator files, rollback a failed install and check repeated runs
+        if: matrix.fixture == 'handoff'
+        run: |
+          set -euo pipefail
+          fixture_psql() {
+            psql -X -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d christmas_test "$@"
+          }
+          check_file() {
+            result="$(fixture_psql -f "$1")"
+            printf '%s %s\n' "$1" "$result"
+            test "${result%%|*}" = "$2"
+          }
+          fixture_psql -f tests/sql/christmas-before-install.sql
+          cd scripts/christmas-2026
+          check_file 01-preflight.sql READY
+          sed 's/-- All active, registered/-- Lost, registered/' 02-install.sql > "$RUNNER_TEMP/changed.sql"
+          if fixture_psql -f "$RUNNER_TEMP/changed.sql" 2>"$RUNNER_TEMP/rejected.txt"; then exit 1; fi
+          grep -F 'Source checksum mismatch for 20261221212000' "$RUNNER_TEMP/rejected.txt"
+          check_file 01-preflight.sql READY
+          check_file 02-install.sql COMMITTED
+          check_file 03-verify.sql PASS
+          check_file 01-preflight.sql ALREADY_INSTALLED
+          check_file 02-install.sql COMMITTED
+          check_file 04-superme-admin-pets.sql PASS
+          check_file 04-superme-admin-pets.sql PASS
+          check_file 03-verify.sql PASS
+          for version in 20261221210000 20261221211000 20261221212000 20261221230000; do
+            ledger="$(fixture_psql -c "select encode(sha256(convert_to(statements[1],'UTF8')),'hex') from supabase_migrations.schema_migrations where version='$version'")"
+            file="$(sha256sum ../../supabase/migrations/"$version"_*.sql | cut -d' ' -f1)"
+            test "$ledger" = "$file"
+            echo "$version $file"
+          done
