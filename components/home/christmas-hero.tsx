@@ -100,9 +100,12 @@ function startBells() {
 }
 
 export function ChristmasHero({ shared, member }: { shared: boolean; member: boolean }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  // Share the one automatic request across channel changes and account re-mounts.
+  const cameraRequest = useRef(true);
   return (
     <Television
+      cameraRequest={loading ? null : cameraRequest}
       key={JSON.stringify([user?.id, member, shared])}
       member={member}
       shared={shared}
@@ -132,12 +135,14 @@ function TapeCounter() {
 }
 
 function Television({
+  cameraRequest,
   member,
   shared,
   signedIn,
 }: {
   member: boolean;
   shared: boolean;
+  cameraRequest: { current: boolean } | null;
   signedIn: boolean;
 }) {
   const [road, setRoad] = useState(false);
@@ -557,7 +562,7 @@ function Television({
                 )}
                 {!road && (
                   <ChristmasCamera
-                    autoStart={null}
+                    autoStart={cameraRequest}
                     onHand={gesture}
                     onReveal={reveal}
                   />
