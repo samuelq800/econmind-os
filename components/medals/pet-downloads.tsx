@@ -1,42 +1,20 @@
 import { Download, Monitor } from "lucide-react";
 import { downloads } from "@/lib/em-pet";
+import records from "@/lib/em-pet-releases.json";
 
-// Public release digests reported by GitHub. File identity does not certify a publisher.
-const publishedFiles = [
-  [
-    "v1.0.0",
-    "EM-Pet-macOS-Universal.zip",
-    "6cf6cc2e9a234f265a7c9a0461bd40ba44cf03181a50f238d3d39a41e6ac3d88",
-  ],
-  [
-    "v1.0.0",
-    "EM-Pet-Windows-x64.msi",
-    "c781c07150b10c7e266f1d0a6c4793157207c79e2184674e033c6024bcc4618e",
-  ],
-  [
-    "v1.1.0-beta.1",
-    "EM-Pet-macOS-Universal.zip",
-    "4165804cf63d367f94f92c076768654437a7b6253b7745ea82c8916e3711dca7",
-  ],
-  [
-    "v1.1.0-beta.1",
-    "EM-Pet-Windows-x64.exe",
-    "ae87b7dd90088c55d0be73600ad1f3746d6fa5fd2c0e96afcef3c89fc756f507",
-  ],
-  [
-    "v1.1.0-beta.1",
-    "EM-Pet-Windows-x64.zip",
-    "c88d66ee66b22d8ee05ac24e307fd3ad3b4cdd44de064591bb5060435bcc8c0f",
-  ],
-] as const;
+// All hashes are pinned to the GitHub-hosted release files.
+const publishedFiles = Object.entries(records.releases).flatMap(
+  ([version, files]) =>
+    Object.entries(files)
+      .filter(([name]) => name !== "SHA256SUMS")
+      .map(([name, hash]) => [version, name, hash] as const),
+);
 function Checksums({ tag, zh }: { tag: string; zh: boolean }) {
   const rows = publishedFiles.filter(([version]) => version === tag);
   if (!rows.length) return null;
   return (
     <details className="post-checksums">
-      <summary>
-        {zh ? "核对下载文件" : "Check the downloaded files"} · SHA-256
-      </summary>
+      <summary>{zh ? "核对下载文件" : "Check files"} · SHA-256</summary>
       <p>
         {zh
           ? "核对文件与 GitHub 发布记录是否一致。哈希值无法证明发布者身份。"
@@ -140,13 +118,13 @@ export function PetDownloads({
           </summary>
           <p>
             {zh
-              ? "打开 EM-Pet，选择 Sign in，在系统浏览器核对八位标识后确认。已同步的桌宠可离线使用。"
-              : "Open EM-Pet and choose Sign in. Confirm the eight characters in your browser. Synced pets stay available offline."}
+              ? "打开 EM-Pet，选择 Sign in。请在浏览器核对账号及八位标识，只批准自己的设备。已同步的桌宠可离线使用。"
+              : "In EM-Pet, choose Sign in. Confirm your account and the eight characters in your browser. Approve only your own device. Synced pets stay available offline."}
           </p>
           <p>
             {zh
-              ? "Windows 便携包未签发布者证书。macOS 仅有本地完整性签名，未经 Apple 公证。保留系统防护。此预览版不会自动降回 1.0。"
-              : "Windows has no publisher signature. macOS has an ad hoc signature without Apple notarization. Keep device protections on. This preview won’t automatically downgrade to 1.0."}
+              ? "Windows 可直接下载 EXE，或将 ZIP 全部解压。Windows 无发布者签名。macOS 仅有本地完整性签名，未经 Apple 公证。请保留系统防护。此预览版不会自动降回 1.0。"
+              : "On Windows, choose the portable EXE or extract the ZIP. Windows has no publisher signature. macOS has an ad hoc signature without Apple notarization. Keep device protections on. This preview won’t automatically downgrade to 1.0."}
           </p>
           <div className="em-download">
             <a href={syncPreview.windows}>Windows EXE ↓</a>

@@ -1,0 +1,20 @@
+{
+  "preview": "v1.2.0-beta.1",
+  "releases": {
+    "v1.0.0": {
+      "EM-Pet-macOS-Universal.zip": "6cf6cc2e9a234f265a7c9a0461bd40ba44cf03181a50f238d3d39a41e6ac3d88",
+      "EM-Pet-Windows-x64.msi": "c781c07150b10c7e266f1d0a6c4793157207c79e2184674e033c6024bcc4618e"
+    },
+    "v1.1.0-beta.1": {
+      "EM-Pet-macOS-Universal.zip": "4165804cf63d367f94f92c076768654437a7b6253b7745ea82c8916e3711dca7",
+      "EM-Pet-Windows-x64.exe": "ae87b7dd90088c55d0be73600ad1f3746d6fa5fd2c0e96afcef3c89fc756f507",
+      "EM-Pet-Windows-x64.zip": "c88d66ee66b22d8ee05ac24e307fd3ad3b4cdd44de064591bb5060435bcc8c0f"
+    },
+    "v1.2.0-beta.1": {
+      "EM-Pet-Windows-x64.exe": "27f3311d87c8e7ae34e264eb9bb5d7ab7729ffacf81869842e1a74fa87f2af61",
+      "EM-Pet-Windows-x64.zip": "7d2292eb6f4844ac30a3c155e4f84d5d86ed908649d57d47b02f55eb361cc5c3",
+      "EM-Pet-macOS-Universal.zip": "957502b5390f9ec5d988af7031288391fa612352a6a75110d97aebd765062971",
+      "SHA256SUMS": "315acff564afb26d73d925e6d1cfe7dad80626b5a224dbe6dfe0369a1e3d2183"
+    }
+  }
+}
