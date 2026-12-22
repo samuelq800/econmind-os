@@ -10,6 +10,9 @@ on:
       - '.github/workflows/release-world-v2-schema.yml'
       - 'scripts/test-season1-native-c-source-plan.mjs'
       - 'scripts/test-season1-native-c-target-fixture.mjs'
+      - 'scripts/season1-native-c-publication-plan.mjs'
+      - 'scripts/season1-native-c-publication-release.mjs'
+      - 'scripts/test-season1-native-c-publication-release.mjs'
 permissions:
   contents: read
 jobs:
@@ -35,7 +38,7 @@ jobs:
           WORLD_C_REVIEW_ROOT: ${{ github.workspace }}/world-reviewed-c
         run: |
           node scripts/test-season1-native-c-source-plan.mjs
-          node --test scripts/test-season1-native-c-source-release.mjs
+          node --test scripts/test-season1-native-c-source-release.mjs scripts/test-season1-native-c-publication-release.mjs
   native-disposable-target-refusal:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -88,7 +91,7 @@ jobs:
           echo "cc5259c6196bb1c469d646c31980e56f953c7b4de112315194f984c7e5057ab9  $RUNNER_TEMP/derive-opening-compact-indexes.mjs" | sha256sum -c
           echo "df8af432b87d3fccc40727123dd4db0332c663f24f88ee03b9156b7289f80132  $RUNNER_TEMP/legacy-index-readers.sql" | sha256sum -c
           echo "8992f7b93e9023c7af34c9a402c693222d4311d7be4e41d5b7f3109f6aacf5b7  $RUNNER_TEMP/legacy-publication-guard.sql" | sha256sum -c
-      - name: Native exact target refusal before C DDL in disposable PG17
+      - name: Native target refusal, C DDL and exact all-country publication in disposable PG17
         shell: bash
         working-directory: world-reviewed-c
         run: |
@@ -106,4 +109,4 @@ jobs:
             sleep 1
           done
           cp "${GITHUB_WORKSPACE}/scripts/test-season1-native-c-target-fixture.mjs" tests/support/os-c-target-fixture.mjs
-          FIXTURE_PORT=55510 FIXTURE_CHILD_SEED="$RUNNER_TEMP/c-target-child.json" FIXTURE_490_FILE="$RUNNER_TEMP/actual-490.jsonl" FIXTURE_LEGACY_DERIVE_PATH="$RUNNER_TEMP/derive-opening-compact-indexes.mjs" FIXTURE_LEGACY_READERS="$RUNNER_TEMP/legacy-index-readers.sql" FIXTURE_LEGACY_GUARD="$RUNNER_TEMP/legacy-publication-guard.sql" NODE_OPTIONS=--max-old-space-size=3072 OS_C_PLAN_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-c-source-plan.mjs" B_CAPSULE_SOURCE_FILE="$RUNNER_TEMP/b-capacity-capsule.sql" B_CAPSULES_FILE="$RUNNER_TEMP/b-capacity-capsules.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/c-target-countries.json" node tests/support/os-c-target-fixture.mjs
+          FIXTURE_PORT=55510 FIXTURE_CHILD_SEED="$RUNNER_TEMP/c-target-child.json" FIXTURE_490_FILE="$RUNNER_TEMP/actual-490.jsonl" FIXTURE_LEGACY_DERIVE_PATH="$RUNNER_TEMP/derive-opening-compact-indexes.mjs" FIXTURE_LEGACY_READERS="$RUNNER_TEMP/legacy-index-readers.sql" FIXTURE_LEGACY_GUARD="$RUNNER_TEMP/legacy-publication-guard.sql" NODE_OPTIONS=--max-old-space-size=3072 OS_C_PLAN_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-c-source-plan.mjs" OS_C_PUBLICATION_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-c-publication-plan.mjs" B_CAPSULE_SOURCE_FILE="$RUNNER_TEMP/b-capacity-capsule.sql" B_CAPSULES_FILE="$RUNNER_TEMP/b-capacity-capsules.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/c-target-countries.json" node tests/support/os-c-target-fixture.mjs

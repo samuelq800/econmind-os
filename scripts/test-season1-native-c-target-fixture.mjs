@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import pg from 'pg';
 import {pathToFileURL} from 'node:url';
 const {bindCSourceInstall,confirmation,reviewedC}=await import(pathToFileURL(process.env.OS_C_PLAN_MODULE).href);
+const {publish,sourceManifestSha,renderPublication,approvedPublicationPlan}=await import(pathToFileURL(process.env.OS_C_PUBLICATION_MODULE).href);
+const {canonical}=await import(new URL('./season1-dual-admin-atomic-import.mjs',pathToFileURL(process.env.OS_C_PUBLICATION_MODULE)).href);
 const {RECOVERY}=await import(new URL('./season1-dual-admin-recovery.mjs',pathToFileURL(process.env.OS_C_PLAN_MODULE)).href);
 const {deriveOpeningCompactIndexes}=await import(pathToFileURL(process.env.FIXTURE_LEGACY_DERIVE_PATH).href);
 import { renderProtectedCSourceReview } from '../../database/proposals/helpers/wrap-reviewed-c-source.mjs';
@@ -477,6 +479,29 @@ try {
   console.log(
     'TEST_ONLY_PROTECTED_C_SOURCE_EXACT_OWNER_EDGES_RESTORED_NO_ROLE_CREATE_OR_ACL_DRIFT_PASS',
   );
+  // Grant only the synthetic pre-existing ADMIN-only publisher edges.
+  await root.query('grant world_v2_finance_budget_source_publisher,world_v2_social_source_publisher to postgres with admin true,inherit false,set false');
+  const allEdges=async()=> (await admin.query("select r.rolname,g.rolname grantor,m.admin_option,m.set_option,m.inherit_option from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles g on g.oid=m.grantor where m.member='postgres'::regrole and r.rolname in('world_v2_finance_budget_source_owner','world_v2_social_source_owner','world_v2_finance_budget_source_publisher','world_v2_social_source_publisher') order by r.rolname,g.rolname")).rows;
+  const fourBaseline=await allEdges();assert.equal(fourBaseline.length,4);
+  const rawManifest=fs.readFileSync(new URL('../../config/postwar-genesis/finance-social-source-manifest.beneficial-child.v1.json',import.meta.url),'utf8');
+  const pubManifest={...preview,schemaVersion:'season1-native-c-source-publication-v1',purpose:publish,capacityDigest:capDigest,cInstallNativeRunId:'102',cInstallManifestSha256:'7'.repeat(64),sourceManifestSha256:sourceManifestSha,planSha256:'8'.repeat(64)};
+  const plan=renderPublication(rawManifest,docs,pubManifest);
+  assert.equal(plan.transactions.length,70);
+  const sealed={...pubManifest,planSha256:hash(canonical(plan))};assert.deepEqual(approvedPublicationPlan(rawManifest,docs,sealed),plan);
+  await assert.rejects(async()=>approvedPublicationPlan(rawManifest,[{...docs[0],derivedText:docs[0].derivedText+' '},...docs.slice(1)],sealed),/EXACT_COUNTRY/);
+  await assert.rejects(admin.query(plan.transactions[0].sql),/NATIVE_C_SOURCE_ACTUAL_H0_REQUIRED/);
+  await admin.query('rollback');assert.deepEqual(await allEdges(),fourBaseline);
+  const localSql=part=>{assert.equal(part.sql.split(RECOVERY.target).length,3);return part.sql.replaceAll(RECOVERY.target,target);};
+  await assert.rejects(admin.query(localSql(plan.transactions[1])),/NATIVE_C_PUBLICATION_PARTIAL_RECONCILE/);
+  await admin.query('rollback');assert.deepEqual(await allEdges(),fourBaseline);
+  for(const part of plan.transactions){
+    await admin.query(localSql(part));assert.deepEqual(await allEdges(),fourBaseline);
+  }
+  await assert.rejects(admin.query(plan.readback),/NATIVE_C_SOURCE_ACTUAL_H0_REQUIRED/);await admin.query('rollback');
+  assert.equal(plan.readback.split(RECOVERY.target).length,2);await admin.query(plan.readback.replace(RECOVERY.target,target));assert.deepEqual(await allEdges(),fourBaseline);
+  await assert.rejects(admin.query(localSql(plan.transactions[0])),/NATIVE_C_PUBLICATION_PARTIAL_RECONCILE/);
+  await admin.query('rollback');assert.deepEqual(await allEdges(),fourBaseline);
+  console.log('TEST_ONLY_OS_C_PUBLICATION_NATIVE_ALL70_SCOPE_AND_REGISTRATION_EXACT_B_UNCHANGED_FOUR_EDGES_RESTORED_NO_START_PASS');
   await root.query(
     'grant world_v2_finance_budget_source_owner,world_v2_social_source_owner to postgres with inherit false,set true',
   );
