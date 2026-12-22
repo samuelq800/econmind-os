@@ -107,7 +107,7 @@ const roleGuard = `do $recovery_role$ begin
  or (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname in ('runtime_admission_publication_permit','runtime_admission_publication_revocation','world_command_execution_registration','world_command_execution_revocation') and c.relowner='world_v2_admission_owner'::regrole and c.relkind='r' and not c.relhassubclass and not c.relispartition)<>4
  then raise exception 'SEASON1_DUAL_ADMIN_RECOVERY_ROLE_BASELINE'; end if;
 end $recovery_role$;`;
-export const recoveryLockSql = `lock table world_v2.schema_release, world_v2.runtime_opening_admission, world_v2.runtime_read_seat in access exclusive mode;
+export const recoveryLockSql = `lock table world_v2.schema_release, world_v2.runtime_opening_admission, world_v2.runtime_read_seat, world_v2.world_head in access exclusive mode;
 ${roleGuard}
 grant world_v2_admission_owner to postgres with admin false, inherit false, set true granted by postgres;
 do $recovery_temporary$ begin
@@ -121,7 +121,7 @@ lock table world_v2.runtime_admission_publication_permit, world_v2.runtime_admis
 reset role;
 revoke world_v2_admission_owner from postgres granted by postgres;
 ${roleGuard}
-lock table world_v2.world_writer_lease, world_v2.command_submission, world_v2.authoritative_event, world_v2.current_commit_authorization, world_v2.financial_posting_batch, world_v2.world_head, world_v2.opening_seed in access exclusive mode;`;
+lock table world_v2.world_writer_lease, world_v2.command_submission, world_v2.authoritative_event, world_v2.current_commit_authorization, world_v2.financial_posting_batch, world_v2.opening_seed in access exclusive mode;`;
 /* Bind actual stage identity and private fixture shape. Existing PK and
  * per-row digests are also checked explicitly by the consuming transaction. */
 export const recoveryStageGuardSql = `do $recovery_stage$ begin
