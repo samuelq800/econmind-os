@@ -23,7 +23,7 @@ const countries=Array.from({length:70},(_,i)=>"COUNTRY_"+String(i+1).padStart(2,
 const title=(m,digest)=>"Season 1 native Finance capacity "+(m.purpose===install?"installation ":"publication ")+digest;
 export function validateFinanceManifest(m,now=Date.now()){
  const publishing=m?.purpose===publish;
- need(m&&Object.keys(m).length===(publishing?16:14)&&m.schemaVersion==="season1-native-finance-release-v1"&&[install,publish].includes(m.purpose)&&
+ need(m&&Object.keys(m).length===(publishing?15:13)&&m.schemaVersion==="season1-native-finance-release-v1"&&[install,publish].includes(m.purpose)&&
   [m.osCommit,m.worldCommit,m.worldPrHead].every(x=>commit.test(x??""))&&
   [m.sourceNativeRunId,m.admissionNativeRunId].every(runId)&&readyRef.test(m.admissionRef??"")&&
   [m.sourceAuthorizationSha256,m.admissionManifestSha256,m.planSha256,m.protection].every(x=>hex.test(x??""))&&
