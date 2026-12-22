@@ -3,6 +3,13 @@
  * No production write or privilege change is executed by this module. */
 export const RECOVERY = Object.freeze({
   oldRunId: "51048321928",
+  failedLeanPredecessorRunId: "51058254179",
+  failedLeanPredecessorJobId: "157647820245",
+  failedLeanPredecessorCommit: "c2747955811530ea22f53c4bdb5a2c0fb646d2cb",
+  failedLeanPredecessorManifest:
+    "4fb46ff3748547f3cb2580b3e66978688a8c22690afff6366e7f12b371e44b5a",
+  replaySha256:
+    "bf881d8b9a0b0be24366148b669ebe08674154a229a1415be5d7b4ae1b7576cc",
   oldJobId: "157614112016",
   oldCommit: "cd83741954ff1388e099f5a42143a26e78bba0d0",
   oldManifest:
@@ -28,21 +35,32 @@ const repoId = 1308370230,
   reviewer = 258837680,
   environmentId = 29683682828;
 const wf = ".github/workflows/release-world-v2-schema.yml";
-export function verifyRecoveryHistory({ run, approvals, jobs }) {
+export function verifyRecoveryHistory(
+  { run, approvals, jobs },
+  predecessor = false,
+) {
+  const pin = predecessor
+    ? {
+        oldRunId: RECOVERY.failedLeanPredecessorRunId,
+        oldJobId: RECOVERY.failedLeanPredecessorJobId,
+        oldCommit: RECOVERY.failedLeanPredecessorCommit,
+        oldManifest: RECOVERY.failedLeanPredecessorManifest,
+      }
+    : RECOVERY;
   need(
-    String(run?.id) === RECOVERY.oldRunId &&
+    String(run?.id) === pin.oldRunId &&
       run.status === "completed" &&
       run.conclusion === "failure" &&
       run.run_attempt === 1 &&
       run.repository?.id === repoId &&
       run.head_repository?.id === repoId &&
-      run.head_sha === RECOVERY.oldCommit &&
+      run.head_sha === pin.oldCommit &&
       run.head_branch === "main" &&
       run.event === "workflow_dispatch" &&
       run.path === wf &&
       run.actor?.id === dispatcher &&
       run.triggering_actor?.id === dispatcher &&
-      run.display_title === "Season 1 490 import " + RECOVERY.oldManifest,
+      run.display_title === "Season 1 490 import " + pin.oldManifest,
     "RECOVERY_OLD_RUN",
   );
   const votes = approvals?.filter((x) =>
@@ -56,11 +74,11 @@ export function verifyRecoveryHistory({ run, approvals, jobs }) {
       votes[0].user?.id === reviewer,
     "RECOVERY_OLD_APPROVAL",
   );
-  const match = jobs?.jobs?.filter((j) => String(j.id) === RECOVERY.oldJobId);
+  const match = jobs?.jobs?.filter((j) => String(j.id) === pin.oldJobId);
   need(
     match?.length === 1 &&
-      String(match[0].run_id) === RECOVERY.oldRunId &&
-      match[0].head_sha === RECOVERY.oldCommit &&
+      String(match[0].run_id) === pin.oldRunId &&
+      match[0].head_sha === pin.oldCommit &&
       match[0].name === "season1-dual-admin-protected" &&
       match[0].status === "completed" &&
       match[0].conclusion === "failure" &&

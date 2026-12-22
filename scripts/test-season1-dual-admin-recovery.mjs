@@ -61,8 +61,27 @@ const oldHistory = {
     ],
   },
 };
+oldHistory.predecessor = {
+  run: {
+    ...oldHistory.run,
+    id: Number(RECOVERY.failedLeanPredecessorRunId),
+    head_sha: RECOVERY.failedLeanPredecessorCommit,
+    display_title:
+      "Season 1 490 import " + RECOVERY.failedLeanPredecessorManifest,
+  },
+  approvals: oldHistory.approvals,
+  jobs: {
+    jobs: oldHistory.jobs.jobs.map((j) => ({
+      ...j,
+      id: Number(RECOVERY.failedLeanPredecessorJobId),
+      run_id: Number(RECOVERY.failedLeanPredecessorRunId),
+      head_sha: RECOVERY.failedLeanPredecessorCommit,
+    })),
+  },
+};
 test("recovery pins exact old approved failed run and safe diagnostics", () => {
   verifyRecoveryHistory(oldHistory);
+  verifyRecoveryHistory(oldHistory.predecessor, true);
   assert.throws(
     () => verifyRecoveryHistory({ ...oldHistory, approvals: [] }),
     /RECOVERY_OLD_APPROVAL/,
@@ -364,6 +383,8 @@ test(
       ).rows[0].oid;
       // TEST ONLY: substitute the fixture relation OID and the external real
       // production target/catalog guard. Do not substitute role logic or data.
+      assert.ok(!plan.final.includes("seed_text::json"));
+      assert.ok(!plan.final.includes("declare seed_bytes"));
       const final = plan.final
         .replace(RECOVERY.stageOid + "::oid", oid + "::oid")
         .replace(/do \$manager\$[\s\S]*?end \$manager\$;/g, "");
