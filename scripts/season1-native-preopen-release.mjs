@@ -93,26 +93,42 @@ function actualGuard(m){
  JOIN world_v2.world_head h USING(world_id) WHERE a.world_id='${FIXED.worldId}' AND a.seed_id='${FIXED.seedId}' AND a.seed_fingerprint='${FIXED.seedFingerprint}' AND a.admission_ref='${m.admissionRef}' AND a.authorization_kind='DUAL_ADMIN_NATIVE'
  AND s.native_run_id=${m.sourceNativeRunId} AND s.authorization_manifest_sha256='${m.sourceAuthorizationSha256}'
  AND h.world_version=0 AND h.event_sequence=0 AND encode(sha256(convert_to(s.rows_jsonl,'UTF8')),'hex')='${FIXED.data}')
- OR NOT EXISTS(SELECT FROM world_v2.runtime_opening_admission a JOIN world_v2.runtime_admission_publication_permit p
- ON a.admission_ref='ADMISSION_'||upper(p.authorization_sha256) AND a.world_id=p.world_id
- WHERE a.world_id='${FIXED.worldId}' AND a.admission_ref='${m.admissionRef}' AND p.seed_id=a.seed_id AND p.seed_fingerprint=a.seed_fingerprint AND p.model_version=a.model_version AND p.replay_binding=a.replay_binding AND p.authorization_kind=a.authorization_kind AND p.valid_from<=clock_timestamp() AND p.valid_until>clock_timestamp() AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id))
- OR NOT EXISTS(SELECT FROM world_v2.finance_budget_capacity_original c WHERE c.world_id='${FIXED.worldId}' AND c.admission_ref='${m.admissionRef}'
- GROUP BY c.world_id HAVING count(*)=70 AND array_agg(c.country_id ORDER BY c.country_id)=array(SELECT 'COUNTRY_'||lpad(i::text,2,'0') FROM generate_series(1,70)i)
- AND encode(sha256(convert_to(jsonb_agg(jsonb_build_array(c.country_id,c.source_sha256) order by c.country_id)::text,'UTF8')),'hex')='${m.capacityDigest}'
- AND bool_and(c.seed_fingerprint='${FIXED.seedFingerprint}' AND c.canonical_seed_sha256='${RECOVERY.seedSha256}' AND c.source_sha256=encode(sha256(convert_to(c.source_text,'UTF8')),'hex')))
- OR EXISTS(SELECT FROM world_v2.finance_budget_capacity_revocation v JOIN world_v2.finance_budget_capacity_original c USING(capacity_ref) WHERE c.admission_ref='${m.admissionRef}')
  OR EXISTS(SELECT FROM world_v2.world_writer_lease WHERE world_id='${FIXED.worldId}') OR EXISTS(SELECT FROM world_v2.command_submission WHERE world_id='${FIXED.worldId}') OR EXISTS(SELECT FROM world_v2.authoritative_event WHERE world_id='${FIXED.worldId}') OR EXISTS(SELECT FROM world_v2.runtime_read_seat WHERE world_id='${FIXED.worldId}')
  OR to_regclass('world_v2.preopen_ticket') IS NOT NULL OR to_regrole('world_v2_preopen_owner') IS NOT NULL
  THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ACTUAL_BASELINE_REQUIRED';END IF;
  END $native_preopen$;
  `;
 }
+const admissionMarker="set local role world_v2_admission_owner;\n";
+const financeMarker="set local role world_v2_finance_budget_source_owner;\n";
+function admissionGuard(m){
+ return `DO $native_preopen_admission$ BEGIN
+ IF current_user<>'world_v2_admission_owner' OR session_user<>'postgres' THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ADMISSION_OWNER_REQUIRED';END IF;
+ PERFORM 1 FROM world_v2.runtime_admission_publication_permit p WHERE p.world_id='${FIXED.worldId}' AND 'ADMISSION_'||upper(p.authorization_sha256)='${m.admissionRef}' FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ADMISSION_PERMIT_REQUIRED';END IF;
+ IF NOT EXISTS(SELECT FROM world_v2.runtime_opening_admission a JOIN world_v2.runtime_admission_publication_permit p
+ ON a.admission_ref='ADMISSION_'||upper(p.authorization_sha256) AND a.world_id=p.world_id
+ WHERE a.world_id='${FIXED.worldId}' AND a.admission_ref='${m.admissionRef}' AND p.seed_id=a.seed_id AND p.seed_fingerprint=a.seed_fingerprint AND p.model_version=a.model_version AND p.replay_binding=a.replay_binding AND p.authorization_kind=a.authorization_kind AND p.valid_from<=clock_timestamp() AND p.valid_until>clock_timestamp() AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id)) THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ACTIVE_ADMISSION_REQUIRED';END IF;
+ END $native_preopen_admission$;\n`;
+}
+function financeGuard(m){
+ return `DO $native_preopen_finance$ BEGIN
+ IF current_user<>'world_v2_finance_budget_source_owner' OR session_user<>'postgres' THEN RAISE EXCEPTION 'NATIVE_PREOPEN_FINANCE_OWNER_REQUIRED';END IF;
+ PERFORM 1 FROM world_v2.finance_budget_capacity_original c WHERE c.world_id='${FIXED.worldId}' ORDER BY c.country_id FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_PREOPEN_FINANCE_ORIGINAL_REQUIRED';END IF;
+ IF NOT EXISTS(SELECT FROM world_v2.finance_budget_capacity_original c WHERE c.world_id='${FIXED.worldId}' AND c.admission_ref='${m.admissionRef}'
+ GROUP BY c.world_id HAVING count(*)=70 AND array_agg(c.country_id ORDER BY c.country_id)=array(SELECT 'COUNTRY_'||lpad(i::text,2,'0') FROM generate_series(1,70)i)
+ AND encode(sha256(convert_to(jsonb_agg(jsonb_build_array(c.country_id,c.source_sha256) order by c.country_id)::text,'UTF8')),'hex')='${m.capacityDigest}'
+ AND bool_and(c.seed_fingerprint='${FIXED.seedFingerprint}' AND c.canonical_seed_sha256='${RECOVERY.seedSha256}' AND c.source_sha256=encode(sha256(convert_to(c.source_text,'UTF8')),'hex')))
+ OR EXISTS(SELECT FROM world_v2.finance_budget_capacity_revocation v JOIN world_v2.finance_budget_capacity_original c USING(capacity_ref) WHERE c.admission_ref='${m.admissionRef}') THEN RAISE EXCEPTION 'NATIVE_PREOPEN_EXACT_FINANCE_REQUIRED';END IF;
+ END $native_preopen_finance$;\n`;
+}
 export function renderPreopenInstall(base,extra,m){
  validatePreopenManifest(m);
  need(sha(base)===sourceSha&&sha(extra)===bridgeSha,"SOURCE_BYTES");
- need(base.split(splice).length===2&&base.split(initialSql).length===2&&base.trimEnd().endsWith("commit;"),"EXACT_SPLICE");
+ need(base.split(splice).length===2&&base.split(initialSql).length===2&&base.split(admissionMarker).length===2&&base.split(financeMarker).length===2&&base.trimEnd().endsWith("commit;"),"EXACT_SPLICE");
  // Callback is required: SQL regexes contain JS replacement metacharacters.
- return base.replace(initialSql,()=>initialSql+actualGuard(m)).replace(splice,()=>extra+
+ return base.replace(initialSql,()=>"BEGIN ISOLATION LEVEL READ COMMITTED;\n"+actualGuard(m)).replace(admissionMarker,()=>admissionMarker+admissionGuard(m)).replace(financeMarker,()=>financeMarker+financeGuard(m)).replace(splice,()=>extra+
  "\nDO $preopen_empty$ BEGIN IF EXISTS(SELECT FROM world_v2.preopen_registration) OR EXISTS(SELECT FROM world_v2.preopen_lease_fact) THEN RAISE EXCEPTION 'NATIVE_PREOPEN_UNEXPECTED_AUTHORITY';END IF;END $preopen_empty$;\n"+splice);
 }
 const readback="select to_regclass('world_v2.preopen_ticket') is not null as installed,to_regprocedure('world_v2.inspect_continuous_preopen_predecessor(text,text,boolean)') is not null as bridge,(select count(*) from pg_roles where rolname in ('world_v2_preopen_owner','world_v2_preopen_release','world_v2_preopen_writer','world_v2_preopen_fact','world_v2_preopen_state') and not rolcanlogin)=5 as no_login,not exists(select from pg_auth_members where roleid='world_v2_preopen_owner'::regrole or member='world_v2_preopen_owner'::regrole) as owner_isolated,(select count(*) from world_v2.preopen_ticket)=0 as no_ticket,(select count(*) from world_v2.world_writer_lease)=0 as no_lease";
