@@ -2,11 +2,11 @@ name: Season 1 dual-admin atomic review (isolated)
 on:
   pull_request:
     paths:
-      - 'scripts/season1-dual-admin-atomic-import.mjs'
-      - 'scripts/run-season1-dual-admin-managed-import.mjs'
-      - 'scripts/test-season1-dual-admin-atomic-import.mjs'
-      - '.github/workflows/release-world-v2-schema.yml'
-      - '.github/workflows/season1-dual-admin-atomic-review.yml'
+      - "scripts/season1-dual-admin-atomic-import.mjs"
+      - "scripts/run-season1-dual-admin-managed-import.mjs"
+      - "scripts/test-season1-dual-admin-atomic-import.mjs"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - ".github/workflows/season1-dual-admin-atomic-review.yml"
 permissions:
   contents: read
 jobs:
