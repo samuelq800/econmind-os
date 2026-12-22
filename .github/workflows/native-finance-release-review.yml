@@ -7,12 +7,14 @@ on:
       - ".github/workflows/release-world-v2-schema.yml"
       - "scripts/season1-native-finance-release.mjs"
       - "scripts/test-season1-native-finance-release.mjs"
+      - "scripts/prepare-season1-native-b-inputs.mjs"
+      - "scripts/test-season1-native-b-exact-source.mjs"
 permissions:
   contents: read
 jobs:
   no-production-review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,3 +26,16 @@ jobs:
         run: |
           node --check scripts/season1-native-finance-release.mjs
           node --test scripts/test-season1-native-finance-release.mjs
+      - name: Verify actual reviewed World source and all 70 official country plans
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/native-b-review"
+          archive="$RUNNER_TEMP/native-b-official.zip"
+          base="https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/3179a849335dcfdfb87f32ac6f7a249433b719ae/database/proposals"
+          mkdir -p "$root/database/proposals/season1-native-dual-admission"
+          for f in finance-budget-capacity-source.sql season1-native-dual-admission/{protected-role-plan.mjs,capacity-plan.mjs,install.sql,capacity-review.sql,capacity-capsule.sql,build-capacity-capsules.py}; do
+            curl --fail --silent --show-error --location --retry 3 "$base/$f" -o "$root/database/proposals/$f"
+          done
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$archive"
+          NATIVE_B_REVIEWED_SOURCE="$root" NATIVE_B_OFFICIAL_ARCHIVE="$archive" node --test scripts/test-season1-native-b-exact-source.mjs
