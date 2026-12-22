@@ -3,6 +3,11 @@
  * the exact manifest. Imports source only, never admission, commands or clock. */
 import { createHash } from "node:crypto";
 import {
+  chunkedRecoveryPin,
+  renderProtectedChunkedRecovery,
+  chunkedReadbackPredicate,
+} from "./season1-chunked-recovery-adapter.mjs";
+import {
   RECOVERY,
   recoveryLockSql,
   recoveryStageGuardSql,
@@ -113,6 +118,13 @@ const activityTables = [
   "world_head",
   "opening_seed",
 ];
+// A previously staged official package must only enter the reviewed recovery.
+const existingStageSql = (exceptRelation = null) =>
+  "select exists(select from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname ~ '^season1_dual_admin_stage_'" +
+  (exceptRelation === null
+    ? ""
+    : " and c.relname <> '" + exceptRelation + "'") +
+  ") as occupied";
 const occupiedSql = `select exists(select from (values ('world_v2.season1_h0_ticket'),('world_v2.opening_seed_simulation_source'),('world_v2.season1_simulation_permit'),('world_v2.season1_490_forward_installation')) t(n) where to_regclass(n) is not null)
  or exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='world_v2' and p.proname ~ '^((read_|import_)?season1_simulation|season1_h0_|initialize_season1_h0|audit_season1_h0|read_season1_simulation|require_season1_simulation)') as occupied`;
 const baselineSql = `select current_user=session_user and session_user='postgres' and current_setting('role')='none' and exists(select from pg_roles where rolname=session_user and rolbypassrls) as admin,
@@ -247,6 +259,7 @@ export function buildManifest({
           recoveryFailedPredecessorManifest:
             RECOVERY.failedLeanPredecessorManifest,
           recoveryLeanSqlSha256: sha(leanRecoveryStatements.toString()),
+          recoveryChunked: chunkedRecoveryPin(),
         }
       : {}),
   };
@@ -375,6 +388,10 @@ export async function executeAtomicImport({
       "BASELINE",
     );
     const existing = await one(client, occupiedSql);
+    need(
+      !(await one(client, existingStageSql())).occupied,
+      "EXISTING_STAGE_RECOVERY_ONLY",
+    );
     if (existing.occupied)
       throw Error("SEASON1_DUAL_ADMIN_EXISTING_OBJECTS_RECONCILE_READ_ONLY");
     need(b.idle === true, "BASELINE_NOT_EMPTY");
@@ -611,6 +628,7 @@ export function createManagedStagePlan({
   const authority = `do $manager$ begin
  if not exists(select from (${baselineSql}) b where b.admin and b.pg17 and b.target='${manifest.target}' and b.ledger and b.original_guard and b.idle)
  or exists(select from (${occupiedSql}) x where x.occupied)
+ ${recover ? "" : "or exists(select from (" + existingStageSql(table.slice("world_v2.".length)) + ") x where x.occupied)"}
  or (select digest from (${profileSql}) p) is distinct from '${manifest.beforeProfile}'
  or clock_timestamp()>='${expiry}'::timestamptz then raise exception 'SEASON1_DUAL_ADMIN_STAGE_BASELINE'; end if;
  end $manager$;`;
@@ -673,7 +691,7 @@ export function createManagedStagePlan({
  ${recoveryStageGuardSql}
  ${authority}
  ${atomicImportSql}
- ${leanRecoveryStatements({ table, bytes, chunkBytes, pack, stageManifest, batch, manifest, id, os, expiry })}
+ ${renderProtectedChunkedRecovery({ pack, manifest, id, os, stageManifest, chunkBytes, fixed: FIXED, recovery: RECOVERY })}
  drop table ${table}; commit;`
     : `begin isolation level serializable; set local search_path=pg_catalog,pg_temp; set local lock_timeout='15s'; set local statement_timeout='120s';
  ${recover ? recoveryLockSql : lockSql + ";"} lock table ${table} in access exclusive mode;
@@ -739,7 +757,7 @@ export function managedReadbackSql({ manifest, profileSql }) {
  'receipt',(select to_jsonb(r) from world_v2.read_season1_simulation_receipt('${FIXED.worldId}') r),
  'provenance',exists(select from world_v2.opening_seed_simulation_source where authorization_reference='${batch}' and authorization_manifest_sha256='${id}' and reviewed_os_commit='${manifest.osCommit}' and approval_actor_id=${FIXED.reviewerId} and native_run_id>0),
  'hold',exists(select from pg_constraint where conrelid='world_v2.runtime_opening_admission'::regclass and conname='season1_block_admission_until_review' and convalidated and conislocal and pg_get_expr(conbin,conrelid)='(world_id <> ''WORLD_POSTWAR_GCU_OPENING_20261029_V1''::text)'),
- 'h0',(select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and encode(sha256(convert_to(canonical_payload,'UTF8')),'hex')='${RECOVERY.seedSha256}' and opening_world_version=0 and encode(sha256(convert_to(replay_binding,'UTF8')),'hex')='${RECOVERY.replaySha256}'),
+ 'h0',${manifest.recoveryChunked ? chunkedReadbackPredicate({ manifest, id, fixed: FIXED, recovery: RECOVERY }) : `(select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and encode(sha256(convert_to(canonical_payload,'UTF8')),'hex')='${RECOVERY.seedSha256}' and opening_world_version=0 and encode(sha256(convert_to(replay_binding,'UTF8')),'hex')='${RECOVERY.replaySha256}')`},
  'idle',(${activityTables
    .filter((t) => !["world_head", "opening_seed"].includes(t))
    .map((t) => "not exists(select from world_v2." + t + ")")
