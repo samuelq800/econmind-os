@@ -1,15 +1,24 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || (inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_DUAL_ADMIN') && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_490
+        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_490, or IMPORT_WORLD_SEASON1_DUAL_ADMIN
         required: true
         type: string
       season1_manifest_sha256:
         description: Signed release manifest digest, or pre-dispatch intent digest for PLAN_WORLD_SEASON1_H0_OBSERVER
+        required: false
+        type: string
+
+      season1_dual_admin_manifest:
+        description: Canonical non-secret dual-admin manifest (new import action only)
+        required: false
+        type: string
+      season1_dual_admin_release:
+        description: Canonical non-secret World release binding (new import action only)
         required: false
         type: string
 
@@ -43,6 +52,84 @@ jobs:
           run="$RUNNER_TEMP/season1-observer-native-run.json"
           gh api "repos/samuelq800/econmind-os/actions/runs/$GITHUB_RUN_ID" > "$run"
           gh api repos/samuelq800/econmind-os/branches/main --jq '.commit.sha'             | node scripts/check-season1-h0-observer-native-intake.mjs "$run"
+
+  # Separate explicit action; does not alter or bypass the existing signed
+  # registration operations. Native review still protects the production job.
+  season1-dual-admin-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && inputs.confirmation == 'IMPORT_WORLD_SEASON1_DUAL_ADMIN'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.verify.outputs.environment }}
+      protection: ${{ steps.verify.outputs.protection }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Verify exact native run and protected environment before exposing it
+        id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_DUAL_ADMIN_MANIFEST: ${{ inputs.season1_dual_admin_manifest }}
+          SEASON1_DUAL_ADMIN_RELEASE: ${{ inputs.season1_dual_admin_release }}
+        run: node scripts/run-season1-dual-admin-managed-import.mjs preflight
+
+  season1-dual-admin-protected:
+    needs: season1-dual-admin-preflight
+    if: success() && needs.season1-dual-admin-preflight.outputs.environment == 'supabase-production' && needs.season1-dual-admin-preflight.outputs.protection != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ needs.season1-dual-admin-preflight.outputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Fetch pinned public source artifacts without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204
+          curl --fail --silent --show-error --location "$release/EconMind-World-Season1-Opening-20261204.zip" -o "$RUNNER_TEMP/season1-seed.zip"
+          curl --fail --silent --show-error --location "$release/EconMind-World-Season1-490-Production-Import.zip" -o "$RUNNER_TEMP/season1-source.zip"
+          curl --fail --silent --show-error --location "https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/752f4cf46ed5edcb9cf4ecfb74fdd2a79fd5023b/database/proposals/season1-existing-h0/profile.sql" -o "$RUNNER_TEMP/season1-profile.sql"
+          printf '%s  %s\n' 2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72 "$RUNNER_TEMP/season1-seed.zip" 8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed "$RUNNER_TEMP/season1-source.zip" fc4bb1107ebd8501bc097229deb4b1bb8eb762739e177c58af0d53dbede2e699 "$RUNNER_TEMP/season1-profile.sql" | sha256sum --check --status
+      - name: Stage the exact fixed bytes, then execute one atomic H0 and 490 transaction
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_DUAL_ADMIN_MANIFEST: ${{ inputs.season1_dual_admin_manifest }}
+          SEASON1_DUAL_ADMIN_RELEASE: ${{ inputs.season1_dual_admin_release }}
+          SEASON1_PREFLIGHT_PROTECTION: ${{ needs.season1-dual-admin-preflight.outputs.protection }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          WORLD_SEASON1_SEED_ARCHIVE: ${{ runner.temp }}/season1-seed.zip
+          WORLD_SEASON1_SOURCE_ARCHIVE: ${{ runner.temp }}/season1-source.zip
+          WORLD_SEASON1_PROFILE_FILE: ${{ runner.temp }}/season1-profile.sql
+        shell: bash
+        run: |
+          set -o pipefail
+          node --max-old-space-size=5500 scripts/run-season1-dual-admin-managed-import.mjs execute | tee "$RUNNER_TEMP/season1-dual-admin-writer.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: season1-dual-admin-writer-not-independent
+          path: ${{ runner.temp }}/season1-dual-admin-writer.json
+          if-no-files-found: error
 
   publish:
     if: inputs.confirmation == 'RELEASE_WORLD_V2'
