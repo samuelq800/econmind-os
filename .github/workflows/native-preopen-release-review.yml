@@ -3,11 +3,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/native-preopen-release-review.yml'
-      - '.github/workflows/release-world-v2-schema.yml'
-      - 'scripts/season1-native-preopen-release.mjs'
-      - 'scripts/test-season1-native-preopen-release.mjs'
-      - 'scripts/test-season1-native-preopen-pg17.mjs'
+      - ".github/workflows/native-preopen-release-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-preopen-release.mjs"
+      - "scripts/test-season1-native-preopen-release.mjs"
+      - "scripts/test-season1-native-preopen-pg17.mjs"
 permissions:
   contents: read
 jobs:
