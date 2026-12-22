@@ -84,23 +84,24 @@ async function native(m,execute){
 const splice="reset role;\nrevoke create on schema world_v2 from world_v2_preopen_owner;";
 const initialSql="begin;\n";
 function actualGuard(m){
- return `LOCK TABLE world_v2.world_head IN SHARE ROW EXCLUSIVE MODE;
+ return `SET LOCAL search_path=pg_catalog,pg_temp;
+ LOCK TABLE world_v2.world_head IN SHARE ROW EXCLUSIVE MODE;
  DO $native_preopen$ BEGIN
  IF NOT EXISTS(SELECT FROM pg_control_system() WHERE NOT pg_is_in_recovery() AND inet_server_addr() IS NOT NULL AND
  encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(select oid::text from pg_database where datname=current_database()))::text,'UTF8')),'hex')='${RECOVERY.target}')
  OR NOT EXISTS(SELECT FROM world_v2.runtime_opening_admission a JOIN world_v2.opening_seed_simulation_source s USING(world_id)
- JOIN world_v2.world_head h USING(world_id) WHERE a.admission_ref='${m.admissionRef}' AND a.authorization_kind='DUAL_ADMIN_NATIVE'
+ JOIN world_v2.world_head h USING(world_id) WHERE a.world_id='${FIXED.worldId}' AND a.seed_id='${FIXED.seedId}' AND a.seed_fingerprint='${FIXED.seedFingerprint}' AND a.admission_ref='${m.admissionRef}' AND a.authorization_kind='DUAL_ADMIN_NATIVE'
  AND s.native_run_id=${m.sourceNativeRunId} AND s.authorization_manifest_sha256='${m.sourceAuthorizationSha256}'
  AND h.world_version=0 AND h.event_sequence=0 AND encode(sha256(convert_to(s.rows_jsonl,'UTF8')),'hex')='${FIXED.data}')
  OR NOT EXISTS(SELECT FROM world_v2.runtime_opening_admission a JOIN world_v2.runtime_admission_publication_permit p
  ON a.admission_ref='ADMISSION_'||upper(p.authorization_sha256) AND a.world_id=p.world_id
- WHERE a.admission_ref='${m.admissionRef}' AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id))
- OR NOT EXISTS(SELECT FROM world_v2.finance_budget_capacity_original c WHERE c.admission_ref='${m.admissionRef}'
+ WHERE a.world_id='${FIXED.worldId}' AND a.admission_ref='${m.admissionRef}' AND p.seed_id=a.seed_id AND p.seed_fingerprint=a.seed_fingerprint AND p.model_version=a.model_version AND p.replay_binding=a.replay_binding AND p.authorization_kind=a.authorization_kind AND p.valid_from<=clock_timestamp() AND p.valid_until>clock_timestamp() AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id))
+ OR NOT EXISTS(SELECT FROM world_v2.finance_budget_capacity_original c WHERE c.world_id='${FIXED.worldId}' AND c.admission_ref='${m.admissionRef}'
  GROUP BY c.world_id HAVING count(*)=70 AND array_agg(c.country_id ORDER BY c.country_id)=array(SELECT 'COUNTRY_'||lpad(i::text,2,'0') FROM generate_series(1,70)i)
  AND encode(sha256(convert_to(jsonb_agg(jsonb_build_array(c.country_id,c.source_sha256) order by c.country_id)::text,'UTF8')),'hex')='${m.capacityDigest}'
- AND bool_and(c.source_sha256=encode(sha256(convert_to(c.source_text,'UTF8')),'hex')))
+ AND bool_and(c.seed_fingerprint='${FIXED.seedFingerprint}' AND c.canonical_seed_sha256='${RECOVERY.seedSha256}' AND c.source_sha256=encode(sha256(convert_to(c.source_text,'UTF8')),'hex')))
  OR EXISTS(SELECT FROM world_v2.finance_budget_capacity_revocation v JOIN world_v2.finance_budget_capacity_original c USING(capacity_ref) WHERE c.admission_ref='${m.admissionRef}')
- OR EXISTS(SELECT FROM world_v2.world_writer_lease) OR EXISTS(SELECT FROM world_v2.command_submission) OR EXISTS(SELECT FROM world_v2.authoritative_event)
+ OR EXISTS(SELECT FROM world_v2.world_writer_lease WHERE world_id='${FIXED.worldId}') OR EXISTS(SELECT FROM world_v2.command_submission WHERE world_id='${FIXED.worldId}') OR EXISTS(SELECT FROM world_v2.authoritative_event WHERE world_id='${FIXED.worldId}') OR EXISTS(SELECT FROM world_v2.runtime_read_seat WHERE world_id='${FIXED.worldId}')
  OR to_regclass('world_v2.preopen_ticket') IS NOT NULL OR to_regrole('world_v2_preopen_owner') IS NOT NULL
  THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ACTUAL_BASELINE_REQUIRED';END IF;
  END $native_preopen$;
