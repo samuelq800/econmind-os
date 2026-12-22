@@ -76,7 +76,7 @@ create table world_v2.opening_seed_simulation_source (
 );
 alter table world_v2.opening_seed_simulation_source enable row level security;
 alter table world_v2.opening_seed_simulation_source force row level security;
-revoke all on world_v2.opening_seed_simulation_source from public,anon,authenticated,service_role;
+revoke all on world_v2.opening_seed_simulation_source from public,anon,authenticated,service_role,world_v2_api_reader,world_v2_api_login,world_v2_admission_owner,world_v2_admission_release;
 create trigger opening_simulation_immutable before update or delete on world_v2.opening_seed_simulation_source for each row execute function world_v2.reject_authoritative_history_mutation();
 create trigger opening_simulation_no_truncate before truncate on world_v2.opening_seed_simulation_source for each statement execute function world_v2.reject_authoritative_history_mutation();
 create function world_v2.read_season1_simulation_source(p_world text)
@@ -95,7 +95,11 @@ language sql stable security definer set search_path=pg_catalog,pg_temp as $rece
  select r.*,s.authorization_reference,to_char(s.written_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
  from world_v2.read_season1_simulation_source(p_world) r join world_v2.opening_seed_simulation_source s on s.world_id=p_world and s.seed_fingerprint=r.seed_fingerprint
 $receipt$;
-revoke all on function world_v2.read_season1_simulation_source(text),world_v2.read_season1_simulation_receipt(text) from public,anon,authenticated,service_role;
+revoke all on function world_v2.read_season1_simulation_source(text),world_v2.read_season1_simulation_receipt(text) from public,anon,authenticated,service_role,world_v2_api_reader,world_v2_api_login,world_v2_admission_owner,world_v2_admission_release;
+do $source_acl$ begin
+ if exists(select from pg_class c cross join lateral aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a where c.oid='world_v2.opening_seed_simulation_source'::regclass and a.grantee<>c.relowner)
+ or exists(select from pg_proc p cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where p.oid in ('world_v2.read_season1_simulation_source(text)'::regprocedure,'world_v2.read_season1_simulation_receipt(text)'::regprocedure) and a.grantee<>p.proowner) then raise exception 'SEASON1_DUAL_ADMIN_SOURCE_ACL'; end if;
+end $source_acl$;
 -- No runtime LOGIN/grant here. Bind the actual source consumer separately;
 -- the two existing admins may independently verify through their own session.
 `;
@@ -112,7 +116,7 @@ const lockSql="lock table world_v2.schema_release, "+activityTables.map(x=>"worl
 const one=async (client,q,p=[])=>{const {rows}=await client.query(q,p);need(rows.length===1,"QUERY_RESULT");return rows[0]};
 export async function validateReadback(client,{target,releaseManifestSha256,batch,records}) {
  const row=await one(client,"select * from world_v2.read_season1_simulation_receipt($1)",[FIXED.worldId]);
- need(row.target_sha256===target&&row.release_manifest_sha256===releaseManifestSha256&&row.conversion_manifest_sha256===FIXED.conversion&&row.data_sha256===FIXED.data&&row.seed_fingerprint===FIXED.seedFingerprint&&row.world_version==="0"&&row.event_sequence==="0"&&row.admitted===false&&row.batch_id===batch&&canonical(row.records)===canonical(records)&&typeof row.written_at==="string","READBACK_MISMATCH");
+ need(row.target_sha256===target&&row.release_manifest_sha256===releaseManifestSha256&&row.conversion_manifest_sha256===FIXED.conversion&&row.data_sha256===FIXED.data&&row.seed_fingerprint===FIXED.seedFingerprint&&row.world_version==="0"&&row.event_sequence==="0"&&row.admitted===false&&row.batch_id===batch&&canonical(row.records)===canonical(records)&&typeof row.written_at==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(row.written_at),"READBACK_MISMATCH");
  const head=await one(client,`select (select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id=$1 and seed_id=$2 and seed_fingerprint=$3 and 'sha256:'||encode(sha256(convert_to(E'SHA-256\\n'||canonical_payload,'UTF8')),'hex')=$3 and opening_world_version=0 and replay_binding=(canonical_payload::json->'replayBinding')::text) as exact`,[FIXED.worldId,FIXED.seedId,FIXED.seedFingerprint]);
  need(head.exact===true,"H0_READBACK_MISMATCH");
  for(const table of activityTables.filter(x=>!["world_head","opening_seed"].includes(x)))need(await one(client,"select not exists(select from world_v2."+table+") as empty").then(x=>x.empty),"ACTIVITY_PRESENT");
@@ -286,6 +290,6 @@ export function managedReadbackSql({manifest,profileSql}) {
 }
 export function verifyManagedReadback(evidence,{manifest,records}) {
  const batch="DUALADMIN_"+sha(canonical(manifest)).toUpperCase(),r=evidence?.receipt;
- need(evidence?.readOnly===true&&evidence.target===manifest.target&&evidence.catalog===manifest.beforeProfile&&evidence.provenance===true&&evidence.hold===true&&evidence.h0===true&&evidence.idle===true&&r?.target_sha256===manifest.target&&r?.release_manifest_sha256===manifest.releaseManifestSha256&&r?.conversion_manifest_sha256===FIXED.conversion&&r?.data_sha256===FIXED.data&&r?.seed_fingerprint===FIXED.seedFingerprint&&r?.world_version==="0"&&r?.event_sequence==="0"&&r?.admitted===false&&r?.batch_id===batch&&typeof r.written_at==="string"&&canonical(r.records)===canonical(records),"MANAGED_READBACK_MISMATCH");
+ need(evidence?.readOnly===true&&evidence.target===manifest.target&&evidence.catalog===manifest.beforeProfile&&evidence.provenance===true&&evidence.hold===true&&evidence.h0===true&&evidence.idle===true&&r?.target_sha256===manifest.target&&r?.release_manifest_sha256===manifest.releaseManifestSha256&&r?.conversion_manifest_sha256===FIXED.conversion&&r?.data_sha256===FIXED.data&&r?.seed_fingerprint===FIXED.seedFingerprint&&r?.world_version==="0"&&r?.event_sequence==="0"&&r?.admitted===false&&r?.batch_id===batch&&typeof r.written_at==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(r.written_at)&&canonical(r.records)===canonical(records),"MANAGED_READBACK_MISMATCH");
  return {status:"READBACK_VERIFIED",target:manifest.target,batch,writtenAt:r.written_at,records:490,clockStarted:false};
 }
