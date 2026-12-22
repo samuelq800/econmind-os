@@ -24,7 +24,7 @@ test("actual archive exact canonical H0 and 490 rows",()=>{const pack=packageEvi
 test("actual native guard denies absent approval before exposing staged SQL",()=>{assert.throws(()=>createManagedStagePlan({rawSeed,conversion,data,profileSql,manifest,releaseManifest,os:{...os,approvals:[]}}),/SEASON1_EXACT_NATIVE_APPROVAL_UNVERIFIED/)});
 test("native stage plan keeps writes in final atomic transaction and chunks exact",()=>{const p=createManagedStagePlan({rawSeed,conversion,data,profileSql,manifest,releaseManifest,os});let n=0,total=0;for(const x of p.chunks()){n++;total+=x.bytes;assert.ok(x.sql.includes(x.digest));assert.ok(x.sql.includes("on conflict"));assert.ok(!x.sql.includes("insert into world_v2.opening_seed("))}assert.equal(n,p.counts.seed+p.counts.jsonl);assert.equal(total,125315740+2255861);assert.match(p.final,/begin isolation level serializable/);assert.ok(p.final.includes("drop table "+p.table+"; commit;"));assert.ok(p.final.includes(FIXED.seedFingerprint));assert.ok(p.final.includes("stage_baseline".toUpperCase()));assert.equal(p.expectedRecords.length,490);});
 test("actual SQL DDL creates fixed source atomically, rejects corrupted bytes and mutation",async()=>{const db=new PGlite();try{await db.exec(`
- create schema world_v2;create role anon;create role authenticated;create role service_role;
+ create schema world_v2;create role anon;create role authenticated;create role service_role;create role world_v2_api_reader;create role world_v2_api_login;create role world_v2_admission_owner;create role world_v2_admission_release;
  create table world_v2.world_head(world_id text primary key,world_version bigint,event_sequence bigint);
  create table world_v2.opening_seed(world_id text primary key,seed_fingerprint text,unique(world_id,seed_fingerprint));
  create table world_v2.runtime_opening_admission(world_id text);
@@ -59,7 +59,7 @@ test("isolated final SQL rolls back H0+source on corrupt staged chunk; one commi
  const stripTarget=x=>x.replace(/do \$manager\$[\s\S]*?end \$manager\$;/g,"");
  let final=stripTarget(p.final).replaceAll(FIXED.seedFingerprint,fixtureFp).replace("from "+p.table+" where kind='seed') <> "+p.counts.seed,"from "+p.table+" where kind='seed') <> 1").replace("kind='seed' and ordinal>="+p.counts.seed,"kind='seed' and ordinal>=1").replace("octet_length(seed_bytes) is distinct from 125315740","octet_length(seed_bytes) is distinct from "+syntheticSeed.length);
  try{
- await db.exec(`create schema world_v2;create role anon;create role authenticated;create role service_role;create role world_v2_api_reader;create role world_v2_api_login;
+ await db.exec(`create schema world_v2;create role anon;create role authenticated;create role service_role;create role world_v2_api_reader;create role world_v2_api_login;create role world_v2_admission_owner;create role world_v2_admission_release;
  create table world_v2.world_head(world_id text primary key,world_version bigint,event_sequence bigint);
  create table world_v2.opening_seed(world_id text primary key,seed_id text,opening_world_version bigint,replay_binding text,canonical_payload text,seed_fingerprint text,bootstrapped_at_real timestamptz,unique(world_id,seed_fingerprint));
  create table world_v2.runtime_opening_admission(world_id text);
