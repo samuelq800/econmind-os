@@ -300,9 +300,15 @@ test(
   create table world_v2.finance_budget_policy_original(world_id text);
   create table world_v2.social_operating_source_registration(world_id text);
   alter table world_v2.inventory_posting owner to postgres;
-  alter table world_v2.postwar_office_projection_document owner to postgres;
-  alter table world_v2.finance_budget_policy_original owner to postgres;
-  alter table world_v2.social_operating_source_registration owner to postgres;
+  create role world_v2_postwar_projection_owner nologin noinherit;
+  create role world_v2_finance_budget_source_owner nologin noinherit;
+  create role world_v2_social_source_owner nologin noinherit;
+  grant usage on schema world_v2 to world_v2_postwar_projection_owner,world_v2_finance_budget_source_owner,world_v2_social_source_owner;
+  grant world_v2_postwar_projection_owner,world_v2_finance_budget_source_owner,world_v2_social_source_owner to postgres with admin true, inherit false, set false granted by supabase_admin;
+  alter table world_v2.postwar_office_projection_document owner to world_v2_postwar_projection_owner;
+  alter table world_v2.finance_budget_policy_original owner to world_v2_finance_budget_source_owner;
+  alter table world_v2.social_operating_source_registration owner to world_v2_social_source_owner;
+  grant select on world_v2.postwar_office_projection_document,world_v2.finance_budget_policy_original,world_v2.social_operating_source_registration to postgres;
 
   create function world_v2.reject_authoritative_history_mutation() returns trigger language plpgsql as $$begin raise exception 'IMMUTABLE';end$$;
   alter function world_v2.reject_authoritative_history_mutation() owner to postgres;
@@ -312,6 +318,24 @@ test(
           "select session_user,current_user,pg_has_role(session_user,'world_v2_admission_owner','SET') as can_set,pg_has_role(session_user,'world_v2_admission_owner','USAGE') as can_inherit,(select jsonb_agg(jsonb_build_array(pg_get_userbyid(grantor),admin_option,inherit_option,set_option) order by grantor) from pg_auth_members where roleid='world_v2_admission_owner'::regrole) as edges",
         );
       const initial = (await graph()).rows[0];
+      const legacyGraph = async () =>
+        (
+          await writer.query(
+            "select c.relname,c.relacl::text,pg_get_userbyid(c.relowner) owner,has_table_privilege('postgres',c.oid,'TRIGGER') as trigger,pg_has_role('postgres',c.relowner,'SET') as can_set,(select jsonb_agg(jsonb_build_array(pg_get_userbyid(grantor),admin_option,set_option,inherit_option) order by grantor) from pg_auth_members where roleid=c.relowner and member='postgres'::regrole) edges from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname in ('postwar_office_projection_document','finance_budget_policy_original','social_operating_source_registration') order by c.relname",
+          )
+        ).rows;
+      const originalLegacy = await legacyGraph();
+      assert.equal(originalLegacy.length, 3);
+      assert.ok(
+        originalLegacy.every(
+          (x) =>
+            x.trigger === false &&
+            x.can_set === false &&
+            JSON.stringify(x.edges) ===
+              JSON.stringify([["supabase_admin", true, false, false]]),
+        ),
+      );
+
       assert.deepEqual(initial.edges, [["supabase_admin", true, false, false]]);
       await writer.query("begin");
       await assert.rejects(
@@ -436,6 +460,7 @@ test(
         null,
       );
       assert.deepEqual((await graph()).rows[0], initial);
+      assert.deepEqual(await legacyGraph(), originalLegacy);
       const first = seed.subarray(0, chunk);
       await writer.query(
         "update " +
@@ -480,18 +505,35 @@ test(
       }
       assert.equal(streamed.digest("hex"), RECOVERY.seedSha256);
       assert.equal("sha256:" + fp.digest("hex"), FIXED.seedFingerprint);
-      for (const [table, fields, vals] of [
+      for (const [table, role, fields, vals] of [
         [
           "inventory_posting",
+          "postgres",
           "world_id,operation",
           [FIXED.worldId, "PRODUCE_AND_CONSUME"],
         ],
-        ["postwar_office_projection_document", "world_id", [FIXED.worldId]],
-        ["finance_budget_policy_original", "world_id", [FIXED.worldId]],
-        ["social_operating_source_registration", "world_id", [FIXED.worldId]],
-      ])
+        [
+          "postwar_office_projection_document",
+          "world_v2_postwar_projection_owner",
+          "world_id",
+          [FIXED.worldId],
+        ],
+        [
+          "finance_budget_policy_original",
+          "world_v2_finance_budget_source_owner",
+          "world_id",
+          [FIXED.worldId],
+        ],
+        [
+          "social_operating_source_registration",
+          "world_v2_social_source_owner",
+          "world_id",
+          [FIXED.worldId],
+        ],
+      ]) {
+        await admin.query("begin; set local role " + role);
         await assert.rejects(
-          writer.query(
+          admin.query(
             "insert into world_v2." +
               table +
               "(" +
@@ -503,6 +545,9 @@ test(
           ),
           /CHUNKED_OPENING/,
         );
+        await admin.query("rollback");
+      }
+      assert.deepEqual(await legacyGraph(), originalLegacy);
       assert.deepEqual((await graph()).rows[0], initial);
       await assert.rejects(writer.query(final), /does not exist/);
       await writer.query("rollback");

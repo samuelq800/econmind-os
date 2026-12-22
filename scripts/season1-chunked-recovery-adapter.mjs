@@ -163,9 +163,83 @@ export function deriveProtectedCompacts(pack) {
     );
   return { derivatives, rows };
 }
+
+const legacyOwners = Object.freeze([
+  ["finance_budget_policy_original", "world_v2_finance_budget_source_owner"],
+  ["postwar_office_projection_document", "world_v2_postwar_projection_owner"],
+  ["social_operating_source_registration", "world_v2_social_source_owner"],
+]);
+const originalOwnerNames = legacyOwners
+  .map(([_, role]) => "'" + role + "'::regrole")
+  .join(",");
+const mapping = legacyOwners
+  .map(
+    ([table, role]) =>
+      "('world_v2." + table + "'::regclass,'" + role + "'::regrole)",
+  )
+  .join(",");
+const ownerGraphSql = `select coalesce(jsonb_agg(jsonb_build_array(roleid,member,grantor,admin_option,set_option,inherit_option) order by roleid,member,grantor),'[]'::jsonb)
+ from pg_auth_members where roleid in (${originalOwnerNames}) or member in (${originalOwnerNames})`;
+const legacyGuardGrantSql = `
+do $legacy_acl_before$ begin
+ if session_user <> 'postgres' or current_user<>session_user or current_setting('role')<>'none'
+ or exists(select from (values ${mapping}) x(rel,owner)
+ join pg_class c on c.oid=x.rel join pg_roles r on r.oid=x.owner
+ where c.relowner<>x.owner or c.relkind<>'r' or c.relispartition or c.relhassubclass or c.relacl is null
+ or r.rolcanlogin or r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolbypassrls or r.rolreplication
+ or pg_has_role('postgres',x.owner,'SET') or pg_has_role('postgres',x.owner,'USAGE')
+ or has_table_privilege('postgres',x.rel,'TRIGGER')
+ or (select count(*) from pg_auth_members where roleid=x.owner and member='postgres'::regrole)<>1
+ or not exists(select from pg_auth_members where roleid=x.owner and member='postgres'::regrole and grantor='supabase_admin'::regrole and admin_option and not set_option and not inherit_option))
+ then raise exception 'CHUNKED_LEGACY_TRIGGER_BASELINE'; end if;
+end $legacy_acl_before$;
+create temp table chunked_legacy_acl_snapshot on commit drop as
+ select x.rel::oid as rel,x.owner::oid as owner,c.relacl,(${ownerGraphSql}) as edges
+ from (values ${mapping}) x(rel,owner) join pg_class c on c.oid=x.rel;
+${legacyOwners
+  .map(
+    ([
+      table,
+      role,
+    ]) => `grant ${role} to postgres with admin false, inherit false, set true granted by postgres;
+set local role ${role}; grant trigger on world_v2.${table} to postgres; reset role;`,
+  )
+  .join("\n")}
+do $legacy_acl_granted$ begin
+ if exists(select from (values ${mapping}) x(rel,owner) where not has_table_privilege('postgres',x.rel,'TRIGGER')
+ or (select count(*) from pg_auth_members where roleid=x.owner and member='postgres'::regrole)<>2
+ or not exists(select from pg_auth_members where roleid=x.owner and member='postgres'::regrole and grantor='postgres'::regrole and not admin_option and set_option and not inherit_option))
+ then raise exception 'CHUNKED_LEGACY_TRIGGER_GRANT'; end if;
+end $legacy_acl_granted$;
+`;
+const legacyGuardRevokeSql = `
+${legacyOwners
+  .map(
+    ([
+      table,
+      role,
+    ]) => `set local role ${role}; revoke trigger on world_v2.${table} from postgres; reset role;
+revoke ${role} from postgres granted by postgres;`,
+  )
+  .join("\n")}
+do $legacy_acl_after$ begin
+ if (select count(*) from pg_temp.chunked_legacy_acl_snapshot)<>3
+ or exists(select from pg_temp.chunked_legacy_acl_snapshot s join pg_class c on c.oid=s.rel
+ where c.relowner<>s.owner or c.relacl is distinct from s.relacl or s.edges is distinct from (${ownerGraphSql})
+ or pg_has_role('postgres',s.owner,'SET') or pg_has_role('postgres',s.owner,'USAGE')
+ or has_table_privilege('postgres',s.rel,'TRIGGER'))
+ or (select count(*) from pg_trigger t join pg_temp.chunked_legacy_acl_snapshot s on s.rel=t.tgrelid
+ where t.tgname in ('aa_chunked_projection_preactivation_guard','aa_chunked_finance_policy_preactivation_guard','aa_chunked_social_registration_preactivation_guard')
+ and t.tgfoid='world_v2.reject_unconverted_chunked_publication()'::regprocedure and t.tgenabled='O' and not t.tgisinternal)<>3
+ then raise exception 'CHUNKED_LEGACY_ACL_NOT_RESTORED'; end if;
+end $legacy_acl_after$;
+`;
+
 export function chunkedRecoveryPin() {
   return {
     representation: "CHUNKED",
+    legacyTriggerGrantSha256: sha(legacyGuardGrantSql),
+    legacyTriggerRevokeSha256: sha(legacyGuardRevokeSql),
     schemaSha256: Object.fromEntries(names.map((n) => [n, sha(ddl[n])])),
     rendererSha256: sha(
       readFileSync(new URL("./chunked-recovery/renderer.mjs", import.meta.url)),
@@ -173,7 +247,12 @@ export function chunkedRecoveryPin() {
     derivationSha256: sha(deriveProtectedCompacts.toString()),
     protectedWrapperSha256: sha(renderProtectedChunkedRecovery.toString()),
     readbackSha256: sha(chunkedReadbackPredicate.toString()),
-    rowPins: Object.fromEntries(Object.entries(pin).map(([kind, v]) => [kind, { ...v, count: String(v.count) }])),
+    rowPins: Object.fromEntries(
+      Object.entries(pin).map(([kind, v]) => [
+        kind,
+        { ...v, count: String(v.count) },
+      ]),
+    ),
     expectedSeedTupleSha256:
       "f8a4f5d536a1ee10bf959688c4d7931e6ef407ac08e75b9dffba62db8c69232c",
   };
@@ -204,6 +283,7 @@ export function renderProtectedChunkedRecovery({
     ]),
   );
   return (
+    legacyGuardGrantSql +
     renderChunkedRecovery({
       pack,
       ddl,
@@ -236,6 +316,7 @@ export function renderProtectedChunkedRecovery({
         reviewerId: fixed.reviewerId,
       },
     }) +
+    legacyGuardRevokeSql +
     `
 do $chunked_acl$ begin
  if not exists(select from pg_roles where rolname='postgres' and rolbypassrls and not rolsuper)
