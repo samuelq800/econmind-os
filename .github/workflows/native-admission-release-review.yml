@@ -3,10 +3,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/native-admission-release-review.yml'
-      - '.github/workflows/release-world-v2-schema.yml'
-      - 'scripts/season1-native-admission-release.mjs'
-      - 'scripts/test-season1-native-admission-release.mjs'
+      - ".github/workflows/native-admission-release-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-admission-release.mjs"
+      - "scripts/test-season1-native-admission-release.mjs"
 permissions:
   contents: read
 jobs:
