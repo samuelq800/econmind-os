@@ -173,7 +173,7 @@ export function chunkedRecoveryPin() {
     derivationSha256: sha(deriveProtectedCompacts.toString()),
     protectedWrapperSha256: sha(renderProtectedChunkedRecovery.toString()),
     readbackSha256: sha(chunkedReadbackPredicate.toString()),
-    rowPins: pin,
+    rowPins: Object.fromEntries(Object.entries(pin).map(([kind, v]) => [kind, { ...v, count: String(v.count) }])),
     expectedSeedTupleSha256:
       "f8a4f5d536a1ee10bf959688c4d7931e6ef407ac08e75b9dffba62db8c69232c",
   };
