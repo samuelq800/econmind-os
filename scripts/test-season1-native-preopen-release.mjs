@@ -18,7 +18,8 @@ test("actual exact original source plus bridge before temporary role revoke",()=
  const bridgeAt=result.indexOf(bridge),revoke=result.indexOf("reset role;\nrevoke create on schema world_v2 from world_v2_preopen_owner;");
  assert.ok(bridgeAt>=0&&bridgeAt<revoke&&result.indexOf("NATIVE_PREOPEN_UNEXPECTED_AUTHORITY")<revoke);
  assert.equal(result.split(bridge).length,2);
- assert.equal(result.split("commit;").length,2);
+ assert.equal([...result.matchAll(/^commit;$/gmu)].length,1);
+ assert.equal([...result.matchAll(/^begin;$/gmu)].length,1);
  assert.throws(()=>renderPreopenInstall(base+"\n-- changed",bridge,m),/NATIVE_PREOPEN_SOURCE_BYTES/);
  assert.throws(()=>renderPreopenInstall(base,bridge+"\n-- changed",m),/NATIVE_PREOPEN_SOURCE_BYTES/);
 });
