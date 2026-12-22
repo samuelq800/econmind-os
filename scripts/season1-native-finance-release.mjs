@@ -136,7 +136,7 @@ export function validatePlan(plan,m){
  need(plan?.purpose===m.purpose&&Array.isArray(plan.transactions)&&typeof plan.readback==="string","PLAN");
  const ids=m.purpose===install?["INSTALL"]:countries;
  need(canonical(plan.transactions.map(x=>x.id))===canonical(ids)&&plan.transactions.every(x=>typeof x.sql==="string"&&sha(x.sql)===x.sha256&&
-  (m.purpose===install?/^begin;/iu:/^begin isolation level read committed;/iu).test(x.sql)&&/commit;\s*$/iu.test(x.sql)&&Buffer.byteLength(x.sql)<(m.purpose===install?1000000:20000)),"EXACT_TRANSACTIONS");
+  (m.purpose===install?/^begin;/iu:/^begin isolation level repeatable read;/iu).test(x.sql)&&/commit;\s*$/iu.test(x.sql)&&Buffer.byteLength(x.sql)<(m.purpose===install?1000000:20000)),"EXACT_TRANSACTIONS");
  return plan;
 }
 async function run(mode){
