@@ -258,6 +258,11 @@ describe("Season 1 player login return", () => {
     ["/season1/my-team/#access_token=private", null],
     ["/season1/my-team-other", null],
     ["/admin", null],
+    ["/admin/world/launch/", "/admin/world/launch/"],
+    ["/admin/world/launch", "/admin/world/launch"],
+    ["/admin/world/launch?token=sensitive", null],
+    ["/admin/world/launch/#access_token=private", null],
+    ["/admin/world/launch/other", null],
   ])("validates the app-relative target %s", (input, expected) => {
     expect(season1LoginReturn(new URL(input!, origin), "")).toBe(expected);
   });
