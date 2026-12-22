@@ -2,6 +2,12 @@
  * synthetic permit. The existing GitHub protected environment still authorizes
  * the exact manifest. Imports source only, never admission, commands or clock. */
 import { createHash } from "node:crypto";
+import {
+  RECOVERY,
+  recoveryLockSql,
+  recoveryStageGuardSql,
+  verifyRecoveryHistory,
+} from "./season1-dual-admin-recovery.mjs";
 import { validateProtection } from "./check-world-v2-season1-install-protection.mjs";
 import {
   verifySeason1NativeRun,
@@ -170,6 +176,7 @@ export function buildManifest({
   beforeProfile,
   releaseManifest,
   expiresAt,
+  recover = false,
 }) {
   need(
     commit(osCommit) && [protection, target, beforeProfile].every(hex),
@@ -203,6 +210,13 @@ export function buildManifest({
       new Date(expiresAt).toISOString() === expiresAt,
     "EXPIRY",
   );
+  if (recover)
+    need(
+      target === RECOVERY.target &&
+        beforeProfile === RECOVERY.beforeProfile &&
+        sha(releaseManifest) === RECOVERY.releaseManifestSha256,
+      "RECOVERY_EXACT_RELEASE",
+    );
   return {
     purpose: "ATOMIC_SEASON1_H0_490_ONLY",
     repository: FIXED.repo,
@@ -218,6 +232,17 @@ export function buildManifest({
     dataSha256: FIXED.data,
     conversionSha256: FIXED.conversion,
     expiresAt,
+    ...(recover
+      ? {
+          recoveryStageManifestSha256: RECOVERY.oldManifest,
+          recoveryStageOid: RECOVERY.stageOid,
+          recoveryRunId: RECOVERY.oldRunId,
+          recoveryRunCommit: RECOVERY.oldCommit,
+          recoveryJobId: RECOVERY.oldJobId,
+          recoveryLockSha256: sha(recoveryLockSql),
+          recoveryStageGuardSha256: sha(recoveryStageGuardSql),
+        }
+      : {}),
   };
 }
 const lockSql =
@@ -466,10 +491,16 @@ export function createManagedStagePlan({
   manifest,
   releaseManifest,
   os,
+  history,
   now = Date.now(),
   chunkBytes = 2 * 1024 * 1024,
 }) {
+  const recover = Object.hasOwn(manifest, "recoveryStageManifestSha256");
   const pack = packageEvidence(rawSeed, conversion, data);
+  if (recover) {
+    need(chunkBytes === 2 * 1024 * 1024, "RECOVERY_CHUNK_SIZE");
+    verifyRecoveryHistory(history ?? {});
+  }
   need(
     sha(profileSql) === FIXED.profile &&
       Number.isInteger(chunkBytes) &&
@@ -487,6 +518,7 @@ export function createManagedStagePlan({
     beforeProfile: manifest.beforeProfile,
     releaseManifest,
     expiresAt: manifest.expiresAt,
+    recover,
   });
   need(
     canonical(expected) === canonical(manifest) &&
@@ -508,7 +540,10 @@ export function createManagedStagePlan({
     `Season 1 490 import ${id}`,
   );
   const batch = "DUALADMIN_" + id.toUpperCase();
-  const table = "world_v2.season1_dual_admin_stage_" + id.slice(0, 24);
+  const stageManifest = recover ? RECOVERY.oldManifest : id;
+  const table = recover
+    ? RECOVERY.stage
+    : "world_v2.season1_dual_admin_stage_" + id.slice(0, 24);
   const expiry = manifest.expiresAt;
   const authority = `do $manager$ begin
  if not exists(select from (${baselineSql}) b where b.admin and b.pg17 and b.target='${manifest.target}' and b.ledger and b.original_guard and b.idle)
@@ -537,7 +572,15 @@ export function createManagedStagePlan({
   const counts = Object.fromEntries(
     bytes.map(([kind, value]) => [kind, Math.ceil(value.length / chunkBytes)]),
   );
+  if (recover)
+    need(
+      counts.seed === RECOVERY.seedChunks &&
+        counts.jsonl === RECOVERY.jsonlChunks &&
+        sha(bytes[0][1]) === RECOVERY.seedSha256,
+      "RECOVERY_PACKAGE_SHAPE",
+    );
   function* chunks() {
+    if (recover) return;
     for (const [kind, value] of bytes)
       for (
         let offset = 0, ordinal = 0;
@@ -562,14 +605,15 @@ export function createManagedStagePlan({
       }
   }
   const final = `begin isolation level serializable; set local search_path=pg_catalog,pg_temp; set local lock_timeout='15s'; set local statement_timeout='120s';
- ${lockSql}; lock table ${table} in access exclusive mode;
+ ${recover ? recoveryLockSql : lockSql + ";"} lock table ${table} in access exclusive mode;
+ ${recover ? recoveryStageGuardSql : ""}
  ${authority}
  ${atomicImportSql}
  do $atomic$ declare seed_bytes bytea; data_bytes bytea; seed_text text; source_text text;
  begin
  if (select count(*) from ${table} where kind='seed') <> ${counts.seed}
  or (select count(*) from ${table} where kind='jsonl') <> ${counts.jsonl}
- or exists(select from ${table} where manifest_sha256 <> '${id}' or (kind='seed' and ordinal>=${counts.seed}) or (kind='jsonl' and ordinal>=${counts.jsonl})) then raise exception 'SEASON1_DUAL_ADMIN_STAGE_INCOMPLETE'; end if;
+ or exists(select from ${table} where manifest_sha256 <> '${stageManifest}' or (kind='seed' and ordinal>=${counts.seed}) or (kind='jsonl' and ordinal>=${counts.jsonl}) or encode(sha256(content),'hex')<>chunk_sha256) then raise exception 'SEASON1_DUAL_ADMIN_STAGE_INCOMPLETE'; end if;
  select string_agg(content,''::bytea order by ordinal) into seed_bytes from ${table} where kind='seed';
  select string_agg(content,''::bytea order by ordinal) into data_bytes from ${table} where kind='jsonl';
  if octet_length(seed_bytes) is distinct from 125315740 or 'sha256:'||encode(sha256(convert_to(E'SHA-256\\n','UTF8')||seed_bytes),'hex') is distinct from '${FIXED.seedFingerprint}'
@@ -584,7 +628,8 @@ export function createManagedStagePlan({
  or clock_timestamp()>='${expiry}'::timestamptz then raise exception 'SEASON1_DUAL_ADMIN_ATOMIC_CHECK'; end if;
  end $atomic$; drop table ${table}; commit;`;
   return {
-    create,
+    create: recover ? null : create,
+    recovery: recover,
     chunks,
     final,
     table,

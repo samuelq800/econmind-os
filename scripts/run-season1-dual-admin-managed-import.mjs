@@ -5,6 +5,11 @@ import { readFile, appendFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  RECOVERY,
+  verifyRecoveryHistory,
+  safeManagementDiagnostic,
+} from "./season1-dual-admin-recovery.mjs";
+import {
   FIXED,
   canonical,
   buildManifest,
@@ -26,7 +31,7 @@ const need = (x, c) => {
 const wf = ".github/workflows/release-world-v2-schema.yml";
 const prefix = "/repos/" + FIXED.repo;
 const profilePath = () => env.WORLD_SEASON1_PROFILE_FILE;
-async function nativeContext(execute) {
+async function nativeContext(execute, recover) {
   need(
     env.GITHUB_REPOSITORY === FIXED.repo &&
       env.GITHUB_REF === "refs/heads/main" &&
@@ -65,6 +70,16 @@ async function nativeContext(execute) {
     branchPolicies,
   };
   if (execute) context.approvals = await get(route + "/approvals");
+  if (recover) {
+    const oldRoute = prefix + "/actions/runs/" + RECOVERY.oldRunId;
+    const [run, approvals, jobs] = await Promise.all([
+      get(oldRoute),
+      get(oldRoute + "/approvals"),
+      get(oldRoute + "/attempts/1/jobs?per_page=100"),
+    ]);
+    context.history = { run, approvals, jobs };
+    verifyRecoveryHistory(context.history);
+  }
   return context;
 }
 function manifestInput() {
@@ -114,7 +129,10 @@ async function packInput() {
   };
 }
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
-async function management(sql, { repeatChunk = false, final = false } = {}) {
+async function management(
+  sql,
+  { phase = "READBACK", repeatChunk = false, final = false } = {},
+) {
   need(
     typeof env.SUPABASE_ACCESS_TOKEN === "string" &&
       env.SUPABASE_ACCESS_TOKEN.length > 0,
@@ -159,9 +177,18 @@ async function management(sql, { repeatChunk = false, final = false } = {}) {
         );
         return result;
       }
+      // Never emit the body: it may contain the SQL or bytes. Extract only
+      // bounded SQLSTATE/known guard/category and label the exact phase.
+      const diagnostic = safeManagementDiagnostic(await response.text());
+      console.error(
+        JSON.stringify({ phase, httpStatus: status, ...diagnostic }),
+      );
       if (!repeatChunk || ![403, 429, 500, 502, 503, 504].includes(status))
         break;
     } catch {
+      console.error(
+        JSON.stringify({ phase, category: "TRANSPORT_OR_RESPONSE_UNKNOWN" }),
+      );
       if (!repeatChunk)
         throw Error(
           "SEASON1_DUAL_ADMIN_SUBMISSION_UNKNOWN_RECONCILE_READ_ONLY",
@@ -169,7 +196,9 @@ async function management(sql, { repeatChunk = false, final = false } = {}) {
     }
     if (i + 1 < attempts) await delay(status === 429 ? 30000 : 1000 * (i + 1));
   }
-  throw Error("SEASON1_DUAL_ADMIN_MANAGEMENT_HTTP_" + (status ?? "UNKNOWN"));
+  throw Error(
+    "SEASON1_DUAL_ADMIN_" + phase + "_MANAGEMENT_HTTP_" + (status ?? "UNKNOWN"),
+  );
 }
 async function main(mode) {
   if (mode === "prepare") {
@@ -192,6 +221,7 @@ async function main(mode) {
       beforeProfile: env.SEASON1_DUAL_ADMIN_BEFORE_PROFILE,
       releaseManifest: env.SEASON1_DUAL_ADMIN_RELEASE,
       expiresAt: env.SEASON1_DUAL_ADMIN_EXPIRES,
+      recover: env.SEASON1_DUAL_ADMIN_CONFIRMATION === RECOVERY.action,
     });
     return {
       manifest: canonical(manifest),
@@ -201,7 +231,13 @@ async function main(mode) {
   const { manifest, releaseManifest } = manifestInput();
   if (mode === "preflight" || mode === "execute") {
     const execute = mode === "execute",
-      os = await nativeContext(execute);
+      recover = Object.hasOwn(manifest, "recoveryStageManifestSha256");
+    need(
+      env.SEASON1_DUAL_ADMIN_CONFIRMATION ===
+        (recover ? RECOVERY.action : "IMPORT_WORLD_SEASON1_DUAL_ADMIN"),
+      "RECOVERY_ACTION_MISMATCH",
+    );
+    const os = await nativeContext(execute, recover);
     const protection = validateProtection(os.environment, os.branchPolicies, {
       environmentId: FIXED.envId,
     });
@@ -212,6 +248,7 @@ async function main(mode) {
       beforeProfile: manifest.beforeProfile,
       releaseManifest,
       expiresAt: manifest.expiresAt,
+      recover,
     });
     need(
       canonical(expected) === canonical(manifest) &&
@@ -240,26 +277,51 @@ async function main(mode) {
       manifest,
       releaseManifest,
       os,
+      history: os.history,
     });
     // The create and the final are not retried. An unknown response requires a
     // read-only reconciliation. Chunks are idempotent and assert exact digest.
-    await management(plan.create);
     let count = 0;
-    for (const part of plan.chunks()) {
-      await management(part.sql, { repeatChunk: true });
-      count++;
+    if (plan.recovery) {
+      need(
+        plan.create === null &&
+          plan.table === RECOVERY.stage &&
+          plan.counts.seed === RECOVERY.seedChunks &&
+          plan.counts.jsonl === RECOVERY.jsonlChunks,
+        "RECOVERY_PLAN",
+      );
+      console.error(
+        JSON.stringify({
+          phase: "RECOVERY_FINAL",
+          reusedStage: RECOVERY.stage,
+          reusedChunks: 62,
+          noRetransmission: true,
+        }),
+      );
+    } else {
+      await management(plan.create, { phase: "CREATE" });
+      console.error(JSON.stringify({ phase: "CREATE", status: "ACCEPTED" }));
+      for (const part of plan.chunks()) {
+        await management(part.sql, {
+          repeatChunk: true,
+          phase: "CHUNK_" + part.kind.toUpperCase() + "_" + part.ordinal,
+        });
+        count++;
+      }
+      need(count === plan.counts.seed + plan.counts.jsonl, "STAGE_INCOMPLETE");
+      console.error(JSON.stringify({ phase: "CHUNKS", accepted: count }));
     }
-    need(
-      count === plan.counts.seed + plan.counts.jsonl &&
-        Date.parse(manifest.expiresAt) > Date.now(),
-      "STAGE_INCOMPLETE",
-    );
-    await management(plan.final, { final: true });
+    need(Date.parse(manifest.expiresAt) > Date.now(), "STAGE_INCOMPLETE");
+    await management(plan.final, {
+      final: true,
+      phase: plan.recovery ? "RECOVERY_FINAL" : "FINAL",
+    });
     return {
       status: "COMMITTED_AWAIT_INDEPENDENT_READBACK",
       target: manifest.target,
       batch: plan.batch,
       stagedChunks: count,
+      reusedChunks: plan.recovery ? 62 : 0,
       records: 490,
       clockStarted: false,
     };

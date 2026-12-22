@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "scripts/season1-dual-admin-atomic-import.mjs"
+      - "scripts/season1-dual-admin-recovery.mjs"
+      - "scripts/test-season1-dual-admin-recovery.mjs"
       - "scripts/run-season1-dual-admin-managed-import.mjs"
       - "scripts/test-season1-dual-admin-atomic-import.mjs"
       - ".github/workflows/release-world-v2-schema.yml"
@@ -12,7 +14,21 @@ permissions:
 jobs:
   isolated-atomic-import:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: fixture_admin_only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +46,7 @@ jobs:
           curl --fail --silent --show-error --location "https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/752f4cf46ed5edcb9cf4ecfb74fdd2a79fd5023b/database/proposals/season1-existing-h0/profile.sql" -o "$RUNNER_TEMP/season1-profile.sql"
           printf '%s  %s\n' 2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72 "$RUNNER_TEMP/season1-seed.zip" 8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed "$RUNNER_TEMP/season1-source.zip" fc4bb1107ebd8501bc097229deb4b1bb8eb762739e177c58af0d53dbede2e699 "$RUNNER_TEMP/season1-profile.sql" | sha256sum --check --status
       - name: Install fixed isolated PostgreSQL WASM fixture dependency
-        run: npm install --prefix "$RUNNER_TEMP/season1-a-test" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.5.8
+        run: npm install --prefix "$RUNNER_TEMP/season1-a-test" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.5.8 pg@8.16.3
       - name: Verify actual archived bytes and run no-connection fixture tests
         env:
           WORLD_SEASON1_SEED_ARCHIVE: ${{ runner.temp }}/season1-seed.zip
@@ -40,3 +56,12 @@ jobs:
         run: |
           node --check scripts/run-season1-dual-admin-managed-import.mjs
           node --max-old-space-size=5500 --test scripts/test-season1-dual-admin-atomic-import.mjs
+      - name: Native PG17 recovery with actual non-superuser role and full staged bytes
+        env:
+          WORLD_SEASON1_SEED_ARCHIVE: ${{ runner.temp }}/season1-seed.zip
+          WORLD_SEASON1_SOURCE_ARCHIVE: ${{ runner.temp }}/season1-source.zip
+          WORLD_SEASON1_PROFILE_FILE: ${{ runner.temp }}/season1-profile.sql
+          SEASON1_TEST_PG_ENTRY: ${{ runner.temp }}/season1-a-test/node_modules/pg/lib/index.js
+          SEASON1_RECOVERY_TEST_ONLY: "yes"
+          SEASON1_RECOVERY_TEST_ADMIN_URL: postgresql://supabase_admin:fixture_admin_only@127.0.0.1:5432/postgres
+        run: node --max-old-space-size=5500 --test scripts/test-season1-dual-admin-recovery.mjs
