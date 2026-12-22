@@ -24,17 +24,22 @@ export function checkDomutilsBackport() {
   assert.equal(meta.version, "3.2.2");
   assert.equal(
     digest(path.join(root, "patches", "domutils@3.2.2.patch")),
-    "bcca317d6388b3f80a121c23d77dacbc13be42c74647b5376b598da7e06ed1b7",
+    "337af5a55e06395bfe29e4e29b7790b3cac55eca02e45a2c8db8f7be30461cd9",
   );
   const pins = {
-    "lib/helpers.js":
-      "63122e87c82ff177ad671a713563aa95b38df9c84a53144a49e89c76669dbc18",
-    "lib/esm/helpers.js":
-      "4a17e393c37440a0283e7a18f6296542f7fee73b063b848f0e45afab2f355cb1",
+    "lib/helpers.js": "46d867168ebf20e7da6fbd7a2895271d54a61a62e984075d67b4473f4d4e3127",
+    "lib/querying.js": "9c5e3f2ee4de2ca9974cf0c27602f44ff1861b67d88ee5bc1f5b98656d945068",
+    "lib/stringify.js": "a007cb7c37753ccef843d6447564b2c207d1aaafb371788fccb735216cc657a4",
+    "lib/feeds.js": "71e5798f7d3c3ffdacd87ea9496e7751875f72990417772d8d4bc3fbd09d6625",
+    "lib/esm/helpers.js": "f62eef528bbe3e322dc69cb9676496e062eeba2d7b1a27bb18f8e8534086f5c7",
+    "lib/esm/querying.js": "b85047ac0fa060fa6ce6502b40d3a597b96e8ee5a9da62e08234c36e7fb2769d",
+    "lib/esm/stringify.js": "a4ee9a5c89f93ca16ec131f3634b75b5192d882ba113b88ed9dd3459d12dbe5f",
+    "lib/esm/feeds.js": "bb0b110f72a438384542606a9364f0277b5c2113a752018d01a6775466a2ce0a",
   };
   for (const [file, hash] of Object.entries(pins))
     assert.equal(digest(path.join(packageRoot, file)), hash, file);
-  const { removeSubsets } = requireParser("domutils");
+  const dom = requireParser("domutils");
+  const { removeSubsets } = dom;
   const a = { parent: null };
   const b = { parent: a };
   const c = { parent: null };
@@ -59,4 +64,20 @@ export function checkDomutilsBackport() {
   assert.equal(roots.length, expected.length);
   assert.ok(roots.every((node, i) => node === expected[i]));
   assert.ok(reads < 5000, "domutils shared-parent work must stay bounded");
+  const { parseDocument } = requireHtmlToText("htmlparser2");
+  const nodes = parseDocument(
+    "<section><div><span>hello</span></div><div><span>there</span></div></section>",
+  ).children;
+  const matches = dom.findAll((node) => node.name === "span", nodes);
+  assert.equal(matches.length, 2);
+  assert.equal(dom.find((node) => node.name === "span", nodes, true, 1)[0], matches[0]);
+  assert.equal(dom.findOne((node) => node.name === "span", nodes), matches[0]);
+  assert.ok(dom.existsOne((node) => node.name === "span", nodes));
+  assert.equal(dom.textContent(nodes), "hellothere");
+  assert.ok(dom.compareDocumentPosition(matches[0], matches[1]) & dom.DocumentPosition.PRECEDING);
+  const feed = dom.getFeed(
+    parseDocument("<rss><channel><title>feed</title><item><title>first</title><item><title>nested</title></item></item></channel></rss>").children,
+  );
+  assert.equal(feed.items.length, 1);
+
 }
