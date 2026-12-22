@@ -10,6 +10,8 @@ on:
       - '.github/workflows/release-world-v2-schema.yml'
       - 'scripts/test-season1-native-c-source-plan.mjs'
       - 'scripts/test-season1-native-c-target-fixture.mjs'
+      - 'scripts/season1-native-integrated-world-review.mjs'
+      - 'scripts/test-season1-native-integrated-world-review.mjs'
       - 'scripts/season1-native-legacy-source-plan.mjs'
       - 'scripts/season1-native-legacy-source-release.mjs'
       - 'scripts/test-season1-native-legacy-source-release.mjs'
@@ -48,7 +50,7 @@ jobs:
           WORLD_LEGACY_REVIEW_ROOT: ${{ github.workspace }}/world-reviewed-legacy
         run: |
           node scripts/test-season1-native-c-source-plan.mjs
-          node --test scripts/test-season1-native-c-source-release.mjs scripts/test-season1-native-c-publication-release.mjs scripts/test-season1-native-legacy-source-release.mjs
+          node --test scripts/test-season1-native-c-source-release.mjs scripts/test-season1-native-c-publication-release.mjs scripts/test-season1-native-legacy-source-release.mjs scripts/test-season1-native-integrated-world-review.mjs
   native-disposable-target-refusal:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

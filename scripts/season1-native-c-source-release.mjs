@@ -11,6 +11,7 @@ import {safeManagementDiagnostic} from "./season1-dual-admin-recovery.mjs";
 import {githubReadOnly,validateProtection} from "./check-world-v2-season1-install-protection.mjs";
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from "./world-v2-season1-490-install-review.mjs";
 import {confirmation,reviewedC,validateCSourceInstallManifest,bindCSourceInstall} from "./season1-native-c-source-plan.mjs";
+import {publicWorldGet,verifyIntegratedWorldC} from "./season1-native-integrated-world-review.mjs";
 const env=process.env,worldRepo="samuelq800/econmind-os-world-simulation",osPrefix="/repos/"+FIXED.repo,worldPrefix="/repos/"+worldRepo;
 const workflow=".github/workflows/release-world-v2-schema.yml";
 const sha=x=>createHash("sha256").update(x).digest("hex");
@@ -42,20 +43,14 @@ const input=()=>readCDispatchManifest(env.SEASON1_NATIVE_C_MANIFEST,env.SEASON1_
 export async function verifyMergedWorldC(m,get){
  const branch=await get(worldPrefix+"/branches/main");
  need(branch.name==="main"&&branch.commit.sha===m.worldCommit,"WORLD_CURRENT_MAIN");
- const entries=await Promise.all([263,...Object.keys(requiredPRs).map(Number)].map(async n=>[n,await get(worldPrefix+"/pulls/"+n)]));
+ const integrated=await verifyIntegratedWorldC(m,get);
+ const required=integrated?[263,260,269]:[263,...Object.keys(requiredPRs).map(Number)];
+ const entries=await Promise.all(required.map(async n=>[n,await get(worldPrefix+"/pulls/"+n)]));
  for(const [n,p] of entries){
   need(p.merged===true&&p.base?.ref==="main"&&commit.test(p.merge_commit_sha??"")&&
    (n===263?p.merge_commit_sha==="c184e2b8aed394bb8271a0c594e8477feb3bffb3":p.head?.sha===requiredPRs[n]),"WORLD_EXACT_NORMAL_MERGE_"+n);
   const cmp=await get(worldPrefix+"/compare/"+p.merge_commit_sha+"..."+m.worldCommit);
   need(cmp.behind_by===0&&["ahead","identical"].includes(cmp.status),"WORLD_ANCESTOR_"+n);
- }
-}
-async function worldGet(route){
- need(/^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/\d+|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(route),"WORLD_READ_ROUTE");
- for(let i=0;i<4;i++){
-  const r=await fetch("https://api.github.com"+route,{redirect:"error",signal:AbortSignal.timeout(10000),headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
-  if(r.ok)return r.json();
-  if(r.status!==403||i===3)throw Error("NATIVE_C_RELEASE_WORLD_EVIDENCE_"+r.status);
  }
 }
 export async function priorExactCNative(get,id,digest,expectedTitle){
@@ -65,7 +60,7 @@ export async function priorExactCNative(get,id,digest,expectedTitle){
   run.head_branch==="main"&&run.event==="workflow_dispatch"&&run.actor?.id===FIXED.dispatcherId&&run.triggering_actor?.id===FIXED.dispatcherId,"PRIOR_NATIVE_RUN");
  verifySeason1NativeApproval({authorizedManifestSha256:digest},{run,approvals},digest,expectedTitle);
 }
-export async function verifyCNativeContext(m,{env:e=env,get=githubReadOnly(e.GITHUB_TOKEN),getWorld=worldGet,execute=false}={}){
+export async function verifyCNativeContext(m,{env:e=env,get=githubReadOnly(e.GITHUB_TOKEN),getWorld=publicWorldGet,execute=false}={}){
  validateCDispatchManifest(m);
  need(e.GITHUB_REPOSITORY===FIXED.repo&&e.GITHUB_REF==="refs/heads/main"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
   e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_ACTOR_ID===String(FIXED.dispatcherId)&&e.GITHUB_SHA===m.osCommit&&

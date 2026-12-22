@@ -9,6 +9,7 @@ import {safeManagementDiagnostic} from './season1-dual-admin-recovery.mjs';
 import {githubReadOnly,validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
 import {verifyMergedWorldC,priorExactCNative} from './season1-native-c-source-release.mjs';
+import {publicWorldGet} from './season1-native-integrated-world-review.mjs';
 import {publish,validatePublicationManifest,approvedPublicationPlan} from './season1-native-c-publication-plan.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const env=process.env, osPrefix='/repos/'+FIXED.repo, workflow='.github/workflows/release-world-v2-schema.yml';
@@ -20,14 +21,7 @@ export function readPublicationManifest(raw,digest,now=Date.now()){
  const m=validatePublicationManifest(JSON.parse(raw),now);
  need(raw===canonical(m)&&sha(raw)===digest,'EXACT_MANIFEST_DIGEST');return m;
 }
-async function worldGet(route){
- need(/^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/\d+|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(route),'WORLD_READ_ROUTE');
- for(let i=0;i<4;i++){
-  const r=await fetch('https://api.github.com'+route,{redirect:'error',signal:AbortSignal.timeout(10000),headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
-  if(r.ok)return r.json();if(r.status!==403||i===3)throw Error('NATIVE_C_PUBLISH_WORLD_EVIDENCE_'+r.status);
- }
-}
-export async function verifyPublicationContext(m,{env:e=env,get=githubReadOnly(e.GITHUB_TOKEN),getWorld=worldGet,execute=false}={}){
+export async function verifyPublicationContext(m,{env:e=env,get=githubReadOnly(e.GITHUB_TOKEN),getWorld=publicWorldGet,execute=false}={}){
  validatePublicationManifest(m);
  need(e.GITHUB_REPOSITORY===FIXED.repo&&e.GITHUB_REF==='refs/heads/main'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&e.GITHUB_RUN_ATTEMPT==='1'&&
  e.GITHUB_ACTOR_ID===String(FIXED.dispatcherId)&&e.GITHUB_SHA===m.osCommit&&e.GITHUB_WORKFLOW_REF===FIXED.repo+'/'+workflow+'@refs/heads/main'&&

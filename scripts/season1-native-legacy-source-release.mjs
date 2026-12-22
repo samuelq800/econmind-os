@@ -10,6 +10,7 @@ import {safeManagementDiagnostic} from './season1-dual-admin-recovery.mjs';
 import {githubReadOnly,validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
 import {priorExactCNative} from './season1-native-c-source-release.mjs';
+import {publicWorldGet,verifyIntegratedWorldC} from './season1-native-integrated-world-review.mjs';
 import {action,refs,validateLegacyManifest,sealLegacySourcePlan} from './season1-native-legacy-source-plan.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const env=process.env,osPrefix='/repos/'+FIXED.repo,worldPrefix='/repos/samuelq800/econmind-os-world-simulation',workflow='.github/workflows/release-world-v2-schema.yml';
@@ -18,24 +19,18 @@ const title=d=>'Season 1 native legacy Finance/Social adapter installation '+d;
 export function readLegacyManifest(raw,digest,now=Date.now()){
  const m=validateLegacyManifest(JSON.parse(raw),now);need(raw===canonical(m)&&sha(raw)===digest,'MANIFEST_DIGEST');return m;
 }
-async function worldGet(route){
- need(/^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/\d+|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(route),'WORLD_ROUTE');
- for(let i=0;i<4;i++){
-  const r=await fetch('https://api.github.com'+route,{redirect:'error',signal:AbortSignal.timeout(10000),headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
-  if(r.ok)return r.json();if(r.status!==403||i===3)throw Error('NATIVE_LEGACY_WORLD_EVIDENCE_'+r.status);
- }
-}
 export async function verifyLegacyWorld(m,get){
  const main=await get(worldPrefix+'/branches/main');
  need(main.name==='main'&&main.commit.sha===m.worldCommit,'WORLD_CURRENT_MAIN');
- for(const n of [263,265,279]){
+ const integrated=await verifyIntegratedWorldC(m,get);
+ for(const n of integrated?[263]:[263,265,279]){
   const p=await get(worldPrefix+'/pulls/'+n);
   need(p.merged===true&&p.base?.ref==='main'&&/^[a-f0-9]{40}$/u.test(p.merge_commit_sha??'')&&(n===263?p.merge_commit_sha==='c184e2b8aed394bb8271a0c594e8477feb3bffb3':p.head?.sha===refs[n]),'WORLD_EXACT_NORMAL_MERGE_'+n);
   const cmp=await get(worldPrefix+'/compare/'+p.merge_commit_sha+'...'+m.worldCommit);
   need(cmp.behind_by===0&&['ahead','identical'].includes(cmp.status),'WORLD_ANCESTRY_'+n);
  }
 }
-export async function verifyLegacyContext(m,{env:e=env,get=githubReadOnly(e.GITHUB_TOKEN),getWorld=worldGet,execute=false}={}){
+export async function verifyLegacyContext(m,{env:e=env,get=githubReadOnly(e.GITHUB_TOKEN),getWorld=publicWorldGet,execute=false}={}){
  validateLegacyManifest(m);
  need(e.GITHUB_REPOSITORY===FIXED.repo&&e.GITHUB_REF==='refs/heads/main'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&e.GITHUB_RUN_ATTEMPT==='1'&&
  e.GITHUB_ACTOR_ID===String(FIXED.dispatcherId)&&e.GITHUB_SHA===m.osCommit&&e.GITHUB_WORKFLOW_REF===FIXED.repo+'/'+workflow+'@refs/heads/main'&&

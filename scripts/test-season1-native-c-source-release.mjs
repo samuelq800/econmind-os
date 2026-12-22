@@ -45,6 +45,7 @@ const fixture=()=>{
   if(route.endsWith("/branches/main"))return {name:"main",commit:{sha:worldCommit}};
   if(route.includes("/compare/"))return {behind_by:0,status:"ahead"};
   const id=Number(route.split("/").at(-1));
+  if(id===281)return {merged:false};
   return {merged:true,base:{ref:"main"},merge_commit_sha:id===263?"c184e2b8aed394bb8271a0c594e8477feb3bffb3":"d".repeat(40),head:{sha:heads[id]??"e".repeat(40)}};
  };
  return {m,e,get,getWorld,current,approval,environment,digest};
