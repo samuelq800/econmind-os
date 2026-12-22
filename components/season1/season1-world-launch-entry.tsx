@@ -56,8 +56,12 @@ function VerifiedSessionEntry({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => {
-    void refresh();
+    let live = true;
+    queueMicrotask(() => {
+      if (live) void refresh();
+    });
     return () => {
+      live = false;
       const controller = pending.current;
       pending.current = null;
       controller?.abort();
