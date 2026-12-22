@@ -1,0 +1,26 @@
+name: Native admission release review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-admission-release-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-admission-release.mjs"
+      - "scripts/test-season1-native-admission-release.mjs"
+permissions:
+  contents: read
+jobs:
+  no-production-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Test source guard and strict manifest without a database
+        run: |
+          node --check scripts/season1-native-admission-release.mjs
+          node --test scripts/test-season1-native-admission-release.mjs
