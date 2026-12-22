@@ -10,6 +10,7 @@ import {
   buildManifest,
   packageEvidence,
   createManagedStagePlan,
+  idleRelationsSql,
 } from "./season1-dual-admin-atomic-import.mjs";
 import {
   RECOVERY,
@@ -415,13 +416,76 @@ test(
       const oid = (
         await writer.query("select $1::regclass::oid::text as oid", [table])
       ).rows[0].oid;
-      // TEST ONLY: substitute the fixture relation OID and the external real
-      // production target/catalog guard. Do not substitute role logic or data.
+      // Reproduce an aborted insertion leaving an allocated physical heap page.
+      await writer.query(
+        "begin;insert into world_v2.world_head values ('FIXTURE_ROLLED_BACK',0,0);rollback;",
+      );
+      const emptyAllocated = (
+        await writer.query(
+          "select count(*)::int as rows, pg_relation_size('world_v2.world_head')::int as bytes from world_v2.world_head",
+        )
+      ).rows[0];
+      assert.equal(emptyAllocated.rows, 0);
+      assert.ok(emptyAllocated.bytes > 0);
+      const idle = async () =>
+        Object.values((await writer.query(idleRelationsSql)).rows[0])[0];
+      assert.equal(await idle(), true);
+      await writer.query(
+        "begin;insert into world_v2.world_head values ('FIXTURE_VISIBLE',0,0)",
+      );
+      assert.equal(await idle(), false);
+      await writer.query("rollback");
+      assert.equal(await idle(), true);
+      console.log(
+        "TEST_ONLY_PG17_EMPTY_ALLOCATED_HEAD_ACCEPTED_VISIBLE_HEAD_REJECTED",
+      );
+      // A concurrent committed head must be visible after the first exclusive
+      // lock, even though the recovery transaction uses SERIALIZABLE.
+      const contender = new Client({ connectionString: v.href });
+      await contender.connect();
+      try {
+        const writerPid = (
+          await writer.query("select pg_backend_pid() as pid")
+        ).rows[0].pid;
+        await contender.query(
+          "begin;insert into world_v2.world_head values ('FIXTURE_CONCURRENT',0,0)",
+        );
+        await writer.query("begin isolation level serializable");
+        const acquiring = writer.query(recoveryLockSql);
+        let waiting = false;
+        for (let i = 0; i < 100; i += 1) {
+          waiting = (
+            await admin.query(
+              "select exists(select 1 from pg_locks where pid=$1 and relation='world_v2.world_head'::regclass and mode='AccessExclusiveLock' and not granted) as waiting",
+              [writerPid],
+            )
+          ).rows[0].waiting;
+          if (waiting) break;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        assert.equal(waiting, true);
+        await contender.query("commit");
+        await acquiring;
+        assert.equal(await idle(), false);
+        await writer.query("rollback");
+        await contender.query(
+          "delete from world_v2.world_head where world_id='FIXTURE_CONCURRENT'",
+        );
+        assert.equal(await idle(), true);
+      } finally {
+        await contender.end();
+      }
+      console.log("TEST_ONLY_PG17_CONCURRENT_HEAD_VISIBLE_AFTER_FIRST_LOCK");
+      // TEST ONLY: substitute fixture relation OID and unavailable external
+      // target/catalog checks; preserve actual idle predicate, role logic and data.
       assert.ok(!plan.final.includes("seed_text::json"));
       assert.ok(!plan.final.includes("declare seed_bytes"));
       const final = plan.final
         .replace(RECOVERY.stageOid + "::oid", oid + "::oid")
-        .replace(/do \$manager\$[\s\S]*?end \$manager\$;/g, "");
+        .replace(
+          /do \$manager\$[\s\S]*?end \$manager\$;/g,
+          `do $fixture_manager$ begin if (${idleRelationsSql}) is distinct from true then raise exception 'SEASON1_DUAL_ADMIN_STAGE_BASELINE'; end if; end $fixture_manager$;`,
+        );
       assert.ok(final.includes(RECOVERY.oldManifest));
       assert.ok(final.includes("grant world_v2_admission_owner to postgres"));
       assert.ok(!final.includes("create table " + table));
