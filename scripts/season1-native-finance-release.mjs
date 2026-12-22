@@ -121,7 +121,8 @@ async function render(m){
   transactions=countries.map(id=>({id,sql:role.financeCountry(id,m.admissionRef,capsules[id])}));
   readback=plan.capacityReadback(m.admissionRef);
  }
- const bytes=canonical({purpose:m.purpose,transactions:transactions.map(x=>({...x,sha256:sha(x.sql)})),readback});
+ const rendered=validatePlan({purpose:m.purpose,transactions:transactions.map(x=>({...x,sha256:sha(x.sql)})),readback},m);
+ const bytes=canonical(rendered);
  need(sha(bytes)===m.planSha256,"PLAN_DIGEST");
  await writeFile(path.join(env.RUNNER_TEMP,"native-finance-plan.json"),bytes,{mode:0o600,flag:"wx"});
 }
@@ -135,7 +136,7 @@ export function validatePlan(plan,m){
  need(plan?.purpose===m.purpose&&Array.isArray(plan.transactions)&&typeof plan.readback==="string","PLAN");
  const ids=m.purpose===install?["INSTALL"]:countries;
  need(canonical(plan.transactions.map(x=>x.id))===canonical(ids)&&plan.transactions.every(x=>typeof x.sql==="string"&&sha(x.sql)===x.sha256&&
-  /^begin(?: isolation level repeatable read)?;/iu.test(x.sql)&&/commit;\s*$/iu.test(x.sql)&&Buffer.byteLength(x.sql)<(m.purpose===install?1000000:20000)),"EXACT_TRANSACTIONS");
+  (m.purpose===install?/^begin;/iu:/^begin isolation level read committed;/iu).test(x.sql)&&/commit;\s*$/iu.test(x.sql)&&Buffer.byteLength(x.sql)<(m.purpose===install?1000000:20000)),"EXACT_TRANSACTIONS");
  return plan;
 }
 async function run(mode){
