@@ -294,6 +294,16 @@ test(
   alter table world_v2.opening_seed owner to postgres;
   create table world_v2.runtime_opening_admission(world_id text);
   alter table world_v2.runtime_opening_admission owner to postgres;
+  -- Test-only shapes of the four preactivation-guard targets; no production rows.
+  create table world_v2.inventory_posting(world_id text, operation text);
+  create table world_v2.postwar_office_projection_document(world_id text);
+  create table world_v2.finance_budget_policy_original(world_id text);
+  create table world_v2.social_operating_source_registration(world_id text);
+  alter table world_v2.inventory_posting owner to postgres;
+  alter table world_v2.postwar_office_projection_document owner to postgres;
+  alter table world_v2.finance_budget_policy_original owner to postgres;
+  alter table world_v2.social_operating_source_registration owner to postgres;
+
   create function world_v2.reject_authoritative_history_mutation() returns trigger language plpgsql as $$begin raise exception 'IMMUTABLE';end$$;
   alter function world_v2.reject_authoritative_history_mutation() owner to postgres;
   `);
@@ -436,7 +446,7 @@ test(
       await writer.query(final);
       const actual = (
         await writer.query(
-          "select (select count(*)::int from world_v2.world_head) as heads,(select count(*)::int from world_v2.opening_seed) as seeds,(select count(*)::int from world_v2.opening_seed_simulation_source) as sources,(select encode(sha256(convert_to(canonical_payload,'UTF8')),'hex') from world_v2.opening_seed) as seed_sha,(select encode(sha256(convert_to(rows_jsonl,'UTF8')),'hex') from world_v2.opening_seed_simulation_source) as source_sha,(select authorization_manifest_sha256 from world_v2.opening_seed_simulation_source) as new_manifest,(select native_run_id::text from world_v2.opening_seed_simulation_source) as new_run,to_regclass($1) as stage",
+          "select (select count(*)::int from world_v2.world_head) as heads,(select count(*)::int from world_v2.opening_seed) as seeds,(select count(*)::int from world_v2.opening_seed_simulation_source) as sources,(select canonical_sha256 from world_v2.opening_seed_payload_manifest) as seed_sha,(select count(*)::int from world_v2.opening_seed_payload_chunk) as chunks,(select count(*)::int from world_v2.opening_inventory_batch_index) as inventory_count,(select count(*)::int from world_v2.opening_social_registration_index) as social_count,(select count(*)::int from world_v2.opening_finance_identity_index) as finance_count,(select payload_storage from world_v2.opening_seed) as storage,(select encode(sha256(convert_to(rows_jsonl,'UTF8')),'hex') from world_v2.opening_seed_simulation_source) as source_sha,(select authorization_manifest_sha256 from world_v2.opening_seed_simulation_source) as new_manifest,(select native_run_id::text from world_v2.opening_seed_simulation_source) as new_run,to_regclass($1) as stage",
           [table],
         )
       ).rows[0];
@@ -445,11 +455,54 @@ test(
         seeds: 1,
         sources: 1,
         seed_sha: RECOVERY.seedSha256,
+        chunks: 60,
+        inventory_count: 863,
+        social_count: 70,
+        finance_count: 70,
+        storage: "CHUNKED",
         source_sha: FIXED.data,
         new_manifest: sha(canonical(fixtureManifest)),
         new_run: "99",
         stage: null,
       });
+      const streamed = createHash("sha256");
+      const fp = createHash("sha256").update("SHA-256\n");
+      for (let ordinal = 0; ordinal < 60; ordinal++) {
+        const piece = (
+          await writer.query(
+            "select content,chunk_sha256 from world_v2.opening_seed_payload_chunk where world_id=$1 and ordinal=$2",
+            [FIXED.worldId, ordinal],
+          )
+        ).rows[0];
+        assert.equal(sha(piece.content), piece.chunk_sha256);
+        streamed.update(piece.content);
+        fp.update(piece.content);
+      }
+      assert.equal(streamed.digest("hex"), RECOVERY.seedSha256);
+      assert.equal("sha256:" + fp.digest("hex"), FIXED.seedFingerprint);
+      for (const [table, fields, vals] of [
+        [
+          "inventory_posting",
+          "world_id,operation",
+          [FIXED.worldId, "PRODUCE_AND_CONSUME"],
+        ],
+        ["postwar_office_projection_document", "world_id", [FIXED.worldId]],
+        ["finance_budget_policy_original", "world_id", [FIXED.worldId]],
+        ["social_operating_source_registration", "world_id", [FIXED.worldId]],
+      ])
+        await assert.rejects(
+          writer.query(
+            "insert into world_v2." +
+              table +
+              "(" +
+              fields +
+              ") values(" +
+              vals.map((_, i) => "$" + (i + 1)).join(",") +
+              ")",
+            vals,
+          ),
+          /CHUNKED_OPENING/,
+        );
       assert.deepEqual((await graph()).rows[0], initial);
       await assert.rejects(writer.query(final), /does not exist/);
       await writer.query("rollback");

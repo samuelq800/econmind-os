@@ -3,6 +3,11 @@
  * the exact manifest. Imports source only, never admission, commands or clock. */
 import { createHash } from "node:crypto";
 import {
+  chunkedRecoveryPin,
+  renderProtectedChunkedRecovery,
+  chunkedReadbackPredicate,
+} from "./season1-chunked-recovery-adapter.mjs";
+import {
   RECOVERY,
   recoveryLockSql,
   recoveryStageGuardSql,
@@ -247,6 +252,7 @@ export function buildManifest({
           recoveryFailedPredecessorManifest:
             RECOVERY.failedLeanPredecessorManifest,
           recoveryLeanSqlSha256: sha(leanRecoveryStatements.toString()),
+          recoveryChunked: chunkedRecoveryPin(),
         }
       : {}),
   };
@@ -673,7 +679,7 @@ export function createManagedStagePlan({
  ${recoveryStageGuardSql}
  ${authority}
  ${atomicImportSql}
- ${leanRecoveryStatements({ table, bytes, chunkBytes, pack, stageManifest, batch, manifest, id, os, expiry })}
+ ${renderProtectedChunkedRecovery({ pack, manifest, id, os, stageManifest, chunkBytes, fixed: FIXED, recovery: RECOVERY })}
  drop table ${table}; commit;`
     : `begin isolation level serializable; set local search_path=pg_catalog,pg_temp; set local lock_timeout='15s'; set local statement_timeout='120s';
  ${recover ? recoveryLockSql : lockSql + ";"} lock table ${table} in access exclusive mode;
@@ -739,7 +745,7 @@ export function managedReadbackSql({ manifest, profileSql }) {
  'receipt',(select to_jsonb(r) from world_v2.read_season1_simulation_receipt('${FIXED.worldId}') r),
  'provenance',exists(select from world_v2.opening_seed_simulation_source where authorization_reference='${batch}' and authorization_manifest_sha256='${id}' and reviewed_os_commit='${manifest.osCommit}' and approval_actor_id=${FIXED.reviewerId} and native_run_id>0),
  'hold',exists(select from pg_constraint where conrelid='world_v2.runtime_opening_admission'::regclass and conname='season1_block_admission_until_review' and convalidated and conislocal and pg_get_expr(conbin,conrelid)='(world_id <> ''WORLD_POSTWAR_GCU_OPENING_20261029_V1''::text)'),
- 'h0',(select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and encode(sha256(convert_to(canonical_payload,'UTF8')),'hex')='${RECOVERY.seedSha256}' and opening_world_version=0 and encode(sha256(convert_to(replay_binding,'UTF8')),'hex')='${RECOVERY.replaySha256}'),
+ 'h0',${manifest.recoveryChunked ? chunkedReadbackPredicate({ manifest, id, fixed: FIXED, recovery: RECOVERY }) : `(select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and encode(sha256(convert_to(canonical_payload,'UTF8')),'hex')='${RECOVERY.seedSha256}' and opening_world_version=0 and encode(sha256(convert_to(replay_binding,'UTF8')),'hex')='${RECOVERY.replaySha256}')`},
  'idle',(${activityTables
    .filter((t) => !["world_head", "opening_seed"].includes(t))
    .map((t) => "not exists(select from world_v2." + t + ")")
