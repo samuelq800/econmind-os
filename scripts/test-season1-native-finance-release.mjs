@@ -20,9 +20,13 @@ test("install source guard precedes reviewed transaction body",()=>{
 });
 test("plan requires exact country roster, bounded hashed transactions",()=>{
  const m={...fixture(),purpose:publish,financeInstallNativeRunId:"789",financeInstallManifestSha256:"2".repeat(64)};
- const transactions=Array.from({length:70},(_,i)=>{const sql="begin;\nselect "+(i+1)+";\ncommit;";return{id:"COUNTRY_"+String(i+1).padStart(2,"0"),sql,sha256:sha(sql)};});
+ const transactions=Array.from({length:70},(_,i)=>{const sql="begin isolation level read committed;\nselect "+(i+1)+";\ncommit;";return{id:"COUNTRY_"+String(i+1).padStart(2,"0"),sql,sha256:sha(sql)};});
  const plan={purpose:publish,transactions,readback:"select 1"};
  assert.deepEqual(validatePlan(plan,m),plan);
+ for(const other of ["begin;","begin isolation level repeatable read;","begin isolation level serializable;"]){
+  const sql=transactions[0].sql.replace(/^begin isolation level read committed;/u,other);
+  assert.throws(()=>validatePlan({...plan,transactions:[{...transactions[0],sql,sha256:sha(sql)},...transactions.slice(1)]},m),/NATIVE_FINANCE_EXACT_TRANSACTIONS/);
+ }
  assert.throws(()=>validatePlan({...plan,transactions:transactions.slice(0,69)},m),/NATIVE_FINANCE_EXACT_TRANSACTIONS/);
  assert.throws(()=>validatePlan({...plan,transactions:[{...transactions[0],sql:"begin; select 900; commit;"},...transactions.slice(1)]},m),/NATIVE_FINANCE_EXACT_TRANSACTIONS/);
 });
