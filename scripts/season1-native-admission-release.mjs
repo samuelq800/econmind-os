@@ -17,8 +17,12 @@ const require=(x,code)=>{if(!x)throw Error("NATIVE_ADMISSION_"+code);};
 const hex=/^[a-f0-9]{64}$/u, commit=/^[a-f0-9]{40}$/u, id=/^[1-9][0-9]{0,15}$/u;
 const workflow=".github/workflows/release-world-v2-schema.yml";
 export const action="INSTALL_WORLD_SEASON1_NATIVE_ADMISSION";
+export const publishAction="PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION";
+const runTitle=(m,digest)=>`Season 1 native admission ${m.purpose===action?'installation':'publication'} ${digest}`;
 export function validateAdmissionManifest(m,now=Date.now()) {
- require(m&&Object.keys(m).length===10&&m.schemaVersion==="season1-native-admission-release-v1"&&m.purpose===action&&
+ const publishing=m?.purpose===publishAction;
+ require(m&&Object.keys(m).length===(publishing?12:10)&&m.schemaVersion==="season1-native-admission-release-v1"&&[action,publishAction].includes(m.purpose)&&
+  (!publishing||(id.test(m.installNativeRunId??"")&&Number.isSafeInteger(Number(m.installNativeRunId))&&hex.test(m.installManifestSha256??"")))&&
   [m.osCommit,m.worldCommit,m.worldPrHead].every(x=>commit.test(x??""))&&
   id.test(m.sourceNativeRunId??"")&&Number.isSafeInteger(Number(m.sourceNativeRunId))&&
   [m.sourceAuthorizationSha256,m.renderedSqlSha256,m.protection].every(x=>hex.test(x??""))&&
@@ -55,7 +59,7 @@ async function nativeContext(m,execute) {
  require(protection===m.protection,"PROTECTION");
  const os={run,mainCommit:main.commit.sha,environment,branchPolicies};
  verifySeason1NativeRun({osCommit:m.osCommit,dispatcherId:FIXED.dispatcherId,workflowPath:workflow},os);
- const title="Season 1 native admission installation "+env.SEASON1_MANIFEST_SHA256;
+ const title=runTitle(m,env.SEASON1_MANIFEST_SHA256);
  require(run.display_title===title,"RUN_TITLE");
  require(sourceRun.status==="completed"&&sourceRun.conclusion==="success"&&sourceRun.run_attempt===1&&
   sourceRun.head_branch==="main"&&sourceRun.event==="workflow_dispatch"&&sourceRun.path===workflow&&
@@ -63,6 +67,15 @@ async function nativeContext(m,execute) {
   String(sourceRun.id)===m.sourceNativeRunId,"SOURCE_NATIVE_RUN");
  verifySeason1NativeApproval({authorizedManifestSha256:m.sourceAuthorizationSha256},
   {run:sourceRun,approvals:sourceApproval},m.sourceAuthorizationSha256,"Season 1 490 import "+m.sourceAuthorizationSha256);
+ if(m.purpose===publishAction){
+  const installRoute=osPrefix+"/actions/runs/"+m.installNativeRunId;
+  const [installRun,installApprovals]=await Promise.all([get(installRoute),get(installRoute+"/approvals")]);
+  require(installRun.status==="completed"&&installRun.conclusion==="success"&&installRun.run_attempt===1&&
+    installRun.head_branch==="main"&&installRun.event==="workflow_dispatch"&&installRun.path===workflow&&
+    installRun.actor?.id===FIXED.dispatcherId&&installRun.triggering_actor?.id===FIXED.dispatcherId&&
+    String(installRun.id)===m.installNativeRunId,"INSTALL_NATIVE_RUN");
+  verifySeason1NativeApproval({authorizedManifestSha256:m.installManifestSha256},{run:installRun,approvals:installApprovals},m.installManifestSha256,"Season 1 native admission installation "+m.installManifestSha256);
+ }
  require(p260.merged===true&&p260.base?.ref==="main"&&p260.merge_commit_sha===m.worldCommit&&p260.head?.sha===m.worldPrHead&&
   p263.merged===true&&p263.base?.ref==="main"&&commit.test(p263.merge_commit_sha??""),"WORLD_PRS");
  const ancestor=await worldGet("/repos/"+worldRepo+"/compare/"+p263.merge_commit_sha+"..."+m.worldCommit);
@@ -78,6 +91,9 @@ export function bindSourceGuard(sql,m){
  validateAdmissionManifest(m);
  require(typeof sql==="string"&&sql.startsWith("BEGIN;\n")&&sql.endsWith("COMMIT;"),"REVIEWED_TRANSACTION");
  // Source provenance is bound inside the same transaction, before any DDL.
+ const condition=m.purpose===action?
+  "to_regclass('world_v2.season1_admission_operator_review') IS NOT NULL":
+  "(SELECT count(*) FROM world_v2.season1_admission_operator_review)<>2 OR (SELECT count(DISTINCT evidence_sha256) FROM world_v2.season1_admission_operator_review)<>1 OR (SELECT count(DISTINCT binding_sha256) FROM world_v2.season1_admission_operator_review)<>1";
  const before=`LOCK TABLE world_v2.world_head,world_v2.opening_seed,world_v2.opening_seed_simulation_source,world_v2.runtime_opening_admission IN ACCESS EXCLUSIVE MODE;
 DO $native_source$ BEGIN
  IF NOT EXISTS(SELECT FROM pg_control_system() WHERE NOT pg_is_in_recovery() AND inet_server_addr() IS NOT NULL
@@ -92,7 +108,7 @@ DO $native_source$ BEGIN
  AND h.world_version=0 AND h.event_sequence=0 AND o.chunk_count=60 AND o.canonical_bytes=125315740
  AND encode(sha256(convert_to(a.rows_jsonl,'UTF8')),'hex')='${FIXED.data}')
  OR EXISTS(SELECT FROM world_v2.runtime_opening_admission)
- OR to_regclass('world_v2.season1_admission_operator_review') IS NOT NULL
+ OR (${condition})
  THEN RAISE EXCEPTION 'NATIVE_ADMISSION_SOURCE_OR_BASELINE_REQUIRED'; END IF;
 END $native_source$;\n`;
  return "BEGIN;\n"+before+sql.slice("BEGIN;\n".length);
@@ -103,8 +119,8 @@ async function render(m) {
  require(root===path.resolve(env.RUNNER_TEMP,"world-native-admission")&&execFileSync("git",["-C",root,"rev-parse","HEAD"],{encoding:"utf8"}).trim()===m.worldCommit&&
   !execFileSync("git",["-C",root,"status","--porcelain=v1","--untracked-files=all"],{encoding:"utf8"}).trim(),"REVIEWED_SOURCE");
  const dir=path.join(root,"database/proposals/season1-native-dual-admission");
- const {admissionInstall}=await import(pathToFileURL(path.join(dir,"protected-role-plan.mjs")).href);
- const sql=bindSourceGuard(admissionInstall(await readFile(path.join(dir,"install.sql"),"utf8")),m);
+ const {admissionInstall,admissionPublish}=await import(pathToFileURL(path.join(dir,"protected-role-plan.mjs")).href);
+ const sql=bindSourceGuard(m.purpose===action?admissionInstall(await readFile(path.join(dir,"install.sql"),"utf8")):admissionPublish(),m);
  require(sha(sql)===m.renderedSqlSha256,"RENDERED_SQL_DIGEST");
  await writeFile(path.join(env.RUNNER_TEMP,"native-admission.sql"),sql,{mode:0o600,flag:"wx"});
 }
@@ -131,10 +147,13 @@ async function run(mode){
   const result=await management(`select to_regclass('world_v2.season1_admission_operator_review') is not null as installed,
     to_regprocedure('public.get_season1_opening_review()') is not null as review_rpc,
     (select count(*) from world_v2.runtime_opening_admission)=0 as not_admitted,
+    (select count(*) from world_v2.runtime_opening_admission where authorization_kind='DUAL_ADMIN_NATIVE')=1 as native_admitted,
+    (select count(*) from world_v2.world_writer_lease)=0 as no_lease,
     exists(select from pg_constraint where conrelid='world_v2.runtime_opening_admission'::regclass and conname='season1_block_admission_until_review') as hold;`,true);
   const row=Array.isArray(result)?result[0]:null;
-  require(row?.installed===true&&row.review_rpc===true&&row.not_admitted===true&&row.hold===true,"INSTALL_READBACK");
-  console.log(JSON.stringify({status:"INSTALLED_AWAIT_DUAL_OPERATOR_READBACK",clockStarted:false}));
+  require(row?.installed===true&&row.review_rpc===true&&row.no_lease===true&&
+    (m.purpose===action?(row.not_admitted===true&&row.hold===true):(row.native_admitted===true&&row.hold===false)),"ADMISSION_READBACK");
+  console.log(JSON.stringify({status:m.purpose===action?"INSTALLED_AWAIT_DUAL_OPERATOR_READBACK":"ADMISSION_PUBLISHED_AWAIT_INDEPENDENT_READBACK",clockStarted:false}));
  }else throw Error("NATIVE_ADMISSION_MODE");
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)
