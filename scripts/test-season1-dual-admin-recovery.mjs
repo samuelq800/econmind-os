@@ -433,7 +433,9 @@ test(
           " set content=$1,chunk_sha256=$2 where kind='seed' and ordinal=0",
         [first, sha(first)],
       );
+      const finalStart = Date.now();
       await writer.query(final);
+      console.log("TEST_ONLY_LEAN_FINAL_MS", Date.now() - finalStart);
       const actual = (
         await writer.query(
           "select (select count(*)::int from world_v2.world_head) as heads,(select count(*)::int from world_v2.opening_seed) as seeds,(select count(*)::int from world_v2.opening_seed_simulation_source) as sources,(select encode(sha256(convert_to(canonical_payload,'UTF8')),'hex') from world_v2.opening_seed) as seed_sha,(select encode(sha256(convert_to(rows_jsonl,'UTF8')),'hex') from world_v2.opening_seed_simulation_source) as source_sha,(select authorization_manifest_sha256 from world_v2.opening_seed_simulation_source) as new_manifest,(select native_run_id::text from world_v2.opening_seed_simulation_source) as new_run,to_regclass($1) as stage",
