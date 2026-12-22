@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url';
 const {bindCSourceInstall,confirmation,reviewedC}=await import(pathToFileURL(process.env.OS_C_PLAN_MODULE).href);
 const {publish,sourceManifestSha,renderPublication,approvedPublicationPlan}=await import(pathToFileURL(process.env.OS_C_PUBLICATION_MODULE).href);
 const {canonical}=await import(new URL('./season1-dual-admin-atomic-import.mjs',pathToFileURL(process.env.OS_C_PUBLICATION_MODULE)).href);
+const {action:legacyAction,refs:legacyRefs,renderLegacySourcePlan}=await import(pathToFileURL(process.env.OS_LEGACY_PLAN_MODULE).href);
 const {RECOVERY}=await import(new URL('./season1-dual-admin-recovery.mjs',pathToFileURL(process.env.OS_C_PLAN_MODULE)).href);
 const {deriveOpeningCompactIndexes}=await import(pathToFileURL(process.env.FIXTURE_LEGACY_DERIVE_PATH).href);
 import { renderProtectedCSourceReview } from '../../database/proposals/helpers/wrap-reviewed-c-source.mjs';
@@ -455,10 +456,31 @@ try {
   }
   const readers=fs.readFileSync(process.env.FIXTURE_LEGACY_READERS,'utf8'),legacyGuard=fs.readFileSync(process.env.FIXTURE_LEGACY_GUARD,'utf8');
   assert.equal(hash(readers),'df8af432b87d3fccc40727123dd4db0332c663f24f88ee03b9156b7289f80132');assert.equal(hash(legacyGuard),'8992f7b93e9023c7af34c9a402c693222d4311d7be4e41d5b7f3109f6aacf5b7');
-  await admin.query(readers);await admin.query(legacyGuard);
-  await root.query('grant world_v2_social_source_owner to postgres with inherit false,set true');
-  await admin.query('set role world_v2_social_source_owner;create trigger aa_chunked_legacy_guard before insert on world_v2.social_operating_source_registration for each row execute function world_v2.guard_chunked_legacy_source_publication();reset role');
-  await root.query('grant world_v2_social_source_owner to postgres with inherit false,set false');
+  // The real A release installed all three deny-only preactivation
+  // triggers. Establish the exact old public bodies and ACL in this fixture.
+  await root.query('create role world_v2_postwar_projection_owner nologin');
+  await root.query('create table world_v2.postwar_office_projection_document(world_id text);alter table world_v2.postwar_office_projection_document owner to world_v2_postwar_projection_owner');
+  const fOriginal=fs.readFileSync(new URL('../../database/proposals/finance-budget-custody.sql',import.meta.url),'utf8');
+  await admin.query(definitions(fOriginal,'create table world_v2.finance_budget_policy_original(','alter table world_v2.finance_budget_policy_original'));
+  await root.query('alter table world_v2.finance_budget_policy_original owner to world_v2_finance_budget_source_owner;alter table world_v2.finance_budget_policy_revocation owner to world_v2_finance_budget_source_owner;revoke all on world_v2.finance_budget_policy_original,world_v2.finance_budget_policy_revocation from public');
+  for(const [src,name,args,owner,publisher] of [[fOriginal,'publish_finance_budget_policy','text,text,text,text,text,text','world_v2_finance_budget_source_owner','world_v2_finance_budget_source_publisher'],[socialSql,'register_social_operating_source','text,text','world_v2_social_source_owner','world_v2_social_source_publisher'],[socialSql,'register_social_operating_source_world','text','world_v2_social_source_owner','world_v2_social_source_publisher']]){
+   const a=src.indexOf('create function world_v2.'+name+'('),b=src.indexOf('$$',a),e=src.indexOf('$$;',b+2);assert.ok(a>=0&&b>a&&e>b);
+   await admin.query(src.slice(a,e+3));await root.query("alter function world_v2."+name+"("+args+") owner to "+owner+";revoke all on function world_v2."+name+"("+args+") from public;grant execute on function world_v2."+name+"("+args+") to "+publisher);
+  }
+  const preactivation=fs.readFileSync(process.env.FIXTURE_PREACTIVATION_SQL,'utf8');
+  await root.query(preactivation);await root.query('alter function world_v2.reject_unconverted_chunked_publication() owner to postgres');
+  const legacyManifest={schemaVersion:'season1-native-legacy-finance-social-v1',purpose:legacyAction,osCommit:'1'.repeat(40),worldCommit:'2'.repeat(40),reviewHead:legacyRefs[279],sourceNativeRunId:'10',sourceAuthorizationSha256:'1'.repeat(64),planSqlSha256:'5'.repeat(64),protection:'6'.repeat(64),expiresAt:new Date(Date.now()+300000).toISOString()};
+  const legacySql=await renderLegacySourcePlan(process.env.LEGACY_REVIEW_ROOT,legacyManifest);
+  await assert.rejects(admin.query(legacySql),/NATIVE_LEGACY_EXACT_A_H0_COMPACT_REQUIRED/);await admin.query('rollback');assert.deepEqual(await edges(),baseline);
+  const legacyTarget=(await admin.query("select encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(select oid::text from pg_database where datname=current_database()))::text,'UTF8')),'hex') target from pg_control_system()")).rows[0].target;
+  assert.equal(legacySql.split(RECOVERY.target).length,3);
+  const localLegacy=legacySql.replaceAll(RECOVERY.target,legacyTarget);
+  await admin.query(localLegacy);
+  const t=(await admin.query("select tgname,tgfoid::regprocedure::text f from pg_trigger where tgname like 'aa_chunked_%' order by tgname,tgrelid")).rows;
+  assert.equal(t.filter(x=>x.tgname==='aa_chunked_legacy_guard').length,2);
+  assert.equal(t.filter(x=>x.tgname==='aa_chunked_projection_preactivation_guard').length,1);
+  assert.equal(t.filter(x=>x.tgname==='aa_chunked_finance_policy_preactivation_guard'||x.tgname==='aa_chunked_social_registration_preactivation_guard').length,0);
+  console.log('TEST_ONLY_NATIVE_LEGACY_EXACT_A_COMPACT_PUBLIC_BODIES_TWO_ATOMIC_TRIGGER_REPLACEMENTS_PROJECTION_HOLD_PRESERVED_PASS');
   assert.deepEqual(await edges(),baseline);
   const target=(await admin.query("select encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(select oid::text from pg_database where datname=current_database()))::text,'UTF8')),'hex') target from pg_control_system()")).rows[0].target;
   assert.notEqual(target,RECOVERY.target);
@@ -466,6 +488,10 @@ try {
   const fixtureBound=(p)=>{const sql=bindCSourceInstall(wrapped,p);assert.equal(sql.split(RECOVERY.target).length,2);return sql.replace(RECOVERY.target,()=>target);};
   await assert.rejects(admin.query(fixtureBound(preview)),/NATIVE_C_SOURCE_EXACT_EXISTING_B_CAPACITY_REQUIRED/);await admin.query('rollback');
   assert.deepEqual(await edges(),baseline);
+  // A same-named but widened legacy function must not pass the C guard.
+  await admin.query('begin;grant execute on function world_v2.guard_chunked_legacy_source_publication() to anon');
+  await assert.rejects(admin.query(fixtureBound({...preview,capacityDigest:capDigest})),/NATIVE_C_SOURCE_FRESH_CATALOG_OR_GUARD_REQUIRED/);
+  await admin.query('rollback');assert.deepEqual(await edges(),baseline);
   await admin.query(fixtureBound({...preview,capacityDigest:capDigest}));
   console.log('TEST_ONLY_OS_C_BOUND_ACTUAL_A_B_LEGACY_GUARD_NATIVE_POSITIVE_POSTREADBACK_PASS');
   await social.query('set role world_v2_social_source_publisher');

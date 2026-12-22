@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {FIXED,canonical} from './season1-dual-admin-atomic-import.mjs';
 import {RECOVERY} from './season1-dual-admin-recovery.mjs';
+import {legacyActivationPredicate} from './season1-native-legacy-source-plan.mjs';
 import {validateCSourceInstallManifest,confirmation as install,reviewedC} from './season1-native-c-source-plan.mjs';
 export const publish='PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE';
 export const sourceManifestSha='646fd1a8288bec44cdcbb80ba5df544cc151e6eeb154cf259e48dde5e7379499';
@@ -63,7 +64,7 @@ function h0Guard(m){
  OR EXISTS(SELECT FROM world_v2.finance_budget_capacity_revocation r JOIN world_v2.finance_budget_capacity_original c USING(capacity_ref) WHERE c.world_id='${FIXED.worldId}')
  THEN RAISE EXCEPTION 'NATIVE_C_SOURCE_EXACT_EXISTING_B_CAPACITY_REQUIRED';END IF;
  -- Do not accept a partially installed or altered ACL.
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='world_v2.social_operating_source_registration'::regclass AND tgfoid=to_regprocedure('world_v2.guard_chunked_legacy_source_publication()') AND tgenabled='O')
+ IF NOT(${legacyActivationPredicate()})
  OR (SELECT count(*) FROM pg_proc WHERE oid IN (to_regprocedure('world_v2.publish_postwar_finance_source_bounded(text)'),to_regprocedure('world_v2.publish_postwar_social_source_bounded(text)')) AND prosecdef)<>2
  OR (SELECT proowner FROM pg_proc WHERE oid=to_regprocedure('world_v2.publish_postwar_finance_source_bounded(text)')) IS DISTINCT FROM 'world_v2_finance_budget_source_owner'::regrole
  OR (SELECT proowner FROM pg_proc WHERE oid=to_regprocedure('world_v2.publish_postwar_social_source_bounded(text)')) IS DISTINCT FROM 'world_v2_social_source_owner'::regrole

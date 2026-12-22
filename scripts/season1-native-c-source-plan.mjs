@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { FIXED, canonical } from "./season1-dual-admin-atomic-import.mjs";
 import { RECOVERY } from "./season1-dual-admin-recovery.mjs";
+import { legacyActivationPredicate } from "./season1-native-legacy-source-plan.mjs";
 
 export const confirmation = "INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE";
 export const reviewedC = Object.freeze({
@@ -67,9 +68,7 @@ export function bindCSourceInstall(sql,m,now=Date.now()){
  THEN RAISE EXCEPTION 'NATIVE_C_SOURCE_EXACT_EXISTING_B_CAPACITY_REQUIRED';END IF;
  -- Existing compact legacy forward guard must actually have been installed;
  -- never disable or replace it to activate the new bounded sources.
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='world_v2.social_operating_source_registration'::regclass
-   AND tgfoid=to_regprocedure('world_v2.guard_chunked_legacy_source_publication()') AND tgenabled='O')
- OR to_regprocedure('world_v2.read_opening_social_roster_v2(text,text)') IS NULL
+ IF NOT(${legacyActivationPredicate()})
  OR EXISTS(SELECT FROM world_v2.finance_budget_mixed_social_original WHERE world_id='${FIXED.worldId}')
  OR EXISTS(SELECT FROM world_v2.social_operating_source_registration WHERE world_id='${FIXED.worldId}')
  OR to_regprocedure('world_v2.publish_postwar_finance_source_bounded(text)') IS NOT NULL
