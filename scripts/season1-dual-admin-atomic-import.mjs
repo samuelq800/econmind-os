@@ -517,6 +517,42 @@ function leanRecoveryStatements({
       expected.push(`('${kind}',${ordinal},${part.length},'${sha(part)}')`);
     }
   need(expected.length === 62, "RECOVERY_EXPECTED_CHUNKS");
+  const seedBytes = bytes.find(([kind]) => kind === "seed")[1];
+  // Preserve UTF-8 exactly at arbitrary byte chunk boundaries. Move at most
+  // three leading bytes of a split codepoint from the previous piece into the
+  // next piece. The source bytes are fixed above; no lossy decoding/replacement.
+  const utf8Slices = [];
+  const decodedHash = createHash("sha256");
+  let previousTrim = 0;
+  for (
+    let offset = 0, ordinal = 0;
+    offset < seedBytes.length;
+    offset += chunkBytes, ordinal++
+  ) {
+    const end = Math.min(offset + chunkBytes, seedBytes.length);
+    let complete = end;
+    while (complete < seedBytes.length && (seedBytes[complete] & 0xc0) === 0x80)
+      complete--;
+    const trim = end - complete;
+    need(trim >= 0 && trim <= 3 && complete > offset, "RECOVERY_UTF8_BOUNDARY");
+    const carry = seedBytes.subarray(offset - previousTrim, offset);
+    const piece = Buffer.concat([carry, seedBytes.subarray(offset, complete)]);
+    const valid = Buffer.from(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(piece),
+      "utf8",
+    );
+    need(valid.equals(piece), "RECOVERY_UTF8_BYTES");
+    decodedHash.update(valid);
+    utf8Slices.push(`(${ordinal},'${carry.toString("hex")}',${trim})`);
+    previousTrim = trim;
+  }
+  need(
+    previousTrim === 0 &&
+      utf8Slices.length === RECOVERY.seedChunks &&
+      decodedHash.digest("hex") === RECOVERY.seedSha256,
+    "RECOVERY_UTF8_DIGEST",
+  );
+
   return `
   do $toast$ begin if exists(select from pg_settings where name='default_toast_compression' and 'lz4'=any(enumvals)) then perform set_config('default_toast_compression','lz4',true); end if; end $toast$;
   do $fixed_chunks$ begin
@@ -533,8 +569,8 @@ function leanRecoveryStatements({
   end $fixed_chunks$;
   insert into world_v2.world_head(world_id,world_version,event_sequence) values('${FIXED.worldId}',0,0);
   insert into world_v2.opening_seed(world_id,seed_id,opening_world_version,replay_binding,canonical_payload,seed_fingerprint,bootstrapped_at_real)
-  select '${FIXED.worldId}','${FIXED.seedId}',0,${quote(pack.replay)},convert_from(string_agg(content,''::bytea order by ordinal),'UTF8'),'${FIXED.seedFingerprint}',clock_timestamp()
-  from ${table} where kind='seed';
+  select '${FIXED.worldId}','${FIXED.seedId}',0,${quote(pack.replay)},string_agg(convert_from(decode(u.carry_hex,'hex')||substring(s.content from 1 for octet_length(s.content)-u.trim),'UTF8'),'' order by s.ordinal),'${FIXED.seedFingerprint}',clock_timestamp()
+  from ${table} s join (values ${utf8Slices.join(",")}) u(ordinal,carry_hex,trim) using(ordinal) where s.kind='seed';
   insert into world_v2.opening_seed_simulation_source(world_id,seed_fingerprint,authorization_reference,release_manifest_sha256,authorization_manifest_sha256,target_sha256,native_run_id,approval_actor_id,reviewed_os_commit,rows_jsonl)
   select '${FIXED.worldId}','${FIXED.seedFingerprint}','${batch}','${manifest.releaseManifestSha256}','${id}','${manifest.target}',${os.run.id},${FIXED.reviewerId},'${manifest.osCommit}',convert_from(string_agg(content,''::bytea order by ordinal),'UTF8')
   from ${table} where kind='jsonl';
