@@ -79,6 +79,19 @@ async function nativeContext(execute, recover) {
     ]);
     context.history = { run, approvals, jobs };
     verifyRecoveryHistory(context.history);
+    const priorRoute =
+      prefix + "/actions/runs/" + RECOVERY.failedLeanPredecessorRunId;
+    const [priorRun, priorApprovals, priorJobs] = await Promise.all([
+      get(priorRoute),
+      get(priorRoute + "/approvals"),
+      get(priorRoute + "/attempts/1/jobs?per_page=100"),
+    ]);
+    context.history.predecessor = {
+      run: priorRun,
+      approvals: priorApprovals,
+      jobs: priorJobs,
+    };
+    verifyRecoveryHistory(context.history.predecessor, true);
   }
   return context;
 }

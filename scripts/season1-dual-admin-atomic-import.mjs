@@ -241,6 +241,12 @@ export function buildManifest({
           recoveryJobId: RECOVERY.oldJobId,
           recoveryLockSha256: sha(recoveryLockSql),
           recoveryStageGuardSha256: sha(recoveryStageGuardSql),
+          recoveryFailedPredecessorRunId: RECOVERY.failedLeanPredecessorRunId,
+          recoveryFailedPredecessorJobId: RECOVERY.failedLeanPredecessorJobId,
+          recoveryFailedPredecessorCommit: RECOVERY.failedLeanPredecessorCommit,
+          recoveryFailedPredecessorManifest:
+            RECOVERY.failedLeanPredecessorManifest,
+          recoveryLeanSqlSha256: sha(leanRecoveryStatements.toString()),
         }
       : {}),
   };
@@ -483,6 +489,62 @@ export async function independentVerify({
  * payloads, writes H0+490 atomically, and removes the staging table.
  * Build only after real native approval. Never send a chunk or final SQL from
  * a fixture or from an unverified run. No retry of the final commit on loss. */
+// Only recovery uses this path: independently compute complete ordered chunk
+// digests from the pinned package; validate every stored byte in the same
+// transaction before the direct INSERT. No 125MB PL/pgSQL variable or JSON parse.
+function leanRecoveryStatements({
+  table,
+  bytes,
+  chunkBytes,
+  pack,
+  stageManifest,
+  batch,
+  manifest,
+  id,
+  os,
+  expiry,
+}) {
+  need(sha(pack.replay) === RECOVERY.replaySha256, "RECOVERY_REPLAY");
+  const quote = (s) => "'" + s.replaceAll("'", "''") + "'";
+  const expected = [];
+  for (const [kind, value] of bytes)
+    for (
+      let offset = 0, ordinal = 0;
+      offset < value.length;
+      offset += chunkBytes, ordinal++
+    ) {
+      const part = value.subarray(offset, offset + chunkBytes);
+      expected.push(`('${kind}',${ordinal},${part.length},'${sha(part)}')`);
+    }
+  need(expected.length === 62, "RECOVERY_EXPECTED_CHUNKS");
+  return `
+  do $toast$ begin if exists(select from pg_settings where name='default_toast_compression' and 'lz4'=any(enumvals)) then perform set_config('default_toast_compression','lz4',true); end if; end $toast$;
+  do $fixed_chunks$ begin
+  if exists(
+    select from (values ${expected.join(",")}) e(kind,ordinal,length,digest)
+      full join ${table} s using(kind,ordinal)
+    where e.kind is null or s.kind is null
+       or s.manifest_sha256 is distinct from '${stageManifest}'
+       or octet_length(s.content) is distinct from e.length
+       or s.chunk_sha256 is distinct from e.digest
+       or encode(sha256(s.content),'hex') is distinct from e.digest
+  ) then raise exception 'SEASON1_DUAL_ADMIN_STAGE_DIGEST'; end if;
+  if clock_timestamp()>='${expiry}'::timestamptz then raise exception 'SEASON1_DUAL_ADMIN_EXPIRED'; end if;
+  end $fixed_chunks$;
+  insert into world_v2.world_head(world_id,world_version,event_sequence) values('${FIXED.worldId}',0,0);
+  insert into world_v2.opening_seed(world_id,seed_id,opening_world_version,replay_binding,canonical_payload,seed_fingerprint,bootstrapped_at_real)
+  select '${FIXED.worldId}','${FIXED.seedId}',0,${quote(pack.replay)},convert_from(string_agg(content,''::bytea order by ordinal),'UTF8'),'${FIXED.seedFingerprint}',clock_timestamp()
+  from ${table} where kind='seed';
+  insert into world_v2.opening_seed_simulation_source(world_id,seed_fingerprint,authorization_reference,release_manifest_sha256,authorization_manifest_sha256,target_sha256,native_run_id,approval_actor_id,reviewed_os_commit,rows_jsonl)
+  select '${FIXED.worldId}','${FIXED.seedFingerprint}','${batch}','${manifest.releaseManifestSha256}','${id}','${manifest.target}',${os.run.id},${FIXED.reviewerId},'${manifest.osCommit}',convert_from(string_agg(content,''::bytea order by ordinal),'UTF8')
+  from ${table} where kind='jsonl';
+  do $lean_commit$ begin
+  if not exists(select from world_v2.opening_seed_simulation_source where authorization_reference='${batch}' and encode(sha256(convert_to(rows_jsonl,'UTF8')),'hex')='${FIXED.data}')
+  or not exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and opening_world_version=0 and replay_binding=${quote(pack.replay)} and octet_length(canonical_payload)=125315740)
+  or clock_timestamp()>='${expiry}'::timestamptz then raise exception 'SEASON1_DUAL_ADMIN_ATOMIC_CHECK'; end if;
+  end $lean_commit$;`;
+}
+
 export function createManagedStagePlan({
   rawSeed,
   conversion,
@@ -500,6 +562,7 @@ export function createManagedStagePlan({
   if (recover) {
     need(chunkBytes === 2 * 1024 * 1024, "RECOVERY_CHUNK_SIZE");
     verifyRecoveryHistory(history ?? {});
+    verifyRecoveryHistory(history?.predecessor ?? {}, true);
   }
   need(
     sha(profileSql) === FIXED.profile &&
@@ -604,7 +667,15 @@ export function createManagedStagePlan({
         };
       }
   }
-  const final = `begin isolation level serializable; set local search_path=pg_catalog,pg_temp; set local lock_timeout='15s'; set local statement_timeout='120s';
+  const final = recover
+    ? `begin isolation level serializable; set local search_path=pg_catalog,pg_temp; set local lock_timeout='15s'; set local statement_timeout='120s';
+ ${recoveryLockSql} lock table ${table} in access exclusive mode;
+ ${recoveryStageGuardSql}
+ ${authority}
+ ${atomicImportSql}
+ ${leanRecoveryStatements({ table, bytes, chunkBytes, pack, stageManifest, batch, manifest, id, os, expiry })}
+ drop table ${table}; commit;`
+    : `begin isolation level serializable; set local search_path=pg_catalog,pg_temp; set local lock_timeout='15s'; set local statement_timeout='120s';
  ${recover ? recoveryLockSql : lockSql + ";"} lock table ${table} in access exclusive mode;
  ${recover ? recoveryStageGuardSql : ""}
  ${authority}
@@ -668,7 +739,7 @@ export function managedReadbackSql({ manifest, profileSql }) {
  'receipt',(select to_jsonb(r) from world_v2.read_season1_simulation_receipt('${FIXED.worldId}') r),
  'provenance',exists(select from world_v2.opening_seed_simulation_source where authorization_reference='${batch}' and authorization_manifest_sha256='${id}' and reviewed_os_commit='${manifest.osCommit}' and approval_actor_id=${FIXED.reviewerId} and native_run_id>0),
  'hold',exists(select from pg_constraint where conrelid='world_v2.runtime_opening_admission'::regclass and conname='season1_block_admission_until_review' and convalidated and conislocal and pg_get_expr(conbin,conrelid)='(world_id <> ''WORLD_POSTWAR_GCU_OPENING_20261029_V1''::text)'),
- 'h0',(select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and 'sha256:'||encode(sha256(convert_to(E'SHA-256\\n'||canonical_payload,'UTF8')),'hex')='${FIXED.seedFingerprint}' and opening_world_version=0 and replay_binding=(canonical_payload::json->'replayBinding')::text),
+ 'h0',(select count(*) from world_v2.world_head)=1 and (select count(*) from world_v2.opening_seed)=1 and exists(select from world_v2.opening_seed where world_id='${FIXED.worldId}' and seed_id='${FIXED.seedId}' and seed_fingerprint='${FIXED.seedFingerprint}' and encode(sha256(convert_to(canonical_payload,'UTF8')),'hex')='${RECOVERY.seedSha256}' and opening_world_version=0 and encode(sha256(convert_to(replay_binding,'UTF8')),'hex')='${RECOVERY.replaySha256}'),
  'idle',(${activityTables
    .filter((t) => !["world_head", "opening_seed"].includes(t))
    .map((t) => "not exists(select from world_v2." + t + ")")
