@@ -1,0 +1,89 @@
+name: Native C source plan review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/native-c-source-plan-review.yml'
+      - 'scripts/season1-native-c-source-plan.mjs'
+      - 'scripts/test-season1-native-c-source-plan.mjs'
+      - 'scripts/test-season1-native-c-target-fixture.mjs'
+permissions:
+  contents: read
+jobs:
+  exact-source-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c8d8258f77358522be0459102a3cff11cae3e9cc
+          path: world-reviewed-c
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+      - name: Exact public reviewed source guard plan; no production credentials
+        env:
+          WORLD_C_REVIEW_ROOT: ${{ github.workspace }}/world-reviewed-c
+        run: node scripts/test-season1-native-c-source-plan.mjs
+  native-disposable-target-refusal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c8d8258f77358522be0459102a3cff11cae3e9cc
+          path: world-reviewed-c
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+      - run: pnpm install --frozen-lockfile
+        working-directory: world-reviewed-c
+      - run: pnpm --filter @econmind/core build
+        working-directory: world-reviewed-c
+      - name: Exact A, B and C source derivation
+        shell: bash
+        working-directory: world-reviewed-c
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/c-target-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/c-target-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/c-target-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/c-target-child.json"
+          FIN_SOC_FIXTURE_CHILD_SEED="$RUNNER_TEMP/c-target-child.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/c-target-countries.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-finance-social-chunked-publications.mjs
+          base='https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/3179a849335dcfdfb87f32ac6f7a249433b719ae/database/proposals/season1-native-dual-admission'
+          curl --fail --silent --show-error --location --retry 3 "$base/capacity-capsule.sql" -o "$RUNNER_TEMP/b-capacity-capsule.sql"
+          curl --fail --silent --show-error --location --retry 3 "$base/build-capacity-capsules.py" -o "$RUNNER_TEMP/b-build-capacity-capsules.py"
+          echo "b238240f9e5620e019830f1bbcd2f0d5bd3bd11bb12c6e3e71ec754cd835f0cb  $RUNNER_TEMP/b-capacity-capsule.sql" | sha256sum -c
+          echo "84cb50e17b75c9aaef56d1bd298158149117960b7d10f68023a158cf2df3975b  $RUNNER_TEMP/b-build-capacity-capsules.py" | sha256sum -c
+          python3 "$RUNNER_TEMP/b-build-capacity-capsules.py" "$RUNNER_TEMP/c-target-opening.zip" "$RUNNER_TEMP/b-capacity-capsules.json"
+      - name: Native exact target refusal before C DDL in disposable PG17
+        shell: bash
+        working-directory: world-reviewed-c
+        run: |
+          set -euo pipefail
+          container=c-target-guard-fixture
+          docker run --rm -d --name "$container" --network host \
+            -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres \
+            -e POSTGRES_PASSWORD=disposable-finance-social-fixture \
+            -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 \
+            -c cluster_name=econmind_protected_c_target_guard_disposable \
+            -c listen_addresses=127.0.0.1 -p 55510
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55510 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          cp "${GITHUB_WORKSPACE}/scripts/test-season1-native-c-target-fixture.mjs" tests/support/os-c-target-fixture.mjs
+          FIXTURE_PORT=55510 OS_C_PLAN_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-c-source-plan.mjs" B_CAPSULE_SOURCE_FILE="$RUNNER_TEMP/b-capacity-capsule.sql" B_CAPSULES_FILE="$RUNNER_TEMP/b-capacity-capsules.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/c-target-countries.json" node tests/support/os-c-target-fixture.mjs
