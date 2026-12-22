@@ -518,7 +518,7 @@ function leanRecoveryStatements({
     }
   need(expected.length === 62, "RECOVERY_EXPECTED_CHUNKS");
   return `
-  set local default_toast_compression='lz4';
+  do $toast$ begin if exists(select from pg_settings where name='default_toast_compression' and 'lz4'=any(enumvals)) then perform set_config('default_toast_compression','lz4',true); end if; end $toast$;
   do $fixed_chunks$ begin
   if exists(
     select from (values ${expected.join(",")}) e(kind,ordinal,length,digest)
