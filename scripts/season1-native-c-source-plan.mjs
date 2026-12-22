@@ -30,15 +30,16 @@ export function validateCSourceInstallManifest(m,now=Date.now()){
 }
 
 const marker="GRANT CREATE ON SCHEMA world_v2 TO world_v2_social_source_owner;\n";
+const restoreMarker="REVOKE CREATE ON SCHEMA world_v2 FROM world_v2_finance_budget_source_owner;\n";
 export function bindCSourceInstall(sql,m,now=Date.now()){
   validateCSourceInstallManifest(m,now);
-  required(typeof sql==="string"&&sha(sql)===m.wrappedSqlSha256&&sql.startsWith("BEGIN;\n")&&sql.endsWith("COMMIT;")&&sql.split(marker).length===2,"EXACT_REVIEWED_WRAPPED_SOURCE_REQUIRED");
+  required(typeof sql==="string"&&sha(sql)===m.wrappedSqlSha256&&sql.startsWith("BEGIN;\n")&&sql.endsWith("COMMIT;")&&sql.split(marker).length===2&&sql.split(restoreMarker).length===2,"EXACT_REVIEWED_WRAPPED_SOURCE_REQUIRED");
   // The reviewed #280 wrapper has already established two exact, temporary
   // owner edges at this anchor; the guard below needs no new raw grant.
   const guard=`SET LOCAL search_path=pg_catalog,pg_temp;
  LOCK TABLE world_v2.world_head IN SHARE ROW EXCLUSIVE MODE;
  DO $actual_source$ BEGIN
- IF session_user<>'postgres' OR current_user<>session_user
+ IF session_user<>'postgres' OR current_user<>session_user OR current_setting('transaction_isolation') IS DISTINCT FROM 'read committed'
  OR NOT EXISTS(SELECT FROM pg_control_system() WHERE NOT pg_is_in_recovery() AND inet_server_addr() IS NOT NULL
    AND encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(select oid::text from pg_database where datname=current_database()))::text,'UTF8')),'hex')='${RECOVERY.target}')
  OR NOT EXISTS(SELECT FROM world_v2.runtime_opening_admission a JOIN world_v2.opening_seed_simulation_source s USING(world_id)
@@ -50,7 +51,7 @@ export function bindCSourceInstall(sql,m,now=Date.now()){
  AND s.native_run_id=${m.sourceNativeRunId} AND s.authorization_manifest_sha256='${m.sourceAuthorizationSha256}'
  AND m.native_run_id=s.native_run_id AND m.authorization_manifest_sha256=s.authorization_manifest_sha256 AND m.canonical_sha256='fda043f64940ef8429ac98cc04c5f803fa5e93b84475509e43e8311cf06493f4' AND m.chunk_count=60 AND m.canonical_bytes=125315740
  AND h.world_version=0 AND h.event_sequence=0 AND encode(sha256(convert_to(s.rows_jsonl,'UTF8')),'hex')='${FIXED.data}'
- AND q.seed_id=a.seed_id AND q.seed_fingerprint=a.seed_fingerprint AND q.replay_binding=a.replay_binding AND q.model_version=a.model_version
+ AND q.seed_id=a.seed_id AND q.seed_fingerprint=a.seed_fingerprint AND q.replay_binding=a.replay_binding AND q.model_version=a.model_version AND q.authorization_kind=a.authorization_kind
  AND a.admitted_at_real>=q.valid_from AND a.admitted_at_real<q.valid_until
  AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation r WHERE r.authorization_id=q.authorization_id))
  OR EXISTS(SELECT FROM world_v2.world_writer_lease WHERE world_id='${FIXED.worldId}')
@@ -76,7 +77,26 @@ export function bindCSourceInstall(sql,m,now=Date.now()){
  THEN RAISE EXCEPTION 'NATIVE_C_SOURCE_FRESH_CATALOG_OR_GUARD_REQUIRED';END IF;
  END $actual_source$;
 `;
-  return sql.replace(marker,()=>marker+guard);
+  const after=`DO $actual_c_readback$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM world_v2.finance_budget_capacity_original c WHERE c.world_id='${FIXED.worldId}' GROUP BY c.world_id
+ HAVING count(*)=70 AND array_agg(c.country_id ORDER BY c.country_id)=ARRAY(SELECT 'COUNTRY_'||lpad(i::text,2,'0') FROM generate_series(1,70)i)
+ AND bool_and(c.admission_ref='${m.admissionRef}' AND c.seed_fingerprint='${FIXED.seedFingerprint}' AND c.source_sha256=encode(sha256(convert_to(c.source_text,'UTF8')),'hex'))
+ AND encode(sha256(convert_to(jsonb_agg(jsonb_build_array(c.country_id,c.source_sha256) ORDER BY c.country_id)::text,'UTF8')),'hex')='${m.capacityDigest}')
+ OR EXISTS(SELECT FROM world_v2.finance_budget_mixed_social_original WHERE world_id='${FIXED.worldId}')
+ OR EXISTS(SELECT FROM world_v2.social_operating_source_registration WHERE world_id='${FIXED.worldId}')
+ OR (SELECT count(*) FROM pg_proc WHERE oid IN ('world_v2.publish_postwar_finance_source_bounded(text)'::regprocedure,'world_v2.publish_postwar_social_source_bounded(text)'::regprocedure) AND prosecdef)<>2
+ OR (SELECT proowner FROM pg_proc WHERE oid='world_v2.publish_postwar_finance_source_bounded(text)'::regprocedure) IS DISTINCT FROM 'world_v2_finance_budget_source_owner'::regrole
+ OR (SELECT proowner FROM pg_proc WHERE oid='world_v2.publish_postwar_social_source_bounded(text)'::regprocedure) IS DISTINCT FROM 'world_v2_social_source_owner'::regrole
+ OR NOT has_function_privilege('world_v2_finance_budget_source_publisher','world_v2.publish_postwar_finance_source_bounded(text)','EXECUTE')
+ OR NOT has_function_privilege('world_v2_social_source_publisher','world_v2.publish_postwar_social_source_bounded(text)','EXECUTE')
+ OR has_function_privilege('world_v2_finance_budget_source_reader','world_v2.publish_postwar_finance_source_bounded(text)','EXECUTE')
+ OR has_function_privilege('world_v2_social_source_reader','world_v2.publish_postwar_social_source_bounded(text)','EXECUTE')
+ OR has_function_privilege('anon','world_v2.publish_postwar_finance_source_bounded(text)','EXECUTE')
+ OR has_function_privilege('authenticated','world_v2.publish_postwar_social_source_bounded(text)','EXECUTE')
+ THEN RAISE EXCEPTION 'NATIVE_C_SOURCE_EXACT_INSTALL_READBACK_REQUIRED';END IF;
+ END $actual_c_readback$;
+`;
+  return sql.replace(/^BEGIN;/,'BEGIN ISOLATION LEVEL READ COMMITTED;').replace(marker,()=>marker+guard).replace(restoreMarker,()=>after+restoreMarker);
 }
 export function readCSourceInstallManifest(raw,digest,now=Date.now()){
  const m=validateCSourceInstallManifest(JSON.parse(raw),now);
