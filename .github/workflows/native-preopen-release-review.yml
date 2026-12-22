@@ -7,12 +7,13 @@ on:
       - '.github/workflows/release-world-v2-schema.yml'
       - 'scripts/season1-native-preopen-release.mjs'
       - 'scripts/test-season1-native-preopen-release.mjs'
+      - 'scripts/test-season1-native-preopen-pg17.mjs'
 permissions:
   contents: read
 jobs:
   source-review:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,3 +30,37 @@ jobs:
           echo "b7af2d0822516242e8f0b252725172fffc3a8dd50e83274a7115040fd958a594  $RUNNER_TEMP/preopen-base.sql" | sha256sum -c
           echo "24797efb935bb623a7a2f57b0b7ba6562f70b8008c63dd2bf979e0c69a7b5438  $RUNNER_TEMP/preopen-bridge.sql" | sha256sum -c
           PREOPEN_BASE_SQL="$RUNNER_TEMP/preopen-base.sql" PREOPEN_BRIDGE_SQL="$RUNNER_TEMP/preopen-bridge.sql" node --test scripts/test-season1-native-preopen-release.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+      - name: Actual rendered guard, original owner ACL and protected bridge fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          os="$GITHUB_WORKSPACE"
+          src="$RUNNER_TEMP/world-preopen-review"
+          commit=03f7f0d37150c36f550eaabb09a28403a288f84a
+          git init "$src"
+          git -C "$src" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$src" fetch --depth=1 origin "$commit"
+          git -C "$src" checkout --detach FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = "$commit"
+          ( cd "$src" && pnpm install --frozen-lockfile )
+          cp "$os/scripts/test-season1-native-preopen-pg17.mjs" "$src/tests/support/native-preopen-owner-render-pg17.mjs"
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-490-Production-Import.zip' -o "$RUNNER_TEMP/preopen-release.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/preopen-release.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/preopen-release.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/preopen-fixture.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/preopen-fixture.jsonl" | sha256sum -c
+          container=native-preopen-owner-guard-fixture
+          docker run --rm -d --name "$container" --network host \
+            -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres \
+            -e POSTGRES_PASSWORD=isolated-fixture-password-lease-only \
+            -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 \
+            -c cluster_name=econmind_preopen_disposable_fixture \
+            -c listen_addresses=127.0.0.1 -p 55484
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55484 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          NATIVE_PREOPEN_RENDERER_PATH="$os/scripts/season1-native-preopen-release.mjs" CONTINUOUS_PREOPEN_BRIDGE_TEST=1 PREOPEN_FIXTURE_JSONL="$RUNNER_TEMP/preopen-fixture.jsonl" FIXTURE_PORT=55484 node "$src/tests/support/native-preopen-owner-render-pg17.mjs"
