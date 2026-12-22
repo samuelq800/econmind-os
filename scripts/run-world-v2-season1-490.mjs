@@ -1,4 +1,5 @@
 /** The protected OS release path. Fixed inputs and RPCs only. */
+import { guardSeason1DualControl } from "./season1-dual-control.mjs";
 import {
   season1ObserverStage0,
   runObserverStage0,
@@ -441,6 +442,28 @@ export async function runSeason1ReleaseCli({
   writeReceipt = (value) => process.stdout.write(value),
 } = {}) {
   const [mode, operation] = args;
+  const forward =
+    operation === "import" &&
+    bindVerifiedWorldSource(
+      forward490ImportRegistration,
+      season1Forward490WorldSource,
+    );
+  // Only source enrollment can select this supplemental veto. It cannot
+  // produce a protected-job output, release credential or write request.
+  if (mode === "preflight" || mode === "execute") {
+    const registration =
+      operation === "provision-h0-observer"
+        ? observerStage0?.registration
+        : forward;
+    if (registration && Object.hasOwn(registration, "dualControl"))
+      return guardSeason1DualControl({
+        registration,
+        operation,
+        mode,
+        env,
+        createProvider,
+      });
+  }
   if (operation === "provision-h0-observer") {
     if (args.length === 2 && ["preflight", "execute"].includes(mode)) {
       return runObserverStage0({
@@ -464,12 +487,6 @@ export async function runSeason1ReleaseCli({
   const h0 = operation === "initialize-h0";
   const enrollH0 = operation === "enroll-h0";
   const managed = operation === "install" ? forwardRelease : null;
-  const forward =
-    operation === "import" &&
-    bindVerifiedWorldSource(
-      forward490ImportRegistration,
-      season1Forward490WorldSource,
-    );
   const registered = enrollH0
     ? h0EnrollmentRelease?.registration
     : h0
