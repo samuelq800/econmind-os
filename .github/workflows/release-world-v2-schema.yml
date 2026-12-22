@@ -260,6 +260,7 @@ jobs:
       - name: Retrieve immutable World source and approved public archive
         env:
           SEASON1_NATIVE_FINANCE_MANIFEST: ${{ inputs.season1_native_finance_manifest }}
+          FINANCE_CONFIRMATION: ${{ inputs.confirmation }}
         shell: bash
         run: |
           set -euo pipefail
@@ -269,7 +270,7 @@ jobs:
           git -C "$RUNNER_TEMP/world-native-finance" fetch --depth=1 origin "$commit"
           git -C "$RUNNER_TEMP/world-native-finance" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/world-native-finance" rev-parse HEAD)" = "$commit"
-          if test "${{ inputs.confirmation }}" = PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY; then
+          if test "$FINANCE_CONFIRMATION" = PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY; then
             curl --fail --silent --show-error --location "https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip" -o "$RUNNER_TEMP/world-finance-opening.zip"
             printf '%s  %s\n' 2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72 "$RUNNER_TEMP/world-finance-opening.zip" | sha256sum --check --status
           fi
