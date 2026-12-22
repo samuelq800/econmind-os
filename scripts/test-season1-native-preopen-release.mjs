@@ -19,7 +19,13 @@ test("actual exact original source plus bridge before temporary role revoke",()=
  assert.ok(bridgeAt>=0&&bridgeAt<revoke&&result.indexOf("NATIVE_PREOPEN_UNEXPECTED_AUTHORITY")<revoke);
  assert.equal(result.split(bridge).length,2);
  assert.equal([...result.matchAll(/^commit;$/gmu)].length,1);
- assert.equal([...result.matchAll(/^begin;$/gmu)].length,1);
+ assert.equal([...result.matchAll(/^BEGIN ISOLATION LEVEL READ COMMITTED;$/gmu)].length,1);
+ const a=result.indexOf('set local role world_v2_admission_owner;');
+ const f=result.indexOf('set local role world_v2_finance_budget_source_owner;');
+ const ad=result.indexOf('NATIVE_PREOPEN_ACTIVE_ADMISSION_REQUIRED'),fin=result.indexOf('NATIVE_PREOPEN_EXACT_FINANCE_REQUIRED');
+ assert.ok(a<ad&&ad<result.indexOf('reset role;',a)&&f<fin&&fin<result.indexOf('reset role;',f));
+ assert.ok(!result.slice(0,a).includes('FROM world_v2.runtime_admission_publication_permit p'));
+ assert.ok(!result.slice(0,f).includes('FROM world_v2.finance_budget_capacity_original c WHERE c.world_id'));
  assert.throws(()=>renderPreopenInstall(base+"\n-- changed",bridge,m),/NATIVE_PREOPEN_SOURCE_BYTES/);
  assert.throws(()=>renderPreopenInstall(base,bridge+"\n-- changed",m),/NATIVE_PREOPEN_SOURCE_BYTES/);
 });
