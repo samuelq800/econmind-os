@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import pg from 'pg';
 import {pathToFileURL} from 'node:url';
 const {bindCSourceInstall,confirmation,reviewedC}=await import(pathToFileURL(process.env.OS_C_PLAN_MODULE).href);
+const {RECOVERY}=await import(new URL('./season1-dual-admin-recovery.mjs',pathToFileURL(process.env.OS_C_PLAN_MODULE)).href);
+const {deriveOpeningCompactIndexes}=await import(pathToFileURL(process.env.FIXTURE_LEGACY_DERIVE_PATH).href);
 import { renderProtectedCSourceReview } from '../../database/proposals/helpers/wrap-reviewed-c-source.mjs';
 import { renderFinanceSocialCapacityCompatible } from '../../database/proposals/helpers/render-finance-social-capacity-compatible.mjs';
 import { renderPostwarFinanceSocialChunked } from '../../database/proposals/helpers/render-postwar-finance-social-chunked.mjs';
@@ -82,9 +84,9 @@ try {
  create table world_v2.world_head(world_id text primary key,world_version bigint,event_sequence bigint);
  create table world_v2.opening_seed(world_id text primary key,seed_id text,seed_fingerprint text,payload_storage text,canonical_payload text,replay_binding text,opening_world_version bigint,unique(world_id,seed_fingerprint));
  create table world_v2.opening_seed_payload_manifest(world_id text,seed_fingerprint text,canonical_sha256 text,replay_sha256 text,canonical_bytes bigint,chunk_count int,authorization_manifest_sha256 text,release_manifest_sha256 text,native_run_id bigint);
- create table world_v2.opening_seed_simulation_source(world_id text,seed_fingerprint text,authorization_manifest_sha256 text,release_manifest_sha256 text,native_run_id bigint);
- create table world_v2.runtime_opening_admission(world_id text primary key,admission_ref text unique,seed_id text,seed_fingerprint text,model_version text,replay_binding text,admitted_at_real timestamptz);
- create table world_v2.runtime_admission_publication_permit(authorization_id text primary key,authorization_sha256 text,world_id text,seed_id text,seed_fingerprint text,model_version text,replay_binding text,source_bundle_sha256 text,valid_from timestamptz,valid_until timestamptz);
+ create table world_v2.opening_seed_simulation_source(world_id text,seed_fingerprint text,authorization_manifest_sha256 text,release_manifest_sha256 text,native_run_id bigint,rows_jsonl text);
+ create table world_v2.runtime_opening_admission(world_id text primary key,admission_ref text unique,seed_id text,seed_fingerprint text,model_version text,replay_binding text,admitted_at_real timestamptz,authorization_kind text);
+ create table world_v2.runtime_admission_publication_permit(authorization_id text primary key,authorization_sha256 text,world_id text,seed_id text,seed_fingerprint text,model_version text,replay_binding text,source_bundle_sha256 text,valid_from timestamptz,valid_until timestamptz,authorization_kind text);
  create table world_v2.runtime_admission_publication_revocation(authorization_id text);
  create function world_v2.reject_authoritative_history_mutation() returns trigger language plpgsql as $$begin raise exception 'immutable fixture' using errcode='55000';end$$;
  create trigger opening_seed_is_immutable before update or delete on world_v2.opening_seed for each row execute function world_v2.reject_authoritative_history_mutation();
@@ -220,16 +222,18 @@ try {
     "insert into world_v2.opening_seed values($1,$2,$3,'CHUNKED',null,$4,0)",
     [world, seed, fp, replay],
   );
+  const actual490=fs.readFileSync(process.env.FIXTURE_490_FILE,'utf8');
+  assert.equal(hash(actual490),'8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee');
   await admin.query(
-    'insert into world_v2.opening_seed_simulation_source values($1,$2,$3,$4,10)',
-    [world, fp, a, rel],
+    'insert into world_v2.opening_seed_simulation_source values($1,$2,$3,$4,10,$5)',
+    [world, fp, a, rel, actual490],
   );
   await admin.query(
-    "insert into world_v2.runtime_opening_admission values($1,$2,$3,$4,'world-v2-foundation-1',$5,clock_timestamp())",
+    "insert into world_v2.runtime_opening_admission values($1,$2,$3,$4,'world-v2-foundation-1',$5,clock_timestamp(),'DUAL_ADMIN_NATIVE')",
     [world, permit, seed, fp, replay],
   );
   await admin.query(
-    "insert into world_v2.runtime_admission_publication_permit values('TEST_AUTH',$1,$2,$3,$4,'world-v2-foundation-1',$5,$6,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour')",
+    "insert into world_v2.runtime_admission_publication_permit values('TEST_AUTH',$1,$2,$3,$4,'world-v2-foundation-1',$5,$6,clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour','DUAL_ADMIN_NATIVE')",
     [pn, world, seed, fp, replay, bundle],
   );
   const source = fs.readFileSync(
@@ -420,9 +424,7 @@ try {
   // Exact source-bound OS guard must refuse a disposable target before any
   // source function DDL, even with the correct source owner graph.
   await root.query('grant execute on function pg_control_system() to postgres');
-  await admin.query(`alter table world_v2.opening_seed_simulation_source add column rows_jsonl text;
-  alter table world_v2.runtime_opening_admission add column authorization_kind text;
-  create table if not exists world_v2.world_writer_lease(world_id text);
+  await admin.query(`create table if not exists world_v2.world_writer_lease(world_id text);
   create table if not exists world_v2.command_submission(world_id text);
   create table if not exists world_v2.authoritative_event(world_id text);
   create table if not exists world_v2.runtime_read_seat(world_id text);`);
@@ -433,7 +435,38 @@ try {
   assert.deepEqual(await edges(),baseline);
   assert.equal((await admin.query("select to_regprocedure('world_v2.publish_postwar_finance_source_bounded(text)') is null absent")).rows[0].absent,true);
   console.log('TEST_ONLY_OS_C_BOUND_PRODUCTION_TARGET_REFUSES_DISPOSABLE_ROLLBACK_GRAPH_NO_SOURCE_DDL_PASS');
-  await admin.query(wrapped);
+  // Positive fixture-only validation: use actual A raw490 and compact
+  // originals, exact legacy guard, exact B 70 rows. Replace the single
+  // production target literal only in this disposable native fixture;
+  // there is no production code override.
+  await admin.query('alter table world_v2.opening_seed_payload_manifest add unique(world_id)');
+  await admin.query(fs.readFileSync(new URL('../../database/proposals/chunked-opening-compact-indexes.sql',import.meta.url),'utf8'));
+  const seedOriginal=JSON.parse(fs.readFileSync(process.env.FIXTURE_CHILD_SEED,'utf8'));
+  const {fingerprint:actualFp,...seedIntent}=seedOriginal;
+  assert.equal(actualFp,fp);
+  const derivedIndexes=deriveOpeningCompactIndexes({seed:JSON.stringify(seedIntent),replay:JSON.stringify(seedOriginal.replayBinding)},{canonicalSha256:digest,replaySha256:replaySha,seedFingerprint:fp,countryCount:70});
+  for(const [kind,field] of [['FINANCE_COUNTRY_IDENTITY','finance'],['SOCIAL_REGISTRATION','social'],['INVENTORY_BATCH_IDS','inventory']]){
+    const raw=derivedIndexes.derivatives[field],v=JSON.parse(raw);
+    const rows=field==='finance'?v.countries.map(x=>[x.countryId,x.governmentEntityId,x.currency]):field==='social'?v.countryIds.map(x=>[x,v.sourceId,v.sourcePayloadHash]):v.batchIds.map(x=>[x]);
+    await admin.query('insert into world_v2.opening_seed_derivative_manifest values($1,$2,$3,$4,$5,$6,$7)',[world,kind,digest,hash(raw),rows.length,raw,JSON.stringify(rows)]);
+    for(const row of rows){if(field==='finance')await admin.query('insert into world_v2.opening_finance_identity_index(world_id,country_id,government_entity_id,currency) values($1,$2,$3,$4)',[world,...row]);else if(field==='social')await admin.query('insert into world_v2.opening_social_registration_index(world_id,country_id,source_id,source_payload_hash) values($1,$2,$3,$4)',[world,...row]);else await admin.query('insert into world_v2.opening_inventory_batch_index(world_id,batch_id) values($1,$2)',[world,...row]);}
+  }
+  const readers=fs.readFileSync(process.env.FIXTURE_LEGACY_READERS,'utf8'),legacyGuard=fs.readFileSync(process.env.FIXTURE_LEGACY_GUARD,'utf8');
+  assert.equal(hash(readers),'df8af432b87d3fccc40727123dd4db0332c663f24f88ee03b9156b7289f80132');assert.equal(hash(legacyGuard),'8992f7b93e9023c7af34c9a402c693222d4311d7be4e41d5b7f3109f6aacf5b7');
+  await admin.query(readers);await admin.query(legacyGuard);
+  await root.query('grant world_v2_social_source_owner to postgres with inherit false,set true');
+  await admin.query('set role world_v2_social_source_owner;create trigger aa_chunked_legacy_guard before insert on world_v2.social_operating_source_registration for each row execute function world_v2.guard_chunked_legacy_source_publication();reset role');
+  await root.query('grant world_v2_social_source_owner to postgres with inherit false,set false');
+  assert.deepEqual(await edges(),baseline);
+  const target=(await admin.query("select encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(select oid::text from pg_database where datname=current_database()))::text,'UTF8')),'hex') target from pg_control_system()")).rows[0].target;
+  assert.notEqual(target,RECOVERY.target);
+  const capDigest=(await admin.query("select encode(sha256(convert_to($1::jsonb::text,'UTF8')),'hex') h",[JSON.stringify(before.map(row=>[row.country_id,row.source_sha256]))])).rows[0].h;
+  const fixtureBound=(p)=>{const sql=bindCSourceInstall(wrapped,p);assert.equal(sql.split(RECOVERY.target).length,2);return sql.replace(RECOVERY.target,()=>target);};
+  await assert.rejects(admin.query(fixtureBound(preview)),/NATIVE_C_SOURCE_EXACT_EXISTING_B_CAPACITY_REQUIRED/);await admin.query('rollback');
+  assert.deepEqual(await edges(),baseline);
+  await admin.query(fixtureBound({...preview,capacityDigest:capDigest}));
+  console.log('TEST_ONLY_OS_C_BOUND_ACTUAL_A_B_LEGACY_GUARD_NATIVE_POSITIVE_POSTREADBACK_PASS');
+  await social.query('set role world_v2_social_source_publisher');
   assert.deepEqual(await edges(), baseline);
   const priv = (
     await admin.query(
