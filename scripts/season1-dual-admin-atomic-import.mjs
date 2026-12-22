@@ -127,11 +127,15 @@ const existingStageSql = (exceptRelation = null) =>
   ") as occupied";
 const occupiedSql = `select exists(select from (values ('world_v2.season1_h0_ticket'),('world_v2.opening_seed_simulation_source'),('world_v2.season1_simulation_permit'),('world_v2.season1_490_forward_installation')) t(n) where to_regclass(n) is not null)
  or exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='world_v2' and p.proname ~ '^((read_|import_)?season1_simulation|season1_h0_|initialize_season1_h0|audit_season1_h0|read_season1_simulation|require_season1_simulation)') as occupied`;
+// Under the existing exclusive locks a failed insert can leave a physical heap
+// page without any visible row. Require exact logical head emptiness, not zero bytes.
+// Other protected relations retain their original strict physical guard.
+export const idleRelationsSql = `select count(*)=${activityTables.length} and bool_and(c.relkind='r' and c.relpersistence='p' and not c.relispartition and not c.relhassubclass and case when c.relname='world_head' then not exists(select from world_v2.world_head) else pg_relation_size(c.oid)=0 end) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname in (${activityTables.map((x) => "'" + x + "'").join(",")})`;
 const baselineSql = `select current_user=session_user and session_user='postgres' and current_setting('role')='none' and exists(select from pg_roles where rolname=session_user and rolbypassrls) as admin,
  current_setting('server_version_num')::int between 170000 and 179999 as pg17,
  (${targetSql}) as target,
  (select count(*)=23 and encode(sha256(convert_to(replace(jsonb_agg(jsonb_build_array(migration_id,artifact_sha256,source_repo_commit,release_order) order by release_order)::text,' ',''),'UTF8')),'hex')='${FIXED.ledger}' from world_v2.schema_release) as ledger,
- (select count(*)=${activityTables.length} and bool_and(c.relkind='r' and c.relpersistence='p' and not c.relispartition and not c.relhassubclass and pg_relation_size(c.oid)=0) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='world_v2' and c.relname in (${activityTables.map((x) => "'" + x + "'").join(",")})) as idle,
+ (${idleRelationsSql}) as idle,
  (select count(*)=1 from pg_trigger where tgrelid='world_v2.runtime_opening_admission'::regclass and tgname='runtime_opening_admission_requires_real_publication' and tgenabled='O') as original_guard`;
 export const atomicImportSql = `
 -- Deliberate alternative to the uninstalled permit-based forward installer.
