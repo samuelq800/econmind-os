@@ -108,7 +108,7 @@ function admissionGuard(m){
  IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ADMISSION_PERMIT_REQUIRED';END IF;
  IF NOT EXISTS(SELECT FROM world_v2.runtime_opening_admission a JOIN world_v2.runtime_admission_publication_permit p
  ON a.admission_ref='ADMISSION_'||upper(p.authorization_sha256) AND a.world_id=p.world_id
- WHERE a.world_id='${FIXED.worldId}' AND a.admission_ref='${m.admissionRef}' AND p.seed_id=a.seed_id AND p.seed_fingerprint=a.seed_fingerprint AND p.model_version=a.model_version AND p.replay_binding=a.replay_binding AND p.authorization_kind=a.authorization_kind AND p.valid_from<=clock_timestamp() AND p.valid_until>clock_timestamp() AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id)) THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ACTIVE_ADMISSION_REQUIRED';END IF;
+ WHERE a.world_id='${FIXED.worldId}' AND a.admission_ref='${m.admissionRef}' AND p.seed_id=a.seed_id AND p.seed_fingerprint=a.seed_fingerprint AND p.model_version=a.model_version AND p.replay_binding=a.replay_binding AND p.authorization_kind=a.authorization_kind AND a.admitted_at_real>=p.valid_from AND a.admitted_at_real<p.valid_until AND NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id)) THEN RAISE EXCEPTION 'NATIVE_PREOPEN_ACTIVE_ADMISSION_REQUIRED';END IF;
  END $native_preopen_admission$;\n`;
 }
 function financeGuard(m){

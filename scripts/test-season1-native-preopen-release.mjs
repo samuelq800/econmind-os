@@ -25,6 +25,11 @@ test("actual exact original source plus bridge before temporary role revoke",()=
  const ad=result.indexOf('NATIVE_PREOPEN_ACTIVE_ADMISSION_REQUIRED'),fin=result.indexOf('NATIVE_PREOPEN_EXACT_FINANCE_REQUIRED');
  assert.ok(a<ad&&ad<result.indexOf('reset role;',a)&&f<fin&&fin<result.indexOf('reset role;',f));
  assert.ok(!result.slice(0,a).includes('FROM world_v2.runtime_admission_publication_permit p'));
+ const admissionGuard=result.slice(a,result.indexOf('reset role;',a));
+ assert.ok(admissionGuard.includes('a.admitted_at_real>=p.valid_from AND a.admitted_at_real<p.valid_until'));
+ assert.ok(admissionGuard.includes('NOT EXISTS(SELECT FROM world_v2.runtime_admission_publication_revocation v WHERE v.authorization_id=p.authorization_id)'));
+ assert.ok(!admissionGuard.includes('p.valid_until>clock_timestamp()'));
+ assert.ok(!admissionGuard.includes('p.valid_from<=clock_timestamp()'));
  assert.ok(!result.slice(0,f).includes('FROM world_v2.finance_budget_capacity_original c WHERE c.world_id'));
  assert.throws(()=>renderPreopenInstall(base+"\n-- changed",bridge,m),/NATIVE_PREOPEN_SOURCE_BYTES/);
  assert.throws(()=>renderPreopenInstall(base,bridge+"\n-- changed",m),/NATIVE_PREOPEN_SOURCE_BYTES/);
