@@ -7,6 +7,9 @@ on:
       - "scripts/season1-native-industry-plan-review.mjs"
       - "scripts/season1-native-industry-context-review.mjs"
       - "scripts/test-season1-native-industry-review.mjs"
+      - "scripts/season1-native-industry-bound-plan.mjs"
+      - "scripts/season1-native-industry-release.mjs"
+      - ".github/workflows/release-world-v2-schema.yml"
 permissions:
   contents: read
 jobs:
@@ -20,14 +23,21 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: samuelq800/econmind-os-world-simulation
-          ref: 228ebe949f4483691dcb203b3b3a3e7358ae9828
+          ref: 0980c86329d74878d0f241834d2634dcc9ea70ef
           path: world-industry-review
           persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: world-industry-review/package.json
+          run_install: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24.20.0
           package-manager-cache: false
-      - name: Exact source and unbound context review only
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: world-industry-review
+      - name: Exact source, native binding, disposable PostgreSQL review only
         env:
           INDUSTRY_WORLD_ROOT: ${{ github.workspace }}/world-industry-review
         run: node --test scripts/test-season1-native-industry-review.mjs
