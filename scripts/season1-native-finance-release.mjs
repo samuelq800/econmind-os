@@ -38,13 +38,15 @@ function manifest(){
  need(raw===canonical(m)&&sha(raw)===env.SEASON1_MANIFEST_SHA256,"MANIFEST_DIGEST");
  return m;
 }
-async function worldGet(route){
- need(/^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/\d+|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(route),"WORLD_ROUTE");
- for(let i=0;i<4;i++){
-  const r=await fetch("https://api.github.com"+route,{redirect:"error",signal:AbortSignal.timeout(10000),headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
-  if(r.ok)return r.json();
-  if(r.status!==403||i===3)throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_"+r.status);
- }
+// Use the existing short-lived, read-only workflow token for the fixed
+// public World evidence routes instead of repeatedly using exhausted
+// anonymous runner quotas. No new scopes, redirect, or cached evidence.
+export async function worldGet(route,token=env.GITHUB_TOKEN,request=fetch){
+ need(/^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/(?:260|263)|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(route),"WORLD_ROUTE");
+ need(typeof token==="string"&&token.length>0&&!/\s/u.test(token),"WORLD_TOKEN");
+ const r=await request("https://api.github.com"+route,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10000),headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:"Bearer "+token}});
+ if(!r.ok)throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_"+r.status);
+ return r.json();
 }
 async function successfulApproved(get,runId,digest,expectedTitle){
  const route=prefix+"/actions/runs/"+runId;
