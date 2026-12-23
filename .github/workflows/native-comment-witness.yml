@@ -1,0 +1,28 @@
+name: Native release comment identity witness (read only)
+run-name: Season 1 native comment witness ${{ github.event.comment.id }}
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  actions: read
+  issues: read
+jobs:
+  witness:
+    if: github.repository == 'samuelq800/econmind-os' && github.repository_id == '1308370230' && github.ref == 'refs/heads/main' && github.event.issue.id == 7218467753 && github.event.issue.number == 253 && !github.event.issue.pull_request && github.event.sender.id == 134145263 && github.event.comment.user.id == 134145263 && github.event.comment.author_association == 'COLLABORATOR' && startsWith(github.event.comment.body, 'ECONMIND_NATIVE_WITNESS_V1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Validate witness guard fixture (no production credentials)
+        run: node --test scripts/review-only/native-comment-witness.test.mjs
+      - name: Validate exact real event and independently retrieved metadata
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/review-only/native-comment-witness.mjs
