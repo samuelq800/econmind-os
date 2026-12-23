@@ -1,0 +1,50 @@
+name: Native Office custody source-only release review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-office-custody-release-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-office-custody-plan.mjs"
+      - "scripts/season1-native-office-custody-release.mjs"
+      - "scripts/test-season1-native-office-custody.mjs"
+permissions:
+  contents: read
+jobs:
+  source-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 56c24ed22ca42f52871986a93fc456e3b17be459
+          path: cb-world
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 2214e4e19ed9c17703b788ee60cf7c56493e0529
+          path: captain-world
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: cb-world/package.json
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: cb-world
+      - run: pnpm install --frozen-lockfile
+        working-directory: captain-world
+      - name: Exact review-only source and disposable non-superuser catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          OFFICE_CB_WORLD_ROOT="$GITHUB_WORKSPACE/cb-world" OFFICE_CAPTAIN_WORLD_ROOT="$GITHUB_WORKSPACE/captain-world" node --test scripts/test-season1-native-office-custody.mjs
