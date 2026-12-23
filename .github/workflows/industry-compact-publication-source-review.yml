@@ -6,6 +6,8 @@ on:
       - scripts/derive-industry-compact-review.py
       - scripts/compact-publication-plan-review.mjs
       - scripts/test-compact-publication-review.mjs
+      - scripts/compact-native-context-review.mjs
+      - scripts/test-compact-native-context-review.mjs
 permissions:
   contents: read
 jobs:
@@ -31,4 +33,5 @@ jobs:
           echo "cf76bfd24b2a88c9a2a44aaa3b5a0fe3c4d31d1b9d33df25e50716d3a9074134  $RUNNER_TEMP/catalog.sql" | sha256sum -c
           python3 scripts/derive-industry-compact-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/candidate.json"
           node scripts/test-compact-publication-review.mjs "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/catalog.sql"
+          node scripts/test-compact-native-context-review.mjs "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/catalog.sql"
           rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/catalog.sql"
