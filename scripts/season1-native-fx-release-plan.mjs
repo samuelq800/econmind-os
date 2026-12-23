@@ -70,14 +70,43 @@ export function bindFxInstall(wrapped,m,now=Date.now()){
  OR EXISTS(SELECT FROM world_v2.postwar_day_one_fx_source_original)
  OR EXISTS(SELECT FROM world_v2.postwar_day_one_fx_quote_original)
  THEN RAISE EXCEPTION 'NATIVE_FX_EMPTY_EXACT_INSTALL_REQUIRED';END IF;END $fx_catalog$;\n`;
- return wrapped.replace(/^BEGIN;/,"BEGIN ISOLATION LEVEL READ COMMITTED;").replace(marker,()=>marker+h0(m)+fresh).replace(restore,()=>after+h0(m)+restore);
+ // The existing reviewed custody SQL creates these exact roles if absent,
+ // but its protective wrapper used to require them before reaching that SQL.
+ // Fresh installation only: existing/partial role sets require reconciliation.
+ const baseline=`DO $fx_fresh_roles$ BEGIN
+ IF session_user<>'postgres' OR current_user<>session_user OR current_setting('role')<>'none'
+ OR NOT EXISTS(SELECT FROM pg_roles WHERE rolname='postgres' AND rolcreaterole AND rolbypassrls AND NOT rolsuper)
+ OR NOT EXISTS(SELECT FROM pg_roles WHERE oid=10 AND rolname='supabase_admin' AND rolsuper)
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname IN('${owner}','${publisher}','${reader}'))
+ OR NOT EXISTS(SELECT FROM pg_roles WHERE rolname='world_v2_admission_owner' AND NOT (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+ OR (SELECT count(*) FROM pg_auth_members WHERE roleid='world_v2_admission_owner'::regrole AND member='postgres'::regrole)<>1
+ OR NOT EXISTS(SELECT FROM pg_auth_members WHERE roleid='world_v2_admission_owner'::regrole AND member='postgres'::regrole AND grantor='supabase_admin'::regrole AND admin_option AND NOT inherit_option AND NOT set_option)
+ OR pg_has_role('postgres','world_v2_admission_owner','SET') OR pg_has_role('postgres','world_v2_admission_owner','USAGE') OR has_schema_privilege('world_v2_admission_owner','world_v2','CREATE')
+ OR (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='world_v2' AND c.relname IN('runtime_admission_publication_permit','runtime_admission_publication_revocation') AND c.relowner='world_v2_admission_owner'::regrole AND c.relkind='r' AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity)<>2
+ THEN RAISE EXCEPTION 'NATIVE_FX_FRESH_ROLE_OR_ADMISSION_OWNER_BASELINE' USING ERRCODE='42501';END IF;END $fx_fresh_roles$;
+`;
+ const roles=`SET LOCAL createrole_self_grant='';
+${[owner,publisher,reader].map(n=>`CREATE ROLE ${n} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;`).join("\n")}
+`;
+ const combined=`grant select on world_v2.world_head,world_v2.opening_seed,world_v2.runtime_opening_admission,world_v2.runtime_admission_publication_permit,world_v2.runtime_admission_publication_revocation,world_v2.current_commit_authorization,world_v2.runtime_read_seat,world_v2.projection_entitlement to ${owner};`;
+ const column=`grant update(authorization_id)on world_v2.runtime_admission_publication_permit to ${owner};`;
+ need(wrapped.split(combined).length===2&&wrapped.split(column).length===2,"EXACT_ADMISSION_OWNER_GRANTS");
+ const split=`grant select on world_v2.world_head,world_v2.opening_seed,world_v2.runtime_opening_admission,world_v2.current_commit_authorization,world_v2.runtime_read_seat,world_v2.projection_entitlement to ${owner};
+ GRANT world_v2_admission_owner TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;
+ SET LOCAL ROLE world_v2_admission_owner;
+ grant select on world_v2.runtime_admission_publication_permit,world_v2.runtime_admission_publication_revocation to ${owner};
+ ${column}
+ RESET ROLE;
+ REVOKE world_v2_admission_owner FROM postgres GRANTED BY postgres;
+ DO $fx_admission_restored$ BEGIN IF (SELECT count(*) FROM pg_auth_members WHERE roleid='world_v2_admission_owner'::regrole AND member='postgres'::regrole)<>1 OR pg_has_role('postgres','world_v2_admission_owner','SET') OR pg_has_role('postgres','world_v2_admission_owner','USAGE') OR NOT has_table_privilege('${owner}','world_v2.runtime_admission_publication_permit','SELECT') OR NOT has_table_privilege('${owner}','world_v2.runtime_admission_publication_revocation','SELECT') OR NOT has_column_privilege('${owner}','world_v2.runtime_admission_publication_permit','authorization_id','UPDATE') THEN RAISE EXCEPTION 'NATIVE_FX_ADMISSION_OWNER_RESTORE';END IF;END $fx_admission_restored$;`;
+ return wrapped.replace(/^BEGIN;/,()=>"BEGIN ISOLATION LEVEL READ COMMITTED;\n"+h0(m)+fresh+baseline+roles+roleGuard()).replace(column,"").replace(combined,()=>split).replace(marker,()=>marker+h0(m)+fresh).replace(restore,()=>after+h0(m)+restore).replace(/COMMIT;$/,()=>roleGuard()+"COMMIT;");
 }
 function roleGuard(){
  return `DO $fx_role$ DECLARE r record;BEGIN IF session_user<>'postgres' OR current_user<>'postgres' OR current_setting('role')<>'none'
  OR NOT EXISTS(SELECT FROM pg_roles WHERE rolname='postgres' AND rolcreaterole AND rolbypassrls AND NOT rolsuper)
- OR (SELECT count(*) FROM pg_roles WHERE rolname IN('${owner}','${publisher}'))<>2
+ OR (SELECT count(*) FROM pg_roles WHERE rolname IN('${owner}','${publisher}','${reader}'))<>3
  THEN RAISE EXCEPTION 'NATIVE_FX_ROLE_BASELINE';END IF;
- FOR r IN SELECT * FROM pg_roles WHERE rolname IN('${owner}','${publisher}') LOOP IF
+ FOR r IN SELECT * FROM pg_roles WHERE rolname IN('${owner}','${publisher}','${reader}') LOOP IF
  r.rolcanlogin OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
  OR (SELECT count(*) FROM pg_auth_members WHERE roleid=r.oid AND member='postgres'::regrole)<>1
  OR NOT EXISTS(SELECT FROM pg_auth_members WHERE roleid=r.oid AND member='postgres'::regrole AND grantor='supabase_admin'::regrole AND admin_option AND NOT inherit_option AND NOT set_option)
