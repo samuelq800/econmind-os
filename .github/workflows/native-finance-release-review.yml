@@ -26,6 +26,21 @@ jobs:
         run: |
           node --check scripts/season1-native-finance-release.mjs
           node --test scripts/test-season1-native-finance-release.mjs
+      - name: Verify live public World evidence with the existing workflow token (no production access)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import {worldGet} from "./scripts/season1-native-finance-release.mjs";
+          const base="/repos/samuelq800/econmind-os-world-simulation";
+          const [p260,p263]=await Promise.all([worldGet(base+"/pulls/260"),worldGet(base+"/pulls/263")]);
+          if(p260.merged!==true||p263.merged!==true||p260.base?.ref!=="main"||p263.base?.ref!=="main"||
+            p260.merge_commit_sha!=="78bc4ebb91a0e03512e02054679266d305a650fa"||
+            p260.head?.sha!=="3179a849335dcfdfb87f32ac6f7a249433b719ae")throw Error("WORLD_EVIDENCE_EXACT_PR");
+          const c=await worldGet(base+"/compare/"+p263.merge_commit_sha+"..."+p260.merge_commit_sha);
+          if(c.behind_by!==0||!["ahead","identical"].includes(c.status))throw Error("WORLD_EVIDENCE_ANCESTOR");
+          console.log("WORLD_EVIDENCE_LIVE_AUTHENTICATED_READ_OK_NO_PRODUCTION_ACCESS");
+          JS
       - name: Verify actual reviewed World source and all 70 official country plans
         shell: bash
         run: |
