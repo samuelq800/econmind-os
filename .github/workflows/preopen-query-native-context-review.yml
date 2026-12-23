@@ -1,0 +1,32 @@
+name: PREOPEN query native protected context (review only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/preopen-query-native-context-review.yml
+      - scripts/preopen-query-native-release.mjs
+      - scripts/test-preopen-query-native-release.mjs
+permissions:
+  contents: read
+jobs:
+  exact-context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Retrieve exact reviewed immutable World source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/world-preopen-query"
+          git -C "$RUNNER_TEMP/world-preopen-query" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$RUNNER_TEMP/world-preopen-query" fetch --depth=1 origin 134b9b36814061be4d9441c9310aef0213b9fba0
+          test "$(git -C "$RUNNER_TEMP/world-preopen-query" rev-parse FETCH_HEAD)" = 134b9b36814061be4d9441c9310aef0213b9fba0
+          git -C "$RUNNER_TEMP/world-preopen-query" show FETCH_HEAD:database/proposals/preopen-owner/preopen-query-identity-review.sql > "$RUNNER_TEMP/query-source.sql"
+      - run: node scripts/test-preopen-query-native-release.mjs "$RUNNER_TEMP/query-source.sql"
