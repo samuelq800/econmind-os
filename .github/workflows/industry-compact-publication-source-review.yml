@@ -1,0 +1,34 @@
+name: Industry compact publication (source-only review)
+on:
+  pull_request:
+    paths:
+      - .github/workflows/industry-compact-publication-source-review.yml
+      - scripts/derive-industry-compact-review.py
+      - scripts/compact-publication-plan-review.mjs
+      - scripts/test-compact-publication-review.mjs
+permissions:
+  contents: read
+jobs:
+  immutable-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Independently derive exact archived private review packet and reject drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/original.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/original.zip" | sha256sum -c
+          curl --fail --silent --show-error --location --retry 2 'https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/52bd32f141cd85696b60bc76d26c85a8bdf7a77f/database/proposals/industry-chunked-opening/industry-fresh-catalog-readback-review.sql' -o "$RUNNER_TEMP/catalog.sql"
+          echo "cf76bfd24b2a88c9a2a44aaa3b5a0fe3c4d31d1b9d33df25e50716d3a9074134  $RUNNER_TEMP/catalog.sql" | sha256sum -c
+          python3 scripts/derive-industry-compact-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/candidate.json"
+          node scripts/test-compact-publication-review.mjs "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/catalog.sql"
+          rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/catalog.sql"

@@ -59,7 +59,7 @@ function composeIndustryReview(b,m,readback){const p={owner:'postgres',securityD
  return {classification:'REVIEW_ONLY_UNBOUND_NOT_EXECUTABLE',sql,sha256:sha(sql),requiresSeparateReaderApproval:true};
 }
 
-export const industryReviewHeads=Object.freeze({270:'017ad6d82124820a2a4c8301f8165c309915863c',284:'219eba50d6a14b4c899665e0648ee09c366fcf6f',288:'228ebe949f4483691dcb203b3b3a3e7358ae9828'});
+export const industryReviewHeads=Object.freeze({270:'017ad6d82124820a2a4c8301f8165c309915863c',284:'e7100aa2986e72307f99061a761c0a93f9de8290',288:'0980c86329d74878d0f241834d2634dcc9ea70ef'});
 const commit=/^[a-f0-9]{40}$/u,hex=/^[a-f0-9]{64}$/u,run=/^[1-9][0-9]{0,15}$/u;
 export const purpose='INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA';
 export function validateIndustryManifest(m,now=Date.now()){
