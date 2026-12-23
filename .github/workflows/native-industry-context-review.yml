@@ -1,0 +1,33 @@
+name: Native Industry source-only context review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-industry-context-review.yml"
+      - "scripts/season1-native-industry-plan-review.mjs"
+      - "scripts/season1-native-industry-context-review.mjs"
+      - "scripts/test-season1-native-industry-review.mjs"
+permissions:
+  contents: read
+jobs:
+  exact-source-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 228ebe949f4483691dcb203b3b3a3e7358ae9828
+          path: world-industry-review
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Exact source and unbound context review only
+        env:
+          INDUSTRY_WORLD_ROOT: ${{ github.workspace }}/world-industry-review
+        run: node --test scripts/test-season1-native-industry-review.mjs
