@@ -46,10 +46,12 @@ function catalog(c,empty=false){
  const tableList=c.tables.map(t=>"to_regclass('world_v2."+t+"')").join(",");
  const noPublic=[c.entry,c.readEntry].map(f=>["anon","authenticated","service_role"].map(r=>`NOT has_function_privilege('${r}','world_v2.${f}','EXECUTE')`).join(" AND ")).join(" AND ");
  const funcs=[c.entry,c.readEntry].map(f=>`EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('world_v2.${f}') AND p.proowner='${c.owner}'::regrole AND p.prosecdef)`).join(" AND ");
+ const deniedRoles=[c.publisher,c.reader,"anon","authenticated","service_role"].map(r=>"('"+r+"')").join(",");
+ const noDirect=`NOT EXISTS(SELECT FROM pg_class d CROSS JOIN (VALUES ${deniedRoles}) AS principals(role_name) WHERE d.oid IN(${tableList}) AND (has_table_privilege(principals.role_name,d.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') OR has_any_column_privilege(principals.role_name,d.oid,'SELECT,INSERT,UPDATE,REFERENCES')))`;
  const checks=`(SELECT count(*) FROM pg_class c WHERE c.oid IN(${tableList}) AND c.relowner='${c.owner}'::regrole)=${c.tables.length} AND ${funcs} AND ${noPublic}
  AND has_function_privilege('${c.publisher}','world_v2.${c.entry}','EXECUTE')
  AND NOT has_function_privilege('${c.reader}','world_v2.${c.entry}','EXECUTE') AND has_function_privilege('${c.reader}','world_v2.${c.readEntry}','EXECUTE')
- AND NOT has_table_privilege('${c.owner}','world_v2.opening_seed_payload_manifest','SELECT')`;
+ AND ${noDirect} AND NOT has_table_privilege('${c.owner}','world_v2.opening_seed_payload_manifest','SELECT') AND NOT has_any_column_privilege('${c.owner}','world_v2.opening_seed_payload_manifest','SELECT')`;
  return checks+(empty?" AND "+c.tables.map(t=>`NOT EXISTS(SELECT FROM world_v2.${t})`).join(" AND "):"");
 }
 export function officeCustodyReadback(m){
@@ -57,7 +59,7 @@ export function officeCustodyReadback(m){
  const roles=[c.owner,c.reader,...(c.kind==="CB OMO"?[c.publisher]:[])];
  return `select (${catalog(c)}) AS catalog,(select count(*) from pg_roles where rolname in(${roles.map(r=>"'"+r+"'").join(",")}) and not(rolcanlogin or rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolreplication))=${roles.length} as nologin,
  not has_schema_privilege('${c.owner}','world_v2','CREATE') as no_create,exists(select from world_v2.world_head where world_id='${FIXED.worldId}' and world_version=0 and event_sequence=0) as h0,
- not exists(select from world_v2.world_writer_lease where world_id='${FIXED.worldId}') as no_lease,not exists(select from world_v2.command_submission where world_id='${FIXED.worldId}') as no_commands`;
+ not exists(select from world_v2.world_writer_lease where world_id='${FIXED.worldId}') as no_lease,not exists(select from world_v2.command_submission where world_id='${FIXED.worldId}') as no_commands,not exists(select from world_v2.authoritative_event where world_id='${FIXED.worldId}') as no_events,not exists(select from world_v2.runtime_read_seat where world_id='${FIXED.worldId}') as no_seats`;
 }
 export function bindOfficeCustodyReview(review,m){
  const c=officeActions[validateOfficeCustodyManifest(m).purpose];
