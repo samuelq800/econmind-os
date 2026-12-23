@@ -44,8 +44,8 @@ on:
         required: false
         type: string
 
-      season1_native_industry_manifest:
-        description: Canonical non-secret exact Industry schema-only installation manifest
+      season1_native_office_custody_manifest:
+        description: Canonical non-secret exact Office schema-only custody installation manifest
         required: false
         type: string
 
@@ -727,7 +727,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
-          SEASON1_NATIVE_INDUSTRY_MANIFEST: ${{ inputs.season1_native_industry_manifest }}
+          SEASON1_NATIVE_INDUSTRY_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
         run: node scripts/season1-native-industry-release.mjs preflight
 
   season1-native-industry-protected:
@@ -748,7 +748,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: samuelq800/econmind-os-world-simulation
-          ref: ${{ fromJSON(inputs.season1_native_industry_manifest).worldCommit }}
+          ref: ${{ fromJSON(inputs.season1_native_office_custody_manifest).worldCommit }}
           path: world-native-industry
           persist-credentials: false
       - uses: actions/setup-node@v5
@@ -759,14 +759,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
-          SEASON1_NATIVE_INDUSTRY_MANIFEST: ${{ inputs.season1_native_industry_manifest }}
+          SEASON1_NATIVE_INDUSTRY_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
           SEASON1_INDUSTRY_PREFLIGHT_PROTECTION: ${{ needs.season1-native-industry-preflight.outputs.protection }}
         run: node scripts/season1-native-industry-release.mjs render
       - name: Execute one approved Industry schema transaction and verify H0
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
-          SEASON1_NATIVE_INDUSTRY_MANIFEST: ${{ inputs.season1_native_industry_manifest }}
+          SEASON1_NATIVE_INDUSTRY_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
           SEASON1_INDUSTRY_PREFLIGHT_PROTECTION: ${{ needs.season1-native-industry-preflight.outputs.protection }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/season1-native-industry-release.mjs execute
