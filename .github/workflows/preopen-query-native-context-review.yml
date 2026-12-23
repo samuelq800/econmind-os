@@ -38,4 +38,7 @@ jobs:
           set -euo pipefail
           git fetch --depth=1 origin 6b8ebe435b9237ddf1f766ed17b59aac53a53d85
           git show FETCH_HEAD:.github/workflows/release-world-v2-schema.yml > "$RUNNER_TEMP/base-release.yml"
-          node scripts/test-preopen-query-protected-route.mjs "$RUNNER_TEMP/base-release.yml" .github/workflows/release-world-v2-schema.yml
+          git fetch --depth=1 origin 187f82edba06aba538e9b32f98dfcf3102717e65
+          git show FETCH_HEAD:.github/workflows/release-world-v2-schema.yml > "$RUNNER_TEMP/query-release.yml"
+          node scripts/test-preopen-query-protected-route.mjs "$RUNNER_TEMP/base-release.yml" "$RUNNER_TEMP/query-release.yml"
+          node scripts/test-preopen-login-protected-route.mjs "$RUNNER_TEMP/query-release.yml" .github/workflows/release-world-v2-schema.yml

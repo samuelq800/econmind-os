@@ -6,6 +6,9 @@ on:
       - .github/workflows/preopen-login-protected-context-review.yml
       - scripts/preopen-login-native-protected-review.mjs
       - scripts/test-preopen-login-native-protected-review.mjs
+      - scripts/preopen-login-native-release.mjs
+      - scripts/test-preopen-login-protected-route.mjs
+      - .github/workflows/release-world-v2-schema.yml
 permissions:
   contents: read
 jobs:
@@ -31,3 +34,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/world-preopen-login/database/proposals/helpers"
           git -C "$RUNNER_TEMP/world-preopen-login" show FETCH_HEAD:database/proposals/helpers/render-preopen-login-enrollment-review.mjs > "$RUNNER_TEMP/world-preopen-login/database/proposals/helpers/render-preopen-login-enrollment-review.mjs"
           node scripts/test-preopen-login-native-protected-review.mjs "$RUNNER_TEMP/world-preopen-login"
+      - name: Existing protected release only, secret occurs in protected execute
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 187f82edba06aba538e9b32f98dfcf3102717e65
+          git show FETCH_HEAD:.github/workflows/release-world-v2-schema.yml > "$RUNNER_TEMP/query-release.yml"
+          node scripts/test-preopen-login-protected-route.mjs "$RUNNER_TEMP/query-release.yml" .github/workflows/release-world-v2-schema.yml
