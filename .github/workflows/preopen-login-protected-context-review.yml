@@ -1,0 +1,33 @@
+name: PREOPEN machine login protected metadata (review only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/preopen-login-protected-context-review.yml
+      - scripts/preopen-login-native-protected-review.mjs
+      - scripts/test-preopen-login-native-protected-review.mjs
+permissions:
+  contents: read
+jobs:
+  exact-context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Exact immutable source and disposable SCRAM fixture only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/world-preopen-login"
+          git -C "$RUNNER_TEMP/world-preopen-login" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$RUNNER_TEMP/world-preopen-login" fetch --depth=1 origin d7e61c1b9fe17aad8c86f7d1ba4a2d130cc5836b
+          test "$(git -C "$RUNNER_TEMP/world-preopen-login" rev-parse FETCH_HEAD)" = d7e61c1b9fe17aad8c86f7d1ba4a2d130cc5836b
+          mkdir -p "$RUNNER_TEMP/world-preopen-login/database/proposals/helpers"
+          git -C "$RUNNER_TEMP/world-preopen-login" show FETCH_HEAD:database/proposals/helpers/render-preopen-login-enrollment-review.mjs > "$RUNNER_TEMP/world-preopen-login/database/proposals/helpers/render-preopen-login-enrollment-review.mjs"
+          node scripts/test-preopen-login-native-protected-review.mjs "$RUNNER_TEMP/world-preopen-login"
