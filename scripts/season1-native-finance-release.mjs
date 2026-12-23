@@ -41,12 +41,26 @@ function manifest(){
 // Use the existing short-lived, read-only workflow token for the fixed
 // public World evidence routes instead of repeatedly using exhausted
 // anonymous runner quotas. No new scopes, redirect, or cached evidence.
-export async function worldGet(route,token=env.GITHUB_TOKEN,request=fetch){
+export async function worldGet(route,token=env.GITHUB_TOKEN,request=fetch,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
  need(/^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/(?:260|263)|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(route),"WORLD_ROUTE");
  need(typeof token==="string"&&token.length>0&&!/\s/u.test(token),"WORLD_TOKEN");
- const r=await request("https://api.github.com"+route,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10000),headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:"Bearer "+token}});
- if(!r.ok)throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_"+r.status);
- return r.json();
+ for(let attempt=0;attempt<4;attempt++){
+  const r=await request("https://api.github.com"+route,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10000),headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:"Bearer "+token}});
+  if(r.ok)return r.json();
+  if(r.status!==403||attempt===3)throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_"+r.status);
+  // Respect explicit throttling. Do not retry a spent primary quota or
+  // an above-budget Retry-After; the release must fail closed instead.
+  if(r.headers?.get("x-ratelimit-remaining")==="0")throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_403");
+  const hint=r.headers?.get("retry-after");
+  const backoff=[250,500,1000][attempt];
+  let retryAfterMs=0;
+  if(hint!==null&&hint!==undefined){
+   retryAfterMs=/^\d+$/u.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
+   if(!Number.isFinite(retryAfterMs)||retryAfterMs>2000)throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_403");
+  }
+  await pause(Math.max(backoff,retryAfterMs,0));
+ }
+ throw Error("NATIVE_FINANCE_WORLD_EVIDENCE_403");
 }
 async function successfulApproved(get,runId,digest,expectedTitle){
  const route=prefix+"/actions/runs/"+runId;
