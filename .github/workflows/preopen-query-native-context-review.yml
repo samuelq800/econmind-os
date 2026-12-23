@@ -6,6 +6,8 @@ on:
       - .github/workflows/preopen-query-native-context-review.yml
       - scripts/preopen-query-native-release.mjs
       - scripts/test-preopen-query-native-release.mjs
+      - scripts/test-preopen-query-protected-route.mjs
+      - .github/workflows/release-world-v2-schema.yml
 permissions:
   contents: read
 jobs:
@@ -30,3 +32,10 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/world-preopen-query" rev-parse FETCH_HEAD)" = 134b9b36814061be4d9441c9310aef0213b9fba0
           git -C "$RUNNER_TEMP/world-preopen-query" show FETCH_HEAD:database/proposals/preopen-owner/preopen-query-identity-review.sql > "$RUNNER_TEMP/query-source.sql"
       - run: node scripts/test-preopen-query-native-release.mjs "$RUNNER_TEMP/query-source.sql"
+      - name: Verify exact protected workflow splice from known base, all other jobs unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 6b8ebe435b9237ddf1f766ed17b59aac53a53d85
+          git show FETCH_HEAD:.github/workflows/release-world-v2-schema.yml > "$RUNNER_TEMP/base-release.yml"
+          node scripts/test-preopen-query-protected-route.mjs "$RUNNER_TEMP/base-release.yml" .github/workflows/release-world-v2-schema.yml
