@@ -1,0 +1,30 @@
+name: Native beneficial rent schema review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/beneficial-rent-native-schema-review.yml
+      - scripts/rent-native-protected-review.mjs
+      - scripts/test-rent-native-schema-review.mjs
+permissions:
+  contents: read
+jobs:
+  immutable-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: d128a8758885c2d6c2a8eb5ea9a1c5952be240b1
+          path: world-rent-schema-review
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Verify immutable original source and abort-first target plan
+        run: node scripts/test-rent-native-schema-review.mjs world-rent-schema-review
