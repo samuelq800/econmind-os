@@ -1,0 +1,78 @@
+name: Native day-one FX source release review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-fx-source-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-fx-release-plan.mjs"
+      - "scripts/season1-native-fx-release.mjs"
+      - "scripts/test-season1-native-fx-release.mjs"
+      - "scripts/test-season1-native-fx-target-fixture.mjs"
+permissions:
+  contents: read
+jobs:
+  native-fx:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: dacad51201b0c84e9177716c4a53e5cfac9af397
+          path: world-reviewed-fx
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: world-reviewed-fx/package.json
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: world-reviewed-fx
+      - run: pnpm --filter @econmind/core build
+        working-directory: world-reviewed-fx
+      - name: Exact native approval and manifest unit tests
+        env:
+          FX_WORLD_ROOT: ${{ github.workspace }}/world-reviewed-fx
+        run: node --test scripts/test-season1-native-fx-release.mjs
+      - name: Derive official A and adopted FX bytes
+        shell: bash
+        working-directory: world-reviewed-fx
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/fx-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/fx-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/fx-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/fx-child.json"
+          echo "835f9ec096746e3bc8f8cd1a7235fc7a2af0daee06d4ceeedff1fdff99d0262f  $RUNNER_TEMP/fx-child.json" | sha256sum -c
+          FX_FIXTURE_CHILD_SEED="$RUNNER_TEMP/fx-child.json" FX_FIXTURE_PUBLICATION_FILE="$RUNNER_TEMP/native-fx-publication.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-day-one-fx-chunked-publication.mjs
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-490-Production-Import.zip' -o "$RUNNER_TEMP/actual-490.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/actual-490.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/actual-490.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/actual-490.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/actual-490.jsonl" | sha256sum -c
+      - name: Native disposable PG17 protected source and 70 exact quotes
+        shell: bash
+        working-directory: world-reviewed-fx
+        run: |
+          set -euo pipefail
+          container=fx-native-review
+          docker run --rm -d --name "$container" --network host \
+            -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres \
+            -e POSTGRES_PASSWORD=disposable-fx-chunked-fixture \
+            -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 \
+            -c cluster_name=econmind_fx_native_protected_disposable \
+            -c listen_addresses=127.0.0.1 -p 55520
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55520 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          cp "${GITHUB_WORKSPACE}/scripts/test-season1-native-fx-target-fixture.mjs" tests/support/os-native-fx-target-fixture.mjs
+          FIXTURE_PORT=55520 FX_FIXTURE_PUBLICATION_FILE="$RUNNER_TEMP/native-fx-publication.json" FIXTURE_490_FILE="$RUNNER_TEMP/actual-490.jsonl" OS_FX_PLAN_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-fx-release-plan.mjs" FX_WORLD_ROOT="${GITHUB_WORKSPACE}/world-reviewed-fx" node tests/support/os-native-fx-target-fixture.mjs

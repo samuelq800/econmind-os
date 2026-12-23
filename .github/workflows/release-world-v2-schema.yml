@@ -1,11 +1,11 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL' && format('Season 1 native legacy Finance/Social adapter installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN' && format('Season 1 native PREOPEN schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || (inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_DUAL_ADMIN' || inputs.confirmation == 'RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE') && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE' && format('Season 1 native Office projection source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS' && format('Season 1 native Office projection document publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX' && format('Season 1 native day-one FX installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX' && format('Season 1 native day-one FX publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL' && format('Season 1 native legacy Finance/Social adapter installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN' && format('Season 1 native PREOPEN schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || (inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_DUAL_ADMIN' || inputs.confirmation == 'RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE') && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_DUAL_ADMIN, RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE, INSTALL_WORLD_SEASON1_NATIVE_ADMISSION, PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION, INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN, INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, or INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL
+        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_DUAL_ADMIN, RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE, INSTALL_WORLD_SEASON1_NATIVE_ADMISSION, PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION, INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN, INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL, INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX, PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX, INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE, or PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS
         required: true
         type: string
       season1_manifest_sha256:
@@ -36,6 +36,11 @@ on:
 
       season1_native_c_manifest:
         description: Canonical non-secret exact C source installation, legacy adapter or publication manifest
+        required: false
+        type: string
+
+      season1_native_fx_manifest:
+        description: Canonical non-secret exact native day-one FX install or publication manifest
         required: false
         type: string
 
@@ -601,6 +606,178 @@ jobs:
           SEASON1_C_PREFLIGHT_PROTECTION: ${{ needs.season1-native-c-publication-preflight.outputs.protection }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/season1-native-c-publication-release.mjs execute
+
+  season1-native-fx-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX' || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.verify.outputs.environment }}
+      protection: ${{ steps.verify.outputs.protection }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_FX_MANIFEST: ${{ inputs.season1_native_fx_manifest }}
+        run: node scripts/season1-native-fx-release.mjs preflight
+
+  season1-native-fx-protected:
+    needs: season1-native-fx-preflight
+    if: success() && needs.season1-native-fx-preflight.outputs.environment == 'supabase-production' && needs.season1-native-fx-preflight.outputs.protection != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ needs.season1-native-fx-preflight.outputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: ${{ fromJSON(inputs.season1_native_fx_manifest).worldCommit }}
+          path: world-native-fx
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        if: inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX'
+        with:
+          version: 12.3.4
+          package_json_file: world-native-fx/package.json
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        if: inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX'
+        working-directory: world-native-fx
+      - run: pnpm --filter @econmind/core build
+        if: inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX'
+        working-directory: world-native-fx
+      - name: Derive actual adopted day-one FX 70-country document without credentials
+        if: inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX'
+        shell: bash
+        working-directory: world-native-fx
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/fx-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/fx-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/fx-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/fx-child.json"
+          echo "835f9ec096746e3bc8f8cd1a7235fc7a2af0daee06d4ceeedff1fdff99d0262f  $RUNNER_TEMP/fx-child.json" | sha256sum -c
+          FX_FIXTURE_CHILD_SEED="$RUNNER_TEMP/fx-child.json" FX_FIXTURE_PUBLICATION_FILE="$RUNNER_TEMP/native-fx-publication.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-day-one-fx-chunked-publication.mjs
+          echo "002f1a605c12157c87a8c62e9798c9fc7add7969aabbdb48f1c91ee35d9de8a6  $RUNNER_TEMP/native-fx-publication.json" | sha256sum -c
+      - name: Seal approved FX source SQL without production credentials
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_FX_MANIFEST: ${{ inputs.season1_native_fx_manifest }}
+          SEASON1_FX_PREFLIGHT_PROTECTION: ${{ needs.season1-native-fx-preflight.outputs.protection }}
+        run: node scripts/season1-native-fx-release.mjs render
+      - name: Execute one approved FX source transaction and verify H0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_FX_MANIFEST: ${{ inputs.season1_native_fx_manifest }}
+          SEASON1_FX_PREFLIGHT_PROTECTION: ${{ needs.season1-native-fx-preflight.outputs.protection }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/season1-native-fx-release.mjs execute
+
+  season1-native-projection-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && (inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE' || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.verify.outputs.environment }}
+      protection: ${{ steps.verify.outputs.protection }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_C_MANIFEST: ${{ inputs.season1_native_c_manifest }}
+        run: node scripts/season1-native-projection-release.mjs preflight
+
+  season1-native-projection-protected:
+    needs: season1-native-projection-preflight
+    if: success() && needs.season1-native-projection-preflight.outputs.environment == 'supabase-production' && needs.season1-native-projection-preflight.outputs.protection != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: ${{ needs.season1-native-projection-preflight.outputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: ${{ fromJSON(inputs.season1_native_c_manifest).worldCommit }}
+          path: world-native-projection
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Derive 1120 exact official H0 projection capsules without production credentials
+        shell: bash
+        working-directory: world-native-projection
+        env:
+          SEASON1_NATIVE_C_MANIFEST: ${{ inputs.season1_native_c_manifest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          pub=$(node -e 'const m=JSON.parse(process.env.SEASON1_NATIVE_C_MANIFEST); if(!/^[a-f0-9]{64}$/.test(m.publisherBodySha256))process.exit(1); process.stdout.write(m.publisherBodySha256)')
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/projection-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/projection-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/projection-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/projection-child.json"
+          python3 tools/derive-opening-office-projection-capsules.py --seed "$RUNNER_TEMP/projection-child.json" --raw-sha256 835f9ec096746e3bc8f8cd1a7235fc7a2af0daee06d4ceeedff1fdff99d0262f --canonical-sha256 fda043f64940ef8429ac98cc04c5f803fa5e93b84475509e43e8311cf06493f4 --fingerprint sha256:cd6cd0825fd8b15c13dab28f030e2df24b804d5675e132ff77715a20ec67056a --reviewed-publisher-body-sha256 "$pub" --output-dir "$RUNNER_TEMP/native-projection-private"
+      - name: Seal exact approved projection source plan without production credentials
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_C_MANIFEST: ${{ inputs.season1_native_c_manifest }}
+          SEASON1_PROJECTION_PREFLIGHT_PROTECTION: ${{ needs.season1-native-projection-preflight.outputs.protection }}
+        run: node scripts/season1-native-projection-release.mjs render
+      - name: Execute bounded approved projection transactions and exact readback
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_C_MANIFEST: ${{ inputs.season1_native_c_manifest }}
+          SEASON1_PROJECTION_PREFLIGHT_PROTECTION: ${{ needs.season1-native-projection-preflight.outputs.protection }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/season1-native-projection-release.mjs execute
 
   publish:
     if: inputs.confirmation == 'RELEASE_WORLD_V2'
