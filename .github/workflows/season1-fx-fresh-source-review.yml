@@ -1,0 +1,53 @@
+name: Season 1 native FX fresh source review
+on:
+  pull_request:
+    paths:
+      - 'scripts/season1-native-fx-release-plan.mjs'
+      - 'scripts/season1-native-fx-fresh-fixture.mjs'
+      - '.github/workflows/season1-fx-fresh-source-review.yml'
+permissions:
+  contents: read
+jobs:
+  fresh-fx-disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 25a0c105ee820b79711e60c8f56744ed82cf7491
+          path: world-native-fx
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: world-native-fx/package.json
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: world-native-fx
+      - run: pnpm --filter @econmind/core build
+        working-directory: world-native-fx
+      - name: Derive exact adopted FX source in disposable runner
+        shell: bash
+        working-directory: world-native-fx
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/fx-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/fx-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/fx-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/fx-child.json"
+          echo "835f9ec096746e3bc8f8cd1a7235fc7a2af0daee06d4ceeedff1fdff99d0262f  $RUNNER_TEMP/fx-child.json" | sha256sum -c
+          FX_FIXTURE_CHILD_SEED="$RUNNER_TEMP/fx-child.json" FX_FIXTURE_PUBLICATION_FILE="$RUNNER_TEMP/native-fx-publication.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-day-one-fx-chunked-publication.mjs
+          echo "002f1a605c12157c87a8c62e9798c9fc7add7969aabbdb48f1c91ee35d9de8a6  $RUNNER_TEMP/native-fx-publication.json" | sha256sum -c
+      - name: Verify fresh fixed NOLOGIN source role baseline, source installation and 70 quote publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          FX_TEST_WORLD_ROOT="$GITHUB_WORKSPACE/world-native-fx" FX_TEST_PUBLICATION_FILE="$RUNNER_TEMP/native-fx-publication.json" node scripts/season1-native-fx-fresh-fixture.mjs
