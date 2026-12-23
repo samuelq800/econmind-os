@@ -94,7 +94,9 @@ const bootstrap =
 assert.equal(w.split(bootstrap).length, 2);
 const dbAnchor = "const db = new PGlite();";
 assert.equal(w.split(dbAnchor).length, 2);
-const native = `const client=new Client({host:'127.0.0.1',port:55489,database:'postgres',user:'supabase_admin',password:'disposable-industry-compact-fixture-password',statement_timeout:25000});
+const native = `assert.deepEqual(pg.types.getTypeParser(1034)('{world_v2_industry_source_owner=X/world_v2_industry_source_owner}'),['world_v2_industry_source_owner=X/world_v2_industry_source_owner']);
+assert.deepEqual(pg.types.getTypeParser(1034)('{=X/world_v2_industry_source_owner}'),['=X/world_v2_industry_source_owner']);
+const client=new Client({host:'127.0.0.1',port:55489,database:'postgres',user:'supabase_admin',password:'disposable-industry-compact-fixture-password',statement_timeout:25000});
 await client.connect();
 const p=(await client.query("select current_setting('cluster_name') cluster,current_setting('server_version_num') version,session_user,host(inet_server_addr()) ip,inet_server_port() port,current_database() db,pg_is_in_recovery() recovery")).rows[0];
 assert.equal(p.cluster,'econmind_industry_compact_disposable_fixture');assert.equal(p.session_user,'supabase_admin');assert.equal(p.ip,'127.0.0.1');assert.equal(p.port,55489);assert.equal(p.db,'postgres');assert.equal(p.recovery,false);assert.match(p.version,/^17[0-9]{4}$/);
@@ -105,7 +107,7 @@ const body = w
     "import { PGlite } from '@electric-sql/pglite';",
     "import pg from " +
       JSON.stringify(pathToFileURL(realpathSync(pgModule)).href) +
-      "; const {Client}=pg;",
+      "; const {Client}=pg; pg.types.setTypeParser(1034,pg.types.getTypeParser(1009));",
   )
   .replace(dbAnchor, () => native)
   .replace(bootstrap, "    'SELECT 1;',")

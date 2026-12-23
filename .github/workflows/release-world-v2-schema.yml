@@ -1336,4 +1336,3 @@ jobs:
           SEASON1_INDUSTRY_COMPACT_PREFLIGHT_PROTECTION: ${{ needs.season1-native-industry-compact-preflight.outputs.protection }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/compact-native-publication-release.mjs execute
-

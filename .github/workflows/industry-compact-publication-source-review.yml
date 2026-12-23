@@ -63,4 +63,3 @@ jobs:
           done
           ECONMIND_COMPACT_PG17_TEST=1 FIXTURE_PORT=55489 node scripts/test-compact-native-publication-pg17.mjs world-compact-fixture "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/industry-compact-deps/node_modules/pg/lib/index.js"
           rm -f "$RUNNER_TEMP/actual490.zip" "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/candidate.json"
-
