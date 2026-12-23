@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { install,publish,validateFinanceManifest,bindFinanceInstall,validatePlan } from "./season1-native-finance-release.mjs";
+import { install,publish,validateFinanceManifest,bindFinanceInstall,validatePlan,worldGet } from "./season1-native-finance-release.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const now=Date.now();
 const fixture=()=>({schemaVersion:"season1-native-finance-release-v1",purpose:install,osCommit:"a".repeat(40),worldCommit:"b".repeat(40),worldPrHead:"c".repeat(40),sourceNativeRunId:"123",sourceAuthorizationSha256:"d".repeat(64),admissionNativeRunId:"456",admissionManifestSha256:"e".repeat(64),admissionRef:"ADMISSION_"+"A".repeat(64),planSha256:"f".repeat(64),protection:"1".repeat(64),expiresAt:new Date(now+300000).toISOString()});
@@ -29,4 +29,15 @@ test("plan requires exact country roster, bounded hashed transactions",()=>{
  }
  assert.throws(()=>validatePlan({...plan,transactions:transactions.slice(0,69)},m),/NATIVE_FINANCE_EXACT_TRANSACTIONS/);
  assert.throws(()=>validatePlan({...plan,transactions:[{...transactions[0],sql:"begin; select 900; commit;"},...transactions.slice(1)]},m),/NATIVE_FINANCE_EXACT_TRANSACTIONS/);
+});
+
+test("World evidence is a single authenticated GET, same host, pinned paths, no redirect",async()=>{
+ const token="fixture-token",routes=["/repos/samuelq800/econmind-os-world-simulation/pulls/260","/repos/samuelq800/econmind-os-world-simulation/pulls/263","/repos/samuelq800/econmind-os-world-simulation/compare/"+"a".repeat(40)+"..."+"b".repeat(40)];let calls=0;
+ for(const route of routes){const actual=await worldGet(route,token,async(url,options)=>{calls++;assert.equal(url,"https://api.github.com"+route);assert.equal(options.method,"GET");assert.equal(options.redirect,"error");assert.equal(options.headers.Authorization,"Bearer "+token);return{ok:true,json:async()=>({exact:true})}});assert.deepEqual(actual,{exact:true});}assert.equal(calls,3);
+});
+test("World evidence fails closed for foreign routes, missing token, and rejected response",async()=>{
+ const ok="/repos/samuelq800/econmind-os-world-simulation/pulls/260";let calls=0;const fail=async()=>{calls++;return{ok:false,status:403,json:async()=>{throw Error("never read body")}}};
+ for(const route of ["https://api.github.com"+ok,ok+"?q=1",ok.replace("260","261"),ok.replace("samuelq800","another"),ok+"/../secrets"])await assert.rejects(worldGet(route,"fixture-token",fail),/WORLD_ROUTE/);
+ for(const token of ["","x\ny"])await assert.rejects(worldGet(ok,token,fail),/WORLD_TOKEN/);
+ assert.equal(calls,0);await assert.rejects(worldGet(ok,"fixture-token",fail),/WORLD_EVIDENCE_403/);assert.equal(calls,1);
 });
