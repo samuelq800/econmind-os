@@ -381,7 +381,7 @@ try {
     'grant world_v2_finance_budget_source_owner,world_v2_social_source_owner to postgres with inherit true',
   );
   await admin.query(
-    'drop function world_v2.publish_postwar_finance_source_bounded(text);drop function world_v2.publish_postwar_social_source_bounded(text);drop function world_v2.verify_postwar_finance_social_publication(text,text);drop function world_v2.finance_social_exact_chunked_opening_sha(text,text)',
+    'drop function world_v2.publish_postwar_finance_source_bounded(text);drop function world_v2.publish_postwar_social_source_bounded(text);drop function world_v2.verify_postwar_finance_social_publication(text,text);drop function world_v2.finance_social_exact_chunked_opening_sha(text,text);drop table world_v2.finance_budget_mixed_social_original',
   );
   await root.query(
     'grant world_v2_finance_budget_source_owner,world_v2_social_source_owner to postgres with inherit false,set true',
@@ -461,6 +461,8 @@ try {
   await root.query('create role world_v2_postwar_projection_owner nologin');
   await root.query('create table world_v2.postwar_office_projection_document(world_id text);alter table world_v2.postwar_office_projection_document owner to world_v2_postwar_projection_owner');
   const fOriginal=fs.readFileSync(new URL('../../database/proposals/finance-budget-custody.sql',import.meta.url),'utf8');
+  const immutable=fOriginal.match(/create function world_v2\.finance_budget_original_immutable\(\)[^\n]+/)[0];
+  await admin.query(immutable);await admin.query('revoke all on function world_v2.finance_budget_original_immutable() from public');
   await admin.query(definitions(fOriginal,'create table world_v2.finance_budget_policy_original(','alter table world_v2.finance_budget_policy_original'));
   await root.query('alter table world_v2.finance_budget_policy_original owner to world_v2_finance_budget_source_owner;alter table world_v2.finance_budget_policy_revocation owner to world_v2_finance_budget_source_owner;revoke all on world_v2.finance_budget_policy_original,world_v2.finance_budget_policy_revocation from public');
   for(const [src,name,args,owner,publisher] of [[fOriginal,'publish_finance_budget_policy','text,text,text,text,text,text','world_v2_finance_budget_source_owner','world_v2_finance_budget_source_publisher'],[socialSql,'register_social_operating_source','text,text','world_v2_social_source_owner','world_v2_social_source_publisher'],[socialSql,'register_social_operating_source_world','text','world_v2_social_source_owner','world_v2_social_source_publisher']]){
@@ -492,7 +494,9 @@ try {
   await admin.query('begin;grant execute on function world_v2.guard_chunked_legacy_source_publication() to anon');
   await assert.rejects(admin.query(fixtureBound({...preview,capacityDigest:capDigest})),/NATIVE_C_SOURCE_FRESH_CATALOG_OR_GUARD_REQUIRED/);
   await admin.query('rollback');assert.deepEqual(await edges(),baseline);
+  assert.equal((await admin.query("select to_regclass('world_v2.finance_budget_mixed_social_original') is null absent")).rows[0].absent,true);
   await admin.query(fixtureBound({...preview,capacityDigest:capDigest}));
+  assert.equal((await admin.query("select to_regclass('world_v2.finance_budget_mixed_social_original') is not null installed")).rows[0].installed,true);
   console.log('TEST_ONLY_OS_C_BOUND_ACTUAL_A_B_LEGACY_GUARD_NATIVE_POSITIVE_POSTREADBACK_PASS');
   await social.query('set role world_v2_social_source_publisher');
   assert.deepEqual(await edges(), baseline);
