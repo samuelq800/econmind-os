@@ -6,6 +6,7 @@ import { readFile, writeFile, appendFile, realpath } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { assertFixedPreopenWorldLineage } from "./preopen-world-reviewed-lineage.mjs";
 import { FIXED, canonical } from "./season1-dual-admin-atomic-import.mjs";
 import {
   githubReadOnly,
@@ -20,16 +21,13 @@ import {
   renderPreopenLoginProtectedMetadata,
   renderPreopenLoginProtectedSql,
   purpose,
-  sourceHead,
   sourceSha,
-  queryHead,
 } from "./preopen-login-native-protected-review.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex"),
   env = process.env;
 const wf = ".github/workflows/release-world-v2-schema.yml",
   prefix = "/repos/" + FIXED.repo,
   world = "samuelq800/econmind-os-world-simulation";
-const readerHead = "3c217d07e7a756212059080e96b2fd43bd6a0393";
 const source =
   "database/proposals/helpers/render-preopen-login-enrollment-review.mjs";
 const title = (digest) =>
@@ -39,7 +37,6 @@ const need = (ok, c) => {
 };
 const runId = (x) =>
   /^[1-9][0-9]{0,15}$/u.test(x ?? "") && Number.isSafeInteger(Number(x));
-const commit = /^[a-f0-9]{40}$/u;
 function manifest() {
   const raw = env.SEASON1_NATIVE_PREOPEN_LOGIN_MANIFEST,
     m = validatePreopenLoginManifest(JSON.parse(raw ?? "null"));
@@ -56,7 +53,7 @@ export async function worldGet(
   pause = (ms) => new Promise((r) => setTimeout(r, ms)),
 ) {
   need(
-    /^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/(?:285|293|298)|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(
+    /^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/(?:285|293|298|313(?:\/reviews)?)|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(
       route,
     ) &&
       typeof token === "string" &&
@@ -162,27 +159,12 @@ async function native(m, execute) {
     },
     os,
   );
-  need(
-    p285.head?.sha === readerHead &&
-      p293.head?.sha === queryHead &&
-      p298.head?.sha === sourceHead,
-    "EXACT_WORLD_HEADS",
-  );
-  for (const p of [p285, p293, p298]) {
-    need(
-      p.merged === true &&
-        p.base?.ref === "main" &&
-        commit.test(p.merge_commit_sha ?? ""),
-      "WORLD_PRS",
-    );
-    const c = await worldGet(
-      wp + "/compare/" + p.merge_commit_sha + "..." + m.worldCommit,
-    );
-    need(
-      c.behind_by === 0 && ["ahead", "identical"].includes(c.status),
-      "WORLD_DEPENDENCY",
-    );
-  }
+  await assertFixedPreopenWorldLineage({
+    mode: "login",
+    read: worldGet,
+    worldCommit: m.worldCommit,
+    prs: [p285, p293, p298],
+  });
   need(
     String(previous.id) === m.queryNativeRunId &&
       previous.status === "completed" &&

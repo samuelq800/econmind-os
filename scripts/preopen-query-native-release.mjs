@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { assertFixedPreopenWorldLineage } from "./preopen-world-reviewed-lineage.mjs";
 import { FIXED, canonical } from "./season1-dual-admin-atomic-import.mjs";
 import { safeManagementDiagnostic } from "./season1-dual-admin-recovery.mjs";
 import {
@@ -119,7 +120,7 @@ export async function worldGet(
   pause = (ms) => new Promise((r) => setTimeout(r, ms)),
 ) {
   need(
-    /^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/(?:285|293)|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(
+    /^\/repos\/samuelq800\/econmind-os-world-simulation\/(?:pulls\/(?:285|293|313(?:\/reviews)?)|branches\/main|compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40})$/u.test(
       route,
     ) &&
       typeof token === "string" &&
@@ -223,25 +224,12 @@ async function native(m, execute) {
     },
     os,
   );
-  need(
-    p285.head?.sha === readerHead && p293.head?.sha === queryHead,
-    "EXACT_WORLD_HEADS",
-  );
-  for (const p of [p285, p293]) {
-    need(
-      p.merged === true &&
-        p.base?.ref === "main" &&
-        commit.test(p.merge_commit_sha ?? ""),
-      "WORLD_PRS",
-    );
-    const c = await worldGet(
-      wp + "/compare/" + p.merge_commit_sha + "..." + m.worldCommit,
-    );
-    need(
-      c.behind_by === 0 && ["ahead", "identical"].includes(c.status),
-      "WORLD_DEPENDENCY",
-    );
-  }
+  await assertFixedPreopenWorldLineage({
+    mode: "query",
+    read: worldGet,
+    worldCommit: m.worldCommit,
+    prs: [p285, p293],
+  });
   need(
     String(previous.id) === previousRun &&
       previous.status === "completed" &&
