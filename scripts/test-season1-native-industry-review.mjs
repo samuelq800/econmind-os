@@ -34,13 +34,17 @@ test('entire exact native bound schema transaction in real disposable non-superu
  const bound=sql.replace(actual,'/* TEST_ONLY_EXACT_REAL_TARGET_GUARD_REMOVED */');
  const cleanup='REVOKE world_v2_industry_source_owner FROM postgres GRANTED BY postgres;';assert.equal(bound.split(cleanup).length,2);
  const bad=bound.replace(cleanup,()=> 'SET LOCAL ROLE world_v2_industry_source_owner;GRANT SELECT ON world_v2.postwar_industry_original TO world_v2_industry_source_reader;RESET ROLE;'+cleanup);
+ const marker='DO $industry_effective_acl$';assert.equal(bound.split(marker).length,2);
+ const badAfterCatalog=['GRANT SELECT ON world_v2.postwar_industry_original TO world_v2_industry_source_publisher;','GRANT SELECT (world_id) ON world_v2.postwar_industry_original TO world_v2_industry_source_reader;'].map(g=>bound.replace(marker,()=> 'GRANT world_v2_industry_source_owner TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_industry_source_owner;'+g+'RESET ROLE;'+cleanup+marker));
+
  const original="  await db.exec(source + compact + '\\nCOMMIT;');";
  assert.equal(fixture.split(original).length,2);
  const negatives=[
   "await db.exec(\"ALTER FUNCTION world_v2.validate_production_final_receipt_and_funding() SET search_path TO pg_catalog;\");await assert.rejects(db.exec(bound),/INDUSTRY_FRESH_EXACT_OLD_OR_OBJECT_BASELINE/);await db.exec(\"ROLLBACK; ALTER FUNCTION world_v2.validate_production_final_receipt_and_funding() RESET search_path;\");",
   "await db.exec(\"ALTER POLICY runtime_opening_admission_current_subject_select ON world_v2.runtime_opening_admission USING (true);\");await assert.rejects(db.exec(bound),/INDUSTRY_NATIVE_EXACT_EXISTING_RLS_REQUIRED/);await db.exec(\"ROLLBACK; DROP POLICY runtime_opening_admission_current_subject_select ON world_v2.runtime_opening_admission;\");await db.exec(policySource.match(/create policy runtime_opening_admission_current_subject_select on [\\s\\S]*?\\n\\);/i)[0]);",
   "await db.exec(\"ALTER TABLE world_v2.inventory_posting DISABLE TRIGGER inventory_production_final_receipt_and_funding;\");await assert.rejects(db.exec(bound),/INDUSTRY_NATIVE_EXACT_DEFERRED_FUNDING_TRIGGER_REQUIRED/);await db.exec(\"ROLLBACK; ALTER TABLE world_v2.inventory_posting ENABLE TRIGGER inventory_production_final_receipt_and_funding;\");",
-  "await assert.rejects(db.exec("+JSON.stringify(bad)+"),/INDUSTRY_FRESH_EXACT_TABLE_ACL_RLS_MISMATCH/);await db.exec('ROLLBACK;');"
+  "await assert.rejects(db.exec("+JSON.stringify(bad)+"),/INDUSTRY_FRESH_EXACT_TABLE_ACL_RLS_MISMATCH/);await db.exec('ROLLBACK;');",
+  ...badAfterCatalog.map(sql=>"await assert.rejects(db.exec("+JSON.stringify(sql)+"),/NATIVE_INDUSTRY_EFFECTIVE_DIRECT_PRIVILEGE_DENIED/);await db.exec('ROLLBACK;');")
  ].join('\n  ');
  const graphAnchor='  const graph = () =>';assert.equal(fixture.split(graphAnchor).length,2);
  const originalTx="source + compact + '\\nCOMMIT;'";assert.equal(fixture.split(originalTx).length,3);
