@@ -76,11 +76,22 @@ exact(
   "or fixed query-identity manifest",
   "or fixed query-identity/machine-login non-secret manifest",
 );
-assert.equal(actual, expected);
+// #271 exact PREOPEN splice remains the fixed predecessor. The only
+// additional change is the separately reviewed #263 Industry compact route:
+// its original two run-name/help insertions and two-job suffix, pinned bytes.
 assert.equal(
-  H(actual),
+  H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+const industryMarker = "\n  season1-native-industry-compact-preflight:\n";
+assert.equal(actual.split(industryMarker).length, 2);
+const industrySuffix=actual.slice(actual.indexOf(industryMarker));
+assert.equal(H(industrySuffix), "dee1254e3b1ccf9c78e50ec04e69305ea6820d12c19c15f0d1860a6ac7ddd5b4");
+exact(lead,lead+"inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT' && format('Season 1 native Industry compact publication {0}', inputs.season1_manifest_sha256) || ");
+exact("or INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA\n","INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n");
+expected+=industrySuffix;
+assert.equal(actual, expected);
+assert.equal(H(actual),"7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09");
 assert.equal(block.split(verifiers).length, 2);
 assert.ok(
   block.indexOf(verifiers) >
