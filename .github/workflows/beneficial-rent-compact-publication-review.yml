@@ -1,0 +1,54 @@
+name: Beneficial rent compact publication (source-only review)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/beneficial-rent-compact-publication-review.yml
+      - scripts/rent-compact-publication-review.mjs
+      - scripts/test-rent-compact-publication-pg17.mjs
+      - scripts/rent-native-protected-review.mjs
+permissions:
+  contents: read
+jobs:
+  immutable-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: d128a8758885c2d6c2a8eb5ea9a1c5952be240b1
+          path: world-rent-schema-review
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Derive exact archived 70 receipts and verify disposable PG17 compact publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/original.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/original.zip" | sha256sum -c
+          python3 world-rent-schema-review/tests/support/derive-beneficial-rent-chunked-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/scope.json" --manifest-output "$RUNNER_TEMP/manifest.json" --bundle-output "$RUNNER_TEMP/bundle.json"
+          echo "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba  $RUNNER_TEMP/manifest.json" | sha256sum -c
+          echo "2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02  $RUNNER_TEMP/bundle.json" | sha256sum -c
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-490-Production-Import.zip' -o "$RUNNER_TEMP/actual490.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/actual490.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/actual490.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/actual490.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/actual490.jsonl" | sha256sum -c
+          npm install --prefix "$RUNNER_TEMP/rent-native-deps" --no-save --ignore-scripts pg@8.16.3 @electric-sql/pglite@0.5.8
+          ln -s "$RUNNER_TEMP/rent-native-deps/node_modules" world-rent-schema-review/node_modules
+          container=beneficial-rent-fresh-disposable-fixture
+          docker run --rm -d --name "$container" --network host -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=disposable-rent-fresh-fixture-password -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 -c cluster_name=econmind_rent_fresh_disposable_fixture -c listen_addresses=127.0.0.1 -p 55488
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55488 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          ECONMIND_RENT_FRESH_PG17_TEST=1 FIXTURE_PORT=55488 node scripts/test-rent-compact-publication-pg17.mjs world-rent-schema-review "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json"
+          rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/scope.json" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/actual490.zip" "$RUNNER_TEMP/actual490.jsonl"

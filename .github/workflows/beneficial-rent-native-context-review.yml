@@ -1,0 +1,32 @@
+name: Native beneficial rent context review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/beneficial-rent-native-context-review.yml
+      - scripts/rent-native-context-review.mjs
+      - scripts/rent-native-schema-release.mjs
+      - scripts/test-rent-native-context-review.mjs
+      - scripts/rent-native-protected-review.mjs
+permissions:
+  contents: read
+jobs:
+  exact-context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: d128a8758885c2d6c2a8eb5ea9a1c5952be240b1
+          path: world-rent-schema-review
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Verify native actor, exact independent source review, prior receipts and immutable SQL binding
+        run: node scripts/test-rent-native-context-review.mjs world-rent-schema-review
