@@ -10,7 +10,7 @@ import {FIXED,canonical} from "./season1-dual-admin-atomic-import.mjs";
 import {safeManagementDiagnostic} from "./season1-dual-admin-recovery.mjs";
 import {githubReadOnly,validateProtection} from "./check-world-v2-season1-install-protection.mjs";
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from "./world-v2-season1-490-install-review.mjs";
-import {confirmation,reviewedC,validateCSourceInstallManifest,bindCSourceInstall} from "./season1-native-c-source-plan.mjs";
+import {confirmation,reviewedC,validateCSourceInstallManifest,bindCSourceInstall,verifyMixedTableSource} from "./season1-native-c-source-plan.mjs";
 import {publicWorldGet,verifyIntegratedWorldC} from "./season1-native-integrated-world-review.mjs";
 const env=process.env,worldRepo="samuelq800/econmind-os-world-simulation",osPrefix="/repos/"+FIXED.repo,worldPrefix="/repos/"+worldRepo;
 const workflow=".github/workflows/release-world-v2-schema.yml";
@@ -93,6 +93,7 @@ export async function renderReviewedCSource(root,m,{requireGit=true}={}){
  const {renderProtectedCSourceReview}=await import(pathToFileURL(path.join(helpers,"wrap-reviewed-c-source.mjs")).href);
  const source=renderFinanceSocialCapacityCompatible(await readFile(path.join(base,"postwar-finance-social-source-publication.sql"),"utf8"),await readFile(path.join(base,"postwar-finance-social-chunked-opening-header.sql"),"utf8"),
   await readFile(path.join(actual,"config/postwar-genesis/world-bc-capacity-codec-pins.v1.json"),"utf8"));
+ verifyMixedTableSource(await readFile(path.join(base,"finance-budget-mixed-source.sql"),"utf8"));
  const sql=bindCSourceInstall(renderProtectedCSourceReview(m.sourceKind,source),plan(m));
  need(sha(sql)===m.boundSqlSha256,"EXACT_BOUND_SQL_SHA256");
  return sql;
