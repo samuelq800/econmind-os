@@ -1,0 +1,44 @@
+name: PREOPEN query native protected context (review only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/preopen-query-native-context-review.yml
+      - scripts/preopen-query-native-release.mjs
+      - scripts/test-preopen-query-native-release.mjs
+      - scripts/test-preopen-query-protected-route.mjs
+      - .github/workflows/release-world-v2-schema.yml
+permissions:
+  contents: read
+jobs:
+  exact-context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Retrieve exact reviewed immutable World source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/world-preopen-query"
+          git -C "$RUNNER_TEMP/world-preopen-query" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$RUNNER_TEMP/world-preopen-query" fetch --depth=1 origin 134b9b36814061be4d9441c9310aef0213b9fba0
+          test "$(git -C "$RUNNER_TEMP/world-preopen-query" rev-parse FETCH_HEAD)" = 134b9b36814061be4d9441c9310aef0213b9fba0
+          git -C "$RUNNER_TEMP/world-preopen-query" show FETCH_HEAD:database/proposals/preopen-owner/preopen-query-identity-review.sql > "$RUNNER_TEMP/query-source.sql"
+      - run: node scripts/test-preopen-query-native-release.mjs "$RUNNER_TEMP/query-source.sql"
+      - name: Verify exact protected workflow splice from known base, all other jobs unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 6b8ebe435b9237ddf1f766ed17b59aac53a53d85
+          git show FETCH_HEAD:.github/workflows/release-world-v2-schema.yml > "$RUNNER_TEMP/base-release.yml"
+          git fetch --depth=1 origin 187f82edba06aba538e9b32f98dfcf3102717e65
+          git show FETCH_HEAD:.github/workflows/release-world-v2-schema.yml > "$RUNNER_TEMP/query-release.yml"
+          node scripts/test-preopen-query-protected-route.mjs "$RUNNER_TEMP/base-release.yml" "$RUNNER_TEMP/query-release.yml"
+          node scripts/test-preopen-login-protected-route.mjs "$RUNNER_TEMP/query-release.yml" .github/workflows/release-world-v2-schema.yml
