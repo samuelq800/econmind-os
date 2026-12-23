@@ -22,7 +22,7 @@ for(const [purpose,c] of Object.entries(officeActions)){
   assert.equal((sql.match(/NATIVE_OFFICE_ACTUAL_A_ADMISSION_H0_REQUIRED/g)||[]).length,2);
   assert.ok(sql.includes("NATIVE_OFFICE_EMPTY_EXACT_CATALOG_REQUIRED")&&sql.includes("NATIVE_OFFICE_FRESH_REQUIRED"));
   assert.ok(!sql.includes(c.sentinel));assert.ok(!/CREATE ROLE[^;]*\sLOGIN\b/i.test(sql));
-  assert.ok(officeCustodyReadback(m).includes("no_lease")&&officeCustodyReadback(m).includes("no_commands"));
+  for(const k of ["no_lease","no_commands","no_events","no_seats"])assert.ok(officeCustodyReadback(m).includes(k));
   const raw=canonical(m);assert.deepEqual(readOfficeCustodyManifest(raw,sha(raw)),m);
   assert.throws(()=>readOfficeCustodyManifest(raw+" ",sha(raw+" ")),/MANIFEST_DIGEST/);
   assert.throws(()=>validateOfficeCustodyManifest({...m,worldReviewHead:"d".repeat(40)}),/EXACT_MANIFEST/);
@@ -43,7 +43,15 @@ for(const [purpose,c] of Object.entries(officeActions)){
   const anchor=cb?"  assert.notEqual(only, reviewed);":"  await db.exec('CREATE ROLE world_v2_captain_source_reader NOLOGIN');";
   assert.equal(reviewed.split(anchor).length,2);
   const insertion=(cb?"":"  await db.exec('CREATE TABLE world_v2.opening_seed_payload_manifest(world_id text);');\n")+"  only = "+JSON.stringify(testSql)+";\n";
-  const fixture=reviewed.replace("const only =","let only =").replace(anchor,()=>insertion+anchor);
+  const executeAnchor="  await db.exec(only);";
+  assert.equal(reviewed.split(executeAnchor).length,2);
+  assert.equal(testSql.split("DO $office_catalog$").length,2);
+  const badGrants=[`GRANT SELECT ON world_v2.${c.tables[0]} TO ${c.publisher};`,`GRANT SELECT(adoption_ref) ON world_v2.${c.tables[0]} TO ${c.reader};`];
+  const negative=badGrants.map(g=>{
+   const bad=testSql.replace("DO $office_catalog$",()=>g+"\nDO $office_catalog$");
+   return "  await assert.rejects(db.exec("+JSON.stringify(bad)+"), /NATIVE_OFFICE_EMPTY_EXACT_CATALOG_REQUIRED/);\n  await db.exec('ROLLBACK;');\n";
+  }).join("");
+  const fixture=reviewed.replace("const only =","let only =").replace(anchor,()=>insertion+anchor).replace(executeAnchor,()=>negative+executeAnchor);
   assert.notEqual(fixture,reviewed);
   const temp=path.join(root,"tests/support","native-office-custody-disposable-fixture.mjs");
   await writeFile(temp,fixture,{flag:"wx",mode:0o600});
