@@ -2,9 +2,9 @@ name: Season 1 native FX fresh source review
 on:
   pull_request:
     paths:
-      - 'scripts/season1-native-fx-release-plan.mjs'
-      - 'scripts/season1-native-fx-fresh-fixture.mjs'
-      - '.github/workflows/season1-fx-fresh-source-review.yml'
+      - "scripts/season1-native-fx-release-plan.mjs"
+      - "scripts/season1-native-fx-fresh-fixture.mjs"
+      - ".github/workflows/season1-fx-fresh-source-review.yml"
 permissions:
   contents: read
 jobs:
