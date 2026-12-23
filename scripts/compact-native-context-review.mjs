@@ -41,6 +41,7 @@ function splitManifest(m, now) {
     schemaInstallManifestSha256,
     reviewSqlSha256,
     packetSha256,
+    boundSqlSha256,
     ...base
   } = m;
   need(
@@ -51,7 +52,8 @@ function splitManifest(m, now) {
       Number.isSafeInteger(Number(schemaInstallNativeRunId)) &&
       hex.test(schemaInstallManifestSha256 ?? "") &&
       reviewSqlSha256 === exactReview &&
-      packetSha256 === exactPacket,
+      packetSha256 === exactPacket &&
+      boundSqlSha256 === 'ce5819b90f243f81ef1d58a52114c805064beeb4c89a72c140a4fb84b694c1d1',
     "EXTRA_MANIFEST_FIELDS",
   );
   // Original schema manifest validates exact current main pins and bounded

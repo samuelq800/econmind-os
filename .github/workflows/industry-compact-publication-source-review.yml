@@ -7,6 +7,8 @@ on:
       - scripts/compact-publication-plan-review.mjs
       - scripts/test-compact-publication-review.mjs
       - scripts/compact-native-context-review.mjs
+      - scripts/compact-native-publication-release.mjs
+      - .github/workflows/release-world-v2-schema.yml
       - scripts/test-compact-native-context-review.mjs
 permissions:
   contents: read

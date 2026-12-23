@@ -29,6 +29,7 @@ const m = {
   worldReviewHeads: industryReviewHeads,
   planSqlSha256: review,
   reviewSqlSha256: review,
+  boundSqlSha256: 'ce5819b90f243f81ef1d58a52114c805064beeb4c89a72c140a4fb84b694c1d1',
   packetSha256:
     "9eb6da44919dd7561de63346f403458d2b0c4e7249581a8b9183e4963edb4c16",
   schemaInstallNativeRunId: "103",
@@ -50,6 +51,7 @@ test("strict original A/admission/heads, fresh schema receipt and sealed abort-f
     { schemaInstallNativeRunId: "0" },
     { schemaInstallManifestSha256: "" },
     { extraGrant: true },
+    { boundSqlSha256: 'a'.repeat(64) },
     { planSqlSha256: "a".repeat(64) },
     { expiresAt: "2026-01-01T00:00:00.000Z" },
   ]) {
@@ -339,4 +341,19 @@ test("synthetic protected chain: exact prior schema receipt, independent actor a
     }),
     /ENVIRONMENT_PROTECTION_UNVERIFIED/,
   );
+});
+
+import {sealCompactNativePlan,validateCompactNativeReadback} from './compact-native-publication-release.mjs';
+test('native binding changes only exact abort sentinel and requires four positive readback fields',()=>{
+ const packet=readFileSync(process.argv[2],'utf8'),catalog=readFileSync(process.argv[3],'utf8');
+ const review=sealCompactReview(m,packet,catalog),bound=sealCompactNativePlan(m,packet,catalog);
+ assert.equal(H(bound.sql),m.boundSqlSha256);
+ assert.equal(review.sql.replace(" DO $review_only$ BEGIN RAISE EXCEPTION 'INDUSTRY_COMPACT_REVIEW_ONLY_UNBOUND'; END $review_only$;\n",""),bound.sql);
+ assert.equal(bound.readback,review.readback);
+ assert.throws(()=>sealCompactNativePlan({...m,boundSqlSha256:'0'.repeat(64)},packet,catalog),/MANIFEST/);
+ assert.throws(()=>sealCompactNativePlan(m,packet+' ',catalog),/EXACT_PACKET/);
+ const row={manifest_exact:true,rows_exact:true,secure_schema:true,h0_no_start:true};
+ assert.equal(validateCompactNativeReadback([row]),true);
+ for(const k of Object.keys(row))assert.throws(()=>validateCompactNativeReadback([{...row,[k]:false}]),/POSTREADBACK/);
+ assert.throws(()=>validateCompactNativeReadback([]),/POSTREADBACK/);
 });
