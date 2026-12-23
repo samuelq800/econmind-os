@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { checkBracesPatch } from "./check-braces-patch.mjs";
 import { checkPicomatchPatch } from "./check-picomatch-patch.mjs";
 import { checkMinimatchSafety } from "./check-minimatch-safety.mjs";
+import { checkDomutilsBackport } from "./check-domutils-backport.mjs";
 
 /** Every exceptional classification requires actual installed-code checks.
  * Registry input alone cannot grant an exception or mark a package safe. */
@@ -69,8 +70,33 @@ function assertPicomatchAdvisory(advisory, versions) {
 // root-only braces/minimatch dependencies or inherit their audit exceptions.
 export function assessAdminMailAdvisories(advisories) {
   checkPicomatchPatch(["4.0.7"]);
-  for (const advisory of advisories)
-    assertPicomatchAdvisory(advisory, ["4.0.7"]);
+  for (const advisory of advisories) {
+    if ([
+      "GHSA-67qx-9g9r-35qr",
+      "GHSA-42h4-gpjh-8xhf",
+      "GHSA-qx47-vpjg-465w",
+      "GHSA-f3vc-4w2g-4762",
+      "GHSA-5pwf-qwq7-cwxj",
+      "GHSA-pvqx-4ghw-x6gp",
+      "GHSA-gvm7-35px-v4r9",
+      "GHSA-2ww3-39g3-hf3x",
+      "GHSA-446c-3835-9qww",
+      "GHSA-fxr6-p9fv-8hh3",
+      "GHSA-7qxh-jj2g-65rc",
+      "GHSA-2882-6qf8-39v6",
+    ].includes(advisory.github_advisory_id)) {
+      assert.equal(advisory.module_name, "domutils");
+      assert.ok(advisory.findings.length > 0);
+      for (const finding of advisory.findings)
+        assert.equal(finding.version, "3.2.2", advisory.url);
+      // This is an actual worker runtime dependency, not a dev-only
+      // exception. Both installed entrypoints must contain the exact
+      // upstream 4.1.0 algorithm backports and pass behavioral checks.
+      checkDomutilsBackport();
+    } else {
+      assertPicomatchAdvisory(advisory, ["4.0.7"]);
+    }
+  }
   return {
     locallyMitigated: advisories.map((advisory) => advisory.github_advisory_id),
   };

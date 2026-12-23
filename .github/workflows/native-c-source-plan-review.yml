@@ -1,0 +1,130 @@
+name: Native C source plan review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-c-source-plan-review.yml"
+      - "scripts/season1-native-c-source-plan.mjs"
+      - "scripts/season1-native-c-source-release.mjs"
+      - "scripts/test-season1-native-c-source-release.mjs"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/test-season1-native-c-source-plan.mjs"
+      - "scripts/test-season1-native-c-target-fixture.mjs"
+      - "scripts/season1-native-integrated-world-review.mjs"
+      - "scripts/test-season1-native-integrated-world-review.mjs"
+      - "scripts/season1-native-legacy-source-plan.mjs"
+      - "scripts/season1-native-legacy-source-release.mjs"
+      - "scripts/test-season1-native-legacy-source-release.mjs"
+      - "scripts/season1-native-c-publication-plan.mjs"
+      - "scripts/season1-native-c-publication-release.mjs"
+      - "scripts/test-season1-native-c-publication-release.mjs"
+permissions:
+  contents: read
+jobs:
+  exact-source-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c8d8258f77358522be0459102a3cff11cae3e9cc
+          path: world-reviewed-c
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: a8fe2a3f9882ed40967bcbd78fb9b09b103b3542
+          path: world-reviewed-legacy
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Exact public reviewed source guard plan; no production credentials
+        env:
+          WORLD_C_REVIEW_ROOT: ${{ github.workspace }}/world-reviewed-c
+          WORLD_LEGACY_REVIEW_ROOT: ${{ github.workspace }}/world-reviewed-legacy
+        run: |
+          node scripts/test-season1-native-c-source-plan.mjs
+          node --test scripts/test-season1-native-c-source-release.mjs scripts/test-season1-native-c-publication-release.mjs scripts/test-season1-native-legacy-source-release.mjs scripts/test-season1-native-integrated-world-review.mjs
+  native-disposable-target-refusal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: c8d8258f77358522be0459102a3cff11cae3e9cc
+          path: world-reviewed-c
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: a8fe2a3f9882ed40967bcbd78fb9b09b103b3542
+          path: world-reviewed-legacy
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: world-reviewed-c/package.json
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: world-reviewed-c
+      - run: pnpm --filter @econmind/core build
+        working-directory: world-reviewed-c
+      - name: Exact A, B and C source derivation
+        shell: bash
+        working-directory: world-reviewed-c
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/c-target-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/c-target-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/c-target-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/c-target-child.json"
+          FIN_SOC_FIXTURE_CHILD_SEED="$RUNNER_TEMP/c-target-child.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/c-target-countries.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-finance-social-chunked-publications.mjs
+          base='https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/3179a849335dcfdfb87f32ac6f7a249433b719ae/database/proposals/season1-native-dual-admission'
+          curl --fail --silent --show-error --location --retry 3 "$base/capacity-capsule.sql" -o "$RUNNER_TEMP/b-capacity-capsule.sql"
+          curl --fail --silent --show-error --location --retry 3 "$base/build-capacity-capsules.py" -o "$RUNNER_TEMP/b-build-capacity-capsules.py"
+          echo "b238240f9e5620e019830f1bbcd2f0d5bd3bd11bb12c6e3e71ec754cd835f0cb  $RUNNER_TEMP/b-capacity-capsule.sql" | sha256sum -c
+          echo "84cb50e17b75c9aaef56d1bd298158149117960b7d10f68023a158cf2df3975b  $RUNNER_TEMP/b-build-capacity-capsules.py" | sha256sum -c
+          python3 "$RUNNER_TEMP/b-build-capacity-capsules.py" "$RUNNER_TEMP/c-target-opening.zip" "$RUNNER_TEMP/b-capacity-capsules.json"
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-490-Production-Import.zip' -o "$RUNNER_TEMP/actual-490.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/actual-490.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/actual-490.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/actual-490.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/actual-490.jsonl" | sha256sum -c
+          legacy='https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/d23653fac3d194543deed0c75a3042d4314ca752/database/proposals'
+          curl --fail --silent --show-error --location --retry 3 "$legacy/helpers/derive-opening-compact-indexes.mjs" -o "$RUNNER_TEMP/derive-opening-compact-indexes.mjs"
+          curl --fail --silent --show-error --location --retry 3 "$legacy/chunked-source-consumer/legacy-index-readers.sql" -o "$RUNNER_TEMP/legacy-index-readers.sql"
+          curl --fail --silent --show-error --location --retry 3 "$legacy/chunked-source-consumer/legacy-publication-guard.sql" -o "$RUNNER_TEMP/legacy-publication-guard.sql"
+          echo "cc5259c6196bb1c469d646c31980e56f953c7b4de112315194f984c7e5057ab9  $RUNNER_TEMP/derive-opening-compact-indexes.mjs" | sha256sum -c
+          echo "df8af432b87d3fccc40727123dd4db0332c663f24f88ee03b9156b7289f80132  $RUNNER_TEMP/legacy-index-readers.sql" | sha256sum -c
+          echo "8992f7b93e9023c7af34c9a402c693222d4311d7be4e41d5b7f3109f6aacf5b7  $RUNNER_TEMP/legacy-publication-guard.sql" | sha256sum -c
+      - name: Native target refusal, C DDL and exact all-country publication in disposable PG17
+        shell: bash
+        working-directory: world-reviewed-c
+        run: |
+          set -euo pipefail
+          container=c-target-guard-fixture
+          docker run --rm -d --name "$container" --network host \
+            -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres \
+            -e POSTGRES_PASSWORD=disposable-finance-social-fixture \
+            -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 \
+            -c cluster_name=econmind_protected_c_target_guard_disposable \
+            -c listen_addresses=127.0.0.1 -p 55510
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55510 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          cp "${GITHUB_WORKSPACE}/scripts/test-season1-native-c-target-fixture.mjs" tests/support/os-c-target-fixture.mjs
+          FIXTURE_PORT=55510 FIXTURE_CHILD_SEED="$RUNNER_TEMP/c-target-child.json" FIXTURE_490_FILE="$RUNNER_TEMP/actual-490.jsonl" FIXTURE_LEGACY_DERIVE_PATH="$RUNNER_TEMP/derive-opening-compact-indexes.mjs" FIXTURE_LEGACY_READERS="$RUNNER_TEMP/legacy-index-readers.sql" FIXTURE_LEGACY_GUARD="$RUNNER_TEMP/legacy-publication-guard.sql" NODE_OPTIONS=--max-old-space-size=3072 OS_C_PLAN_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-c-source-plan.mjs" OS_C_PUBLICATION_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-c-publication-plan.mjs" OS_LEGACY_PLAN_MODULE="${GITHUB_WORKSPACE}/scripts/season1-native-legacy-source-plan.mjs" LEGACY_REVIEW_ROOT="${GITHUB_WORKSPACE}/world-reviewed-legacy" FIXTURE_PREACTIVATION_SQL="${GITHUB_WORKSPACE}/scripts/chunked-recovery/legacyPublicationGuard.sql" B_CAPSULE_SOURCE_FILE="$RUNNER_TEMP/b-capacity-capsule.sql" B_CAPSULES_FILE="$RUNNER_TEMP/b-capacity-capsules.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/c-target-countries.json" node tests/support/os-c-target-fixture.mjs
