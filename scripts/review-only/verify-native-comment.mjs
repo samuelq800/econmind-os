@@ -36,7 +36,7 @@ export function verifyCommentContext({event,env,run,comment,issue,main,policy:p,
  const created=Date.parse(comment.created_at), expires=Date.parse(x.payload.expiresAt);
  need(created<=now&&created>=now-3600000&&expires>now&&expires<=created+3600000,'EXPIRY');
  need(x.payload.osCommit===env.GITHUB_SHA&&main.name==='main'&&main.commit.sha===env.GITHUB_SHA,'MAIN');
- const expectedTitle=p.titlePrefix+x.digest+' comment '+comment.id;
+ const expectedTitle=p.titlePrefix+comment.id;
  need(run?.id===Number(env.GITHUB_RUN_ID)&&id(run.id)&&run.event==='issue_comment'&&run.status==='in_progress'&&run.run_attempt===1&&run.path===p.workflowPath&&run.head_branch==='main'&&run.head_sha===env.GITHUB_SHA&&knownUser(run.actor,p)&&knownUser(run.triggering_actor,p)&&run.display_title===expectedTitle,'RUN');
  need(Date.parse(run.created_at)>=created&&Date.parse(run.created_at)<=expires,'RUN_TIME');
  return {...x,commentId:comment.id,expectedTitle};
@@ -44,9 +44,18 @@ export function verifyCommentContext({event,env,run,comment,issue,main,policy:p,
 /** Caller retrieves full, paginated API result for both reviewed original and
  * alternate workflow and serializes production attempts via an unchanged
  * protection/environment group. A repeated manifest or comment is rejected. */
-export function verifyNoReplay(runs,{currentRunId,digest,commentId}){
- need(Array.isArray(runs)&&id(currentRunId)&&hash.test(digest)&&id(commentId),'REPLAY_INPUT');
- const same=runs.filter(r=>r?.display_title?.includes(digest)||r?.display_title?.endsWith(' comment '+commentId));
- need(same.length===1&&same[0].id===currentRunId,'REPLAY');
+export function verifyNoReplay(runs,{currentRunId,digest,commentId,titlePrefix,commentDigests}) {
+ need(Array.isArray(runs)&&id(currentRunId)&&hash.test(digest)&&id(commentId)&&typeof titlePrefix==='string'&&titlePrefix.length>0&&commentDigests&&typeof commentDigests==='object','REPLAY_INPUT');
+ const same=[];
+ for(const run of runs){
+   need(id(run?.id)&&typeof run.display_title==='string','REPLAY_ROW');
+   const t=run.display_title;
+   if(t.startsWith(titlePrefix)){
+      const suffix=t.slice(titlePrefix.length),n=Number(suffix);
+      need(/^[1-9][0-9]{0,15}$/.test(suffix)&&id(n)&&hash.test(commentDigests[suffix]??''),'REPLAY_COMMENT_PROOF');
+      if(n===commentId||commentDigests[suffix]===digest)same.push(run);
+   } else if(t.includes(digest))same.push(run);
+ }
+ need(commentDigests[String(commentId)]===digest&&same.length===1&&same[0].id===currentRunId,'REPLAY');
  return true;
 }
