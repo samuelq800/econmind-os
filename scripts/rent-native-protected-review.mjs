@@ -31,17 +31,39 @@ export function renderRentNativeReview(original) {
     /do \$rent_final\$ begin if not\(([\s\S]*?)\) then raise exception 'BENEFICIAL_RENT_FRESH_FINAL_CATALOG_REQUIRED';end if;end \$rent_final\$;\nCOMMIT;$/,
   );
   if (!secure) throw Error("BENEFICIAL_RENT_NATIVE_FINAL_CATALOG_ANCHOR");
-  const tables = [
+  // Private original tables are owned by the isolated NOLOGIN source owner.
+  // Their exact emptiness is already checked before the reviewed temporary
+  // owner edge is restored. Do not introduce a new postgres SELECT grant or
+  // attempt to impersonate the owner in the independent post-commit readback.
+  const originalTables = [
     "postwar_beneficial_rent_source",
     "postwar_beneficial_rent_revocation",
     "postwar_beneficial_rent_publication",
     "postwar_beneficial_rent_publication_revocation",
-    "beneficial_rent_compact_scope",
   ];
-  const empty = tables
-    .map((t) => `NOT EXISTS(SELECT FROM world_v2.${t})`)
+  const beforeRestore = original.match(
+    /do \$rent_empty\$ begin if not\([\s\S]*?\) then raise exception 'BENEFICIAL_RENT_FRESH_EMPTY_CATALOG_REQUIRED';end if;end \$rent_empty\$;\nrevoke world_v2_beneficial_rent_source_owner from postgres granted by postgres;/,
+  );
+  if (
+    !beforeRestore ||
+    !originalTables.every((t) =>
+      beforeRestore[0].includes("exists(select from world_v2." + t + ")"),
+    )
+  )
+    throw Error("BENEFICIAL_RENT_NATIVE_PRIVATE_EMPTY_BEFORE_RESTORE_REQUIRED");
+  const empty =
+    "NOT EXISTS(SELECT FROM world_v2.beneficial_rent_compact_scope)";
+  const noPrivateRead = originalTables
+    .map(
+      (t) =>
+        "NOT has_table_privilege('postgres','world_v2." +
+        t +
+        "','SELECT') AND NOT has_any_column_privilege('postgres','world_v2." +
+        t +
+        "','SELECT')",
+    )
     .join(" AND ");
-  const readback = `SELECT (${secure[1]}) AS secure_catalog,(${empty}) AS empty_schema,(${source}) AS exact_source,(${h0}) AS h0_no_start;`;
+  const readback = `SELECT (${secure[1]}) AS secure_catalog,(${empty}) AS empty_compact,(${noPrivateRead}) AS original_private_acl,(${source}) AS exact_source,(${h0}) AS h0_no_start;`;
   const sql =
     start +
     "SET LOCAL search_path=pg_catalog,pg_temp;\nLOCK TABLE world_v2.world_head IN SHARE ROW EXCLUSIVE MODE;\n" +
@@ -50,6 +72,8 @@ export function renderRentNativeReview(original) {
     guard() +
     "DO $rent_native_empty$ BEGIN IF NOT(" +
     empty +
+    " AND " +
+    noPrivateRead +
     ") THEN RAISE EXCEPTION 'BENEFICIAL_RENT_NATIVE_EMPTY_REQUIRED'; END IF; END $rent_native_empty$;\nCOMMIT;";
   return {
     classification: "REVIEW_ONLY_NOT_EXECUTABLE",

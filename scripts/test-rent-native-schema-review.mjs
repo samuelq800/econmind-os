@@ -28,11 +28,11 @@ assert.equal(
 );
 assert.equal(
   p.sha256,
-  "202be7b14ccf450ed42eb35d238489d58c6b6e4de5e2bc8161367e12a50e236c",
+  "78adebe109241c1c27a657d81d4b187cc3547707c433bc619b9acaca3c6e8421",
 );
 assert.equal(
   p.readbackSha256,
-  "684f1d56e666fddca8fa39c31973e1b05ef4d93aa6a56ea9de3c05f9423eaa5e",
+  "5726ef17c4cf5bef162ce74968c68f1c53f160d9bec4f6a19aab0ece3a189c78",
 );
 assert.equal(p.classification, "REVIEW_ONLY_NOT_EXECUTABLE");
 assert.ok(
@@ -56,9 +56,13 @@ assert.ok(
   ),
 );
 assert.ok(
-  ["secure_catalog", "empty_schema", "exact_source", "h0_no_start"].every((k) =>
-    p.readback.includes("AS " + k),
-  ),
+  [
+    "secure_catalog",
+    "empty_compact",
+    "original_private_acl",
+    "exact_source",
+    "h0_no_start",
+  ].every((k) => p.readback.includes("AS " + k)),
 );
 for (const drift of [
   original + " ",
@@ -74,3 +78,11 @@ console.log(
   p.sha256,
   p.readbackSha256,
 );
+
+for (const t of [
+  "postwar_beneficial_rent_source",
+  "postwar_beneficial_rent_revocation",
+  "postwar_beneficial_rent_publication",
+  "postwar_beneficial_rent_publication_revocation",
+])
+  assert.ok(!p.readback.includes("SELECT FROM world_v2." + t));
