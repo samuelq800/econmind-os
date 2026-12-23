@@ -31,7 +31,7 @@ test("plan requires exact country roster, bounded hashed transactions",()=>{
  assert.throws(()=>validatePlan({...plan,transactions:[{...transactions[0],sql:"begin; select 900; commit;"},...transactions.slice(1)]},m),/NATIVE_FINANCE_EXACT_TRANSACTIONS/);
 });
 
-test("World evidence is a single authenticated GET, same host, pinned paths, no redirect",async()=>{
+test("World evidence is an authenticated GET, same host, pinned paths, no redirect",async()=>{
  const token="fixture-token",routes=["/repos/samuelq800/econmind-os-world-simulation/pulls/260","/repos/samuelq800/econmind-os-world-simulation/pulls/263","/repos/samuelq800/econmind-os-world-simulation/compare/"+"a".repeat(40)+"..."+"b".repeat(40)];let calls=0;
  for(const route of routes){const actual=await worldGet(route,token,async(url,options)=>{calls++;assert.equal(url,"https://api.github.com"+route);assert.equal(options.method,"GET");assert.equal(options.redirect,"error");assert.equal(options.headers.Authorization,"Bearer "+token);return{ok:true,json:async()=>({exact:true})}});assert.deepEqual(actual,{exact:true});}assert.equal(calls,3);
 });
@@ -39,5 +39,20 @@ test("World evidence fails closed for foreign routes, missing token, and rejecte
  const ok="/repos/samuelq800/econmind-os-world-simulation/pulls/260";let calls=0;const fail=async()=>{calls++;return{ok:false,status:403,json:async()=>{throw Error("never read body")}}};
  for(const route of ["https://api.github.com"+ok,ok+"?q=1",ok.replace("260","261"),ok.replace("samuelq800","another"),ok+"/../secrets"])await assert.rejects(worldGet(route,"fixture-token",fail),/WORLD_ROUTE/);
  for(const token of ["","x\ny"])await assert.rejects(worldGet(ok,token,fail),/WORLD_TOKEN/);
- assert.equal(calls,0);await assert.rejects(worldGet(ok,"fixture-token",fail),/WORLD_EVIDENCE_403/);assert.equal(calls,1);
+ assert.equal(calls,0);const delays=[];await assert.rejects(worldGet(ok,"fixture-token",fail,async ms=>{delays.push(ms)}),/WORLD_EVIDENCE_403/);assert.equal(calls,4);assert.deepEqual(delays,[250,500,1000]);
+});
+
+test("transient 403 retries the same exact authenticated request, up to 3 times",async()=>{
+ const route="/repos/samuelq800/econmind-os-world-simulation/pulls/260",delays=[];let calls=0;
+ const result=await worldGet(route,"fixture-token",async(url,o)=>{assert.equal(url,"https://api.github.com"+route);assert.equal(o.method,"GET");assert.equal(o.redirect,"error");assert.equal(o.headers.Authorization,"Bearer fixture-token");calls++;return calls===4?{ok:true,json:async()=>({merged:true})}:{ok:false,status:403,headers:new Headers()};},async ms=>delays.push(ms));
+ assert.deepEqual(result,{merged:true});assert.equal(calls,4);assert.deepEqual(delays,[250,500,1000]);
+});
+test("explicit quota exhaustion or unavailable retry window fails closed without repeated calls",async()=>{
+ const route="/repos/samuelq800/econmind-os-world-simulation/pulls/263";
+ for(const headers of [{"x-ratelimit-remaining":"0"},{"retry-after":"60"},{"retry-after":"not-a-date"}]){let calls=0;await assert.rejects(worldGet(route,"fixture-token",async()=>{calls++;return{ok:false,status:403,headers:new Headers(headers)}},async()=>{throw Error("must not retry")}),/WORLD_EVIDENCE_403/);assert.equal(calls,1);}
+ let calls=0;await assert.rejects(worldGet(route,"fixture-token",async()=>{calls++;return{ok:false,status:404,headers:new Headers()}},async()=>{throw Error("must not retry")}),/WORLD_EVIDENCE_404/);assert.equal(calls,1);
+});
+test("short Retry-After is respected without changing route or credentials",async()=>{
+ const route="/repos/samuelq800/econmind-os-world-simulation/pulls/260",delays=[];let calls=0;
+ const result=await worldGet(route,"fixture-token",async()=>++calls===2?{ok:true,json:async()=>true}:{ok:false,status:403,headers:new Headers({"retry-after":"1"})},async ms=>delays.push(ms));assert.equal(result,true);assert.deepEqual(delays,[1000]);
 });
