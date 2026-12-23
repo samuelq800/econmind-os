@@ -6,6 +6,9 @@ on:
       - .github/workflows/beneficial-rent-native-context-review.yml
       - scripts/rent-native-context-review.mjs
       - scripts/rent-native-schema-release.mjs
+      - scripts/rent-compact-native-release.mjs
+      - scripts/rent-compact-publication-review.mjs
+      - .github/workflows/release-world-v2-schema.yml
       - scripts/test-rent-native-context-review.mjs
       - scripts/rent-native-protected-review.mjs
 permissions:
@@ -28,5 +31,14 @@ jobs:
         with:
           node-version: 24.20.0
           package-manager-cache: false
-      - name: Verify native actor, exact independent source review, prior receipts and immutable SQL binding
-        run: node scripts/test-rent-native-context-review.mjs world-rent-schema-review
+      - name: Derive exact archive and verify both protected route bindings without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/original.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/original.zip" | sha256sum -c
+          echo "4a8095b8d308e5a792b9f985d739a4988ed5dd876f840992024428caafb327e9  world-rent-schema-review/tests/support/derive-beneficial-rent-chunked-review.py" | sha256sum -c
+          python3 world-rent-schema-review/tests/support/derive-beneficial-rent-chunked-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/scope.json" --manifest-output "$RUNNER_TEMP/manifest.json" --bundle-output "$RUNNER_TEMP/bundle.json"
+          node scripts/test-rent-native-context-review.mjs world-rent-schema-review "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json"
+          rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/scope.json" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json"

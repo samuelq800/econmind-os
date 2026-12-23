@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { worldGet } from "./preopen-login-native-release.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
-const base = readFileSync(process.argv[2], "utf8"),
-  actual = readFileSync(process.argv[3], "utf8");
+const base = readFileSync(process.argv[2], "utf8");
+let actual = readFileSync(process.argv[3], "utf8");
 assert.equal(
   H(base),
   "3e3cd5d793531e37e978d8257f41e4920265f581b12143b12ff1d50f6f5d12d6",
@@ -83,6 +83,20 @@ assert.equal(
   H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+// The independently reviewed rent routes append only their fixed suffix and
+// run-name/help additions. Strip exactly that pinned extension, then retain the
+// original byte-for-byte PREOPEN/Industry regression below.
+const rentMarker = '\n  season1-native-rent-preflight:\n';
+assert.equal(actual.split(rentMarker).length, 2);
+const rentSuffix = actual.slice(actual.indexOf(rentMarker));
+assert.equal(H(rentSuffix), "5128b85e6ac6735cc0cbe52b72a8b62f23025db811e9510a8a25c69af1fb6c50");
+actual = actual.slice(0, actual.indexOf(rentMarker));
+const rentLead = "inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA' && format('Season 1 native beneficial rent schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT' && format('Season 1 native beneficial rent compact publication {0}', inputs.season1_manifest_sha256) || ";
+const rentHelp = 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT, INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT\n';
+assert.equal(actual.split(rentLead).length, 2);
+assert.equal(actual.split(rentHelp).length, 2);
+actual = actual.replace(rentLead, "").replace(rentHelp, 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n');
+assert.equal(H(actual), "7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09");
 const industryMarker = "\n  season1-native-industry-compact-preflight:\n";
 assert.equal(actual.split(industryMarker).length, 2);
 const industrySuffix=actual.slice(actual.indexOf(industryMarker));

@@ -234,8 +234,10 @@ export async function verifyRentMergeLineage(m, get, now = Date.now()) {
   }
   return true;
 }
-export async function verifyRentNativeContext(
+async function verifyRentContextCore(
   m,
+  full,
+  routeSpec,
   {
     env: e,
     get = githubReadOnly(e.GITHUB_TOKEN),
@@ -255,11 +257,9 @@ export async function verifyRentNativeContext(
       e.GITHUB_WORKFLOW_REF ===
         FIXED.repo + "/" + workflow + "@refs/heads/main" &&
       e.GITHUB_JOB ===
-        (execute
-          ? "season1-native-rent-protected"
-          : "season1-native-rent-preflight") &&
+        (execute ? routeSpec.protectedJob : routeSpec.preflightJob) &&
       runId.test(e.GITHUB_RUN_ID ?? "") &&
-      e.SEASON1_MANIFEST_SHA256 === sha(canonical(m)),
+      e.SEASON1_MANIFEST_SHA256 === sha(canonical(full)),
     "ORIGINAL_CONTEXT",
   );
   const route = op + "/actions/runs/" + e.GITHUB_RUN_ID;
@@ -276,7 +276,7 @@ export async function verifyRentNativeContext(
     main?.name === "main" &&
       main.commit?.sha === m.osCommit &&
       String(run.id) === e.GITHUB_RUN_ID &&
-      run.display_title === title(e.SEASON1_MANIFEST_SHA256),
+      run.display_title === routeSpec.title(e.SEASON1_MANIFEST_SHA256),
     "RUN_MAIN_TITLE",
   );
   const protection = validateProtection(environment, branchPolicies, {
@@ -309,17 +309,106 @@ export async function verifyRentNativeContext(
     m.admissionManifestSha256,
     "Season 1 native admission publication " + m.admissionManifestSha256,
   );
+  if (routeSpec.compact) {
+    await priorExactCNative(
+      get,
+      full.schemaInstallNativeRunId,
+      full.schemaInstallManifestSha256,
+      title(full.schemaInstallManifestSha256),
+    );
+  }
   if (execute) {
-    need(e.SEASON1_RENT_PREFLIGHT_PROTECTION === protection, "PREFLIGHT_DRIFT");
+    need(e[routeSpec.protectionVariable] === protection, "PREFLIGHT_DRIFT");
     os.approvals = await get(route + "/approvals");
     verifySeason1NativeApproval(
       { authorizedManifestSha256: e.SEASON1_MANIFEST_SHA256 },
       os,
       e.SEASON1_MANIFEST_SHA256,
-      title(e.SEASON1_MANIFEST_SHA256),
+      routeSpec.title(e.SEASON1_MANIFEST_SHA256),
     );
   }
   return { classification: "REVIEW_ONLY_NATIVE_CONTEXT", protection };
+}
+const schemaRoute = Object.freeze({
+  title,
+  preflightJob: "season1-native-rent-preflight",
+  protectedJob: "season1-native-rent-protected",
+  protectionVariable: "SEASON1_RENT_PREFLIGHT_PROTECTION",
+  compact: false,
+});
+export async function verifyRentNativeContext(m, options) {
+  return verifyRentContextCore(m, m, schemaRoute, options);
+}
+
+export const compactPurpose =
+  "PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT";
+const compactRoute = Object.freeze({
+  title: (digest) =>
+    "Season 1 native beneficial rent compact publication " + digest,
+  preflightJob: "season1-native-rent-compact-preflight",
+  protectedJob: "season1-native-rent-compact-protected",
+  protectionVariable: "SEASON1_RENT_COMPACT_PREFLIGHT_PROTECTION",
+  compact: true,
+});
+function compactBase(m, now) {
+  const {
+    schemaInstallNativeRunId,
+    schemaInstallManifestSha256,
+    compactReviewSqlSha256,
+    compactBoundSqlSha256,
+    compactReadbackSha256,
+    packetManifestBytesSha256,
+    packetBundleSha256,
+    scopeTupleSha256,
+    ...base
+  } = m;
+  need(
+    m.schemaVersion ===
+      "season1-native-beneficial-rent-compact-publication-v1" &&
+      m.purpose === compactPurpose &&
+      typeof schemaInstallNativeRunId === "string" &&
+      runId.test(schemaInstallNativeRunId) &&
+      Number.isSafeInteger(Number(schemaInstallNativeRunId)) &&
+      hex.test(schemaInstallManifestSha256 ?? "") &&
+      compactReviewSqlSha256 ===
+        "4269feeab5e29195844b0824d5253f04472425ea4628ec54e4c6774bfeaeb5a0" &&
+      compactBoundSqlSha256 ===
+        "718882dd4c70a062f9777cd18bbf41a6197d693f183d32b6c6b67e5fecfd43ff" &&
+      compactReadbackSha256 ===
+        "105537bc18c67622a15c36ae54df372ba86d68263484b407dbd2694c6c191d4a" &&
+      packetManifestBytesSha256 ===
+        "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba" &&
+      packetBundleSha256 ===
+        "2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02" &&
+      scopeTupleSha256 ===
+        "03ca2ac49c6021837159fb4fb8a01e26f61e1b24babf623e78cf70a64c26e14a",
+    "EXACT_COMPACT_MANIFEST",
+  );
+  return validateRentManifest(
+    {
+      ...base,
+      schemaVersion: "season1-native-beneficial-rent-schema-v1",
+      purpose,
+    },
+    now,
+  );
+}
+export function readRentCompactManifest(raw, digest, now = Date.now()) {
+  const m = JSON.parse(raw);
+  compactBase(m, now);
+  need(raw === canonical(m) && sha(raw) === digest, "CANONICAL_MANIFEST");
+  return m;
+}
+export async function verifyRentCompactNativeContext(m, options) {
+  return verifyRentContextCore(
+    compactBase(m, options?.now ?? Date.now()),
+    m,
+    compactRoute,
+    options,
+  );
+}
+export function rentCompactSchemaBase(m, now = Date.now()) {
+  return compactBase(m, now);
 }
 const pins = Object.freeze({
   "helpers/render-beneficial-rent-fresh-owner-review.mjs":
@@ -333,7 +422,7 @@ const pins = Object.freeze({
   "beneficial-rent-chunked-opening/beneficial-rent-chunked-register-adapter.sql":
     "3f7ede04398844a6e9972d362148cf9b4f067a4ee2eb880ed6eccde5bbfdad6d",
 });
-export async function sealRentUnboundReview(root, m, now = Date.now()) {
+export async function loadExactRentOriginal(root, m, now = Date.now()) {
   validateRentManifest(m, now);
   const dir = path.join(root, "database/proposals");
   const entries = await Promise.all(
@@ -347,13 +436,14 @@ export async function sealRentUnboundReview(root, m, now = Date.now()) {
   const helper = await import(
     pathToFileURL(path.join(dir, Object.keys(pins)[0])).href
   );
-  const p = renderRentNativeReview(
-    helper.renderBeneficialRentFreshOwnerReview(
-      ...Object.keys(pins)
-        .slice(1)
-        .map((f) => data[f]),
-    ),
+  return helper.renderBeneficialRentFreshOwnerReview(
+    ...Object.keys(pins)
+      .slice(1)
+      .map((f) => data[f]),
   );
+}
+export async function sealRentUnboundReview(root, m, now = Date.now()) {
+  const p = renderRentNativeReview(await loadExactRentOriginal(root, m, now));
   need(
     p.classification === "REVIEW_ONLY_NOT_EXECUTABLE" &&
       sha(p.sql) === m.planSqlSha256 &&

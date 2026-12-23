@@ -1,11 +1,11 @@
 name: Release · World V2 schema
-run-name: ${{ inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT' && format('Season 1 native Industry compact publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS' && format('Season 1 native PREOPEN machine login enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY' && format('Season 1 native PREOPEN query identity installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA' && format('Season 1 native Industry schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_CB_OMO_CUSTODY' && format('Season 1 native CB OMO custody installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_CAPTAIN_CUSTODY' && format('Season 1 native Captain custody installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_SOCIAL_SOURCE' && format('Season 1 native Social source installation and publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE' && format('Season 1 native Office projection source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS' && format('Season 1 native Office projection document publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX' && format('Season 1 native day-one FX installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX' && format('Season 1 native day-one FX publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL' && format('Season 1 native legacy Finance/Social adapter installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN' && format('Season 1 native PREOPEN schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || (inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_DUAL_ADMIN' || inputs.confirmation == 'RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE') && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
+run-name: ${{ inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA' && format('Season 1 native beneficial rent schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT' && format('Season 1 native beneficial rent compact publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT' && format('Season 1 native Industry compact publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS' && format('Season 1 native PREOPEN machine login enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY' && format('Season 1 native PREOPEN query identity installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA' && format('Season 1 native Industry schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_CB_OMO_CUSTODY' && format('Season 1 native CB OMO custody installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_CAPTAIN_CUSTODY' && format('Season 1 native Captain custody installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_SOCIAL_SOURCE' && format('Season 1 native Social source installation and publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE' && format('Season 1 native Office projection source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS' && format('Season 1 native Office projection document publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX' && format('Season 1 native day-one FX installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX' && format('Season 1 native day-one FX publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL' && format('Season 1 native legacy Finance/Social adapter installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE' && format('Season 1 native C Finance/Social source installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN' && format('Season 1 native PREOPEN schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY' && format('Season 1 native Finance capacity publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission publication {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_ADMISSION' && format('Season 1 native admission installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INSTALL_WORLD_SEASON1_490' && format('Season 1 490 installation {0}', inputs.season1_manifest_sha256) || (inputs.confirmation == 'IMPORT_WORLD_SEASON1_490' || inputs.confirmation == 'IMPORT_WORLD_SEASON1_DUAL_ADMIN' || inputs.confirmation == 'RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE') && format('Season 1 490 import {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'INITIALIZE_WORLD_SEASON1_H0' && format('Season 1 H0 initialization {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'ENROLL_WORLD_SEASON1_H0_COMPANION' && format('Season 1 H0 companion enrollment {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PROVISION_FIXED_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PLAN_WORLD_SEASON1_H0_OBSERVER' && format('Season 1 H0 observer installation {0}', inputs.season1_manifest_sha256) || format('Release World V2 schema · @{0}', github.actor) }}
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_DUAL_ADMIN, RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE, INSTALL_WORLD_SEASON1_NATIVE_ADMISSION, PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION, INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY, ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS, INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL, INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX, PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX, INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE, PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS, INSTALL_WORLD_SEASON1_NATIVE_SOCIAL_SOURCE, INSTALL_WORLD_SEASON1_NATIVE_CB_OMO_CUSTODY, INSTALL_WORLD_SEASON1_NATIVE_CAPTAIN_CUSTODY, INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT
+        description: RELEASE_WORLD_V2, PLAN_WORLD_SEASON1_H0_OBSERVER (no SQL), PROVISION_FIXED_H0_OBSERVER, ENROLL_WORLD_SEASON1_H0_COMPANION, INITIALIZE_WORLD_SEASON1_H0, INSTALL_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_490, IMPORT_WORLD_SEASON1_DUAL_ADMIN, RECOVER_WORLD_SEASON1_DUAL_ADMIN_STAGE, INSTALL_WORLD_SEASON1_NATIVE_ADMISSION, PUBLISH_WORLD_SEASON1_NATIVE_ADMISSION, INSTALL_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, PUBLISH_WORLD_SEASON1_NATIVE_FINANCE_CAPACITY, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY, ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS, INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, PUBLISH_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE, INSTALL_WORLD_SEASON1_NATIVE_LEGACY_FINANCE_SOCIAL, INSTALL_WORLD_SEASON1_NATIVE_DAY_ONE_FX, PUBLISH_WORLD_SEASON1_NATIVE_DAY_ONE_FX, INSTALL_WORLD_SEASON1_NATIVE_PROJECTION_SOURCE, PUBLISH_WORLD_SEASON1_NATIVE_PROJECTION_DOCUMENTS, INSTALL_WORLD_SEASON1_NATIVE_SOCIAL_SOURCE, INSTALL_WORLD_SEASON1_NATIVE_CB_OMO_CUSTODY, INSTALL_WORLD_SEASON1_NATIVE_CAPTAIN_CUSTODY, INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT, INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT
         required: true
         type: string
       season1_manifest_sha256:
@@ -1481,3 +1481,149 @@ jobs:
           SEASON1_INDUSTRY_COMPACT_PREFLIGHT_PROTECTION: ${{ needs.season1-native-industry-compact-preflight.outputs.protection }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/compact-native-publication-release.mjs execute
+
+  season1-native-rent-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.verify.outputs.environment }}
+      protection: ${{ steps.verify.outputs.protection }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_RENT_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
+        run: node scripts/rent-native-schema-release.mjs preflight
+
+  season1-native-rent-protected:
+    needs: season1-native-rent-preflight
+    if: success() && needs.season1-native-rent-preflight.outputs.environment == 'supabase-production' && needs.season1-native-rent-preflight.outputs.protection != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ needs.season1-native-rent-preflight.outputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: ${{ fromJSON(inputs.season1_native_office_custody_manifest).worldCommit }}
+          path: world-native-rent
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Seal approved beneficial rent schema SQL without production credentials
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_RENT_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
+          SEASON1_RENT_PREFLIGHT_PROTECTION: ${{ needs.season1-native-rent-preflight.outputs.protection }}
+        run: node scripts/rent-native-schema-release.mjs render
+      - name: Execute one approved beneficial rent schema transaction and verify H0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_RENT_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
+          SEASON1_RENT_PREFLIGHT_PROTECTION: ${{ needs.season1-native-rent-preflight.outputs.protection }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/rent-native-schema-release.mjs execute
+
+  season1-native-rent-compact-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      environment: ${{ steps.verify.outputs.environment }}
+      protection: ${{ steps.verify.outputs.protection }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_RENT_COMPACT_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
+        run: node scripts/rent-compact-native-release.mjs preflight
+
+  season1-native-rent-compact-protected:
+    needs: season1-native-rent-compact-preflight
+    if: success() && needs.season1-native-rent-compact-preflight.outputs.environment == 'supabase-production' && needs.season1-native-rent-compact-preflight.outputs.protection != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ needs.season1-native-rent-compact-preflight.outputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: ${{ fromJSON(inputs.season1_native_office_custody_manifest).worldCommit }}
+          path: world-native-rent-compact
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Derive exact archived beneficial rent compact packet without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/original.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/original.zip" | sha256sum -c
+          echo "4a8095b8d308e5a792b9f985d739a4988ed5dd876f840992024428caafb327e9  world-native-rent-compact/tests/support/derive-beneficial-rent-chunked-review.py" | sha256sum -c
+          python3 world-native-rent-compact/tests/support/derive-beneficial-rent-chunked-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/rent-scope.json" --manifest-output "$RUNNER_TEMP/rent-manifest.json" --bundle-output "$RUNNER_TEMP/rent-bundle.json"
+          echo "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba  $RUNNER_TEMP/rent-manifest.json" | sha256sum -c
+          echo "2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02  $RUNNER_TEMP/rent-bundle.json" | sha256sum -c
+          rm -f "$RUNNER_TEMP/original.zip"
+      - name: Seal approved beneficial rent compact SQL without production credentials
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_RENT_COMPACT_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
+          SEASON1_RENT_COMPACT_PREFLIGHT_PROTECTION: ${{ needs.season1-native-rent-compact-preflight.outputs.protection }}
+        run: node scripts/rent-compact-native-release.mjs render
+      - name: Execute one approved beneficial rent compact transaction and verify H0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SEASON1_MANIFEST_SHA256: ${{ inputs.season1_manifest_sha256 }}
+          SEASON1_NATIVE_RENT_COMPACT_MANIFEST: ${{ inputs.season1_native_office_custody_manifest }}
+          SEASON1_RENT_COMPACT_PREFLIGHT_PROTECTION: ${{ needs.season1-native-rent-compact-preflight.outputs.protection }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/rent-compact-native-release.mjs execute
