@@ -103,7 +103,7 @@ async function run(mode){
   need(sha(sql)===m.planSqlSha256&&Buffer.byteLength(sql)<100000&&Date.parse(m.expiresAt)>Date.now(),"EXACT_APPROVED_SQL");
   await management(sql);
   const r=await management(officeCustodyReadback(m),true);
-  need(r?.length===1&&["catalog","nologin","no_create","h0","no_lease","no_commands"].every(k=>r[0]?.[k]===true),"POSTREADBACK");
+  need(r?.length===1&&["catalog","nologin","no_create","h0","no_lease","no_commands","no_events","no_seats"].every(k=>r[0]?.[k]===true),"POSTREADBACK");
   console.log("NATIVE_OFFICE_CUSTODY_SCHEMA_INSTALLED_NO_SOURCE_NO_START");
  }else throw Error("NATIVE_OFFICE_CUSTODY_RELEASE_MODE");
 }
