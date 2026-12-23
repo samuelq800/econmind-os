@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import {
+  sealRentCompactNativePlan,
+  validateRentCompactNativeReadback,
+} from "./rent-compact-native-release.mjs";
 import { canonical, FIXED } from "./season1-dual-admin-atomic-import.mjs";
 import {
   purpose,
@@ -9,6 +14,9 @@ import {
   sealRentUnboundReview,
   rentWorldGet,
   verifyRentNativeContext,
+  compactPurpose,
+  readRentCompactManifest,
+  verifyRentCompactNativeContext,
 } from "./rent-native-context-review.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
 const review =
@@ -36,6 +44,81 @@ const m = {
   expiresAt: new Date(Date.now() + 300000).toISOString(),
 };
 const raw = canonical(m);
+const compactManifest = (base) => ({
+  ...base,
+  schemaVersion: "season1-native-beneficial-rent-compact-publication-v1",
+  purpose: compactPurpose,
+  schemaInstallNativeRunId: "105",
+  schemaInstallManifestSha256: "a".repeat(64),
+  compactReviewSqlSha256:
+    "4269feeab5e29195844b0824d5253f04472425ea4628ec54e4c6774bfeaeb5a0",
+  compactBoundSqlSha256:
+    "718882dd4c70a062f9777cd18bbf41a6197d693f183d32b6c6b67e5fecfd43ff",
+  compactReadbackSha256:
+    "105537bc18c67622a15c36ae54df372ba86d68263484b407dbd2694c6c191d4a",
+  packetManifestBytesSha256:
+    "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba",
+  packetBundleSha256:
+    "2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02",
+  scopeTupleSha256:
+    "03ca2ac49c6021837159fb4fb8a01e26f61e1b24babf623e78cf70a64c26e14a",
+});
+test("exact compact preparation binds the real 70-country archive, not a simulated success", async () => {
+  const cm = compactManifest(m);
+  const rawCompact = canonical(cm);
+  assert.deepEqual(readRentCompactManifest(rawCompact, H(rawCompact)), cm);
+  for (const fields of [
+    { schemaInstallNativeRunId: "0" },
+    { compactBoundSqlSha256: "0".repeat(64) },
+    { packetBundleSha256: "0".repeat(64) },
+    { extraGrant: true },
+  ]) {
+    const invalid = canonical({ ...cm, ...fields });
+    assert.throws(
+      () => readRentCompactManifest(invalid, H(invalid)),
+      /MANIFEST/,
+    );
+  }
+  const manifest = readFileSync(process.argv[3], "utf8"),
+    bundle = readFileSync(process.argv[4], "utf8");
+  const p = await sealRentCompactNativePlan(
+    process.argv[2],
+    cm,
+    manifest,
+    bundle,
+    { requireGit: false },
+  );
+  assert.equal(Buffer.byteLength(p.sql), 61597);
+  assert.equal(H(p.sql), cm.compactBoundSqlSha256);
+  assert.equal(H(p.readback), cm.compactReadbackSha256);
+  assert.ok(!p.sql.includes("REVIEW_ONLY_UNBOUND"));
+  assert.ok(!/\b(?:GRANT|CREATE ROLE|SET ROLE|ALTER ROLE)\b/i.test(p.sql));
+  await assert.rejects(
+    sealRentCompactNativePlan(process.argv[2], cm, manifest + " ", bundle, {
+      requireGit: false,
+    }),
+    /EXACT_PACKET_BYTES/,
+  );
+  await assert.rejects(
+    sealRentCompactNativePlan(process.argv[2], cm, manifest, bundle + " ", {
+      requireGit: false,
+    }),
+    /EXACT_PACKET_BYTES/,
+  );
+  const row = {
+    secure_catalog: true,
+    exact_compact: true,
+    original_private_acl: true,
+    exact_source: true,
+    h0_no_start: true,
+  };
+  assert.equal(validateRentCompactNativeReadback([row]), true);
+  assert.throws(
+    () => validateRentCompactNativeReadback([{ ...row, h0_no_start: false }]),
+    /POSTREADBACK/,
+  );
+});
+
 test("strict original A/admission/heads and sealed abort-first", async () => {
   assert.deepEqual(readRentManifest(raw, H(raw)), m);
   const p = await sealRentUnboundReview(process.argv[2], m);
@@ -138,7 +221,13 @@ test("synthetic protected chain: exact prior source and admission, independent a
       user: { id: FIXED.reviewerId },
     },
   ];
+  const cm = compactManifest(fm),
+    compactDigest = H(canonical(cm));
   const titles = {
+    105:
+      "Season 1 native beneficial rent schema installation " +
+      cm.schemaInstallManifestSha256,
+    106: "Season 1 native beneficial rent compact publication " + compactDigest,
     104: "Season 1 native beneficial rent schema installation " + digest,
     51081383307: "Season 1 490 import " + fm.sourceAuthorizationSha256,
     51331638992:
@@ -153,16 +242,20 @@ test("synthetic protected chain: exact prior source and admission, independent a
     const id = route.match(/\/actions\/runs\/(\d+)(\/approvals)?$/);
     assert.ok(id, route);
     if (id[2])
-      return id[1] === "51331638992" && changes?.wrongPriorApproval
+      return (id[1] === "51331638992" && changes?.wrongPriorApproval) ||
+        (id[1] === "105" && changes?.wrongSchemaApproval)
         ? [{ ...appr[0], user: { id: FIXED.dispatcherId } }]
         : appr;
     const n = id[1];
     assert.ok(titles[n], n);
     return {
       id: Number(n),
-      status: n === "104" ? "in_progress" : "completed",
+      status: ["104", "106"].includes(n) ? "in_progress" : "completed",
       conclusion:
-        n === "51331638992" && changes?.priorFailed ? "failure" : "success",
+        (n === "51331638992" && changes?.priorFailed) ||
+        (n === "105" && changes?.schemaFailed)
+          ? "failure"
+          : "success",
       run_attempt: 1,
       repository: { id: 1308370230 },
       head_repository: { id: 1308370230 },
@@ -290,6 +383,60 @@ test("synthetic protected chain: exact prior source and admission, independent a
     execute: true,
   });
   assert.equal(result.protection, fm.protection);
+  const compactEnv = {
+    ...env,
+    GITHUB_JOB: "season1-native-rent-compact-protected",
+    GITHUB_RUN_ID: "106",
+    SEASON1_MANIFEST_SHA256: compactDigest,
+    SEASON1_RENT_COMPACT_PREFLIGHT_PROTECTION: fm.protection,
+  };
+  assert.equal(
+    (
+      await verifyRentCompactNativeContext(cm, {
+        env: compactEnv,
+        get: get({}),
+        getWorld: getWorld({}),
+        execute: true,
+      })
+    ).protection,
+    fm.protection,
+  );
+  for (const [changes, code] of [
+    [{ schemaFailed: true }, /PRIOR_NATIVE_RUN/],
+    [{ wrongSchemaApproval: true }, /EXACT_NATIVE_APPROVAL_UNVERIFIED/],
+  ]) {
+    await assert.rejects(
+      verifyRentCompactNativeContext(cm, {
+        env: compactEnv,
+        get: get(changes),
+        getWorld: getWorld({}),
+        execute: true,
+      }),
+      code,
+    );
+  }
+  await assert.rejects(
+    verifyRentCompactNativeContext(cm, {
+      env: { ...compactEnv, GITHUB_JOB: "season1-native-rent-protected" },
+      get: async () => assert.fail("no network"),
+      getWorld: async () => assert.fail("no network"),
+      execute: true,
+    }),
+    /ORIGINAL_CONTEXT/,
+  );
+  await assert.rejects(
+    verifyRentCompactNativeContext(cm, {
+      env: {
+        ...compactEnv,
+        SEASON1_RENT_COMPACT_PREFLIGHT_PROTECTION: "changed",
+      },
+      get: get({}),
+      getWorld: getWorld({}),
+      execute: true,
+    }),
+    /PREFLIGHT_DRIFT/,
+  );
+
   for (const [changes, code] of [
     [{ wrongRentReviewer: true }, /WORLD_INDEPENDENT_REVIEW_292/],
     [{ unmergedRent: true }, /WORLD_EXACT_MAIN_MERGE_292/],
@@ -426,4 +573,53 @@ test("native binding removes only reviewed sentinel; independent five fields fai
       /POSTREADBACK/,
     );
   assert.throws(() => validateRentNativeReadback([]), /POSTREADBACK/);
+});
+
+test("workflow only exposes fixed two-stage protected routes; no production secret in preflight or render", () => {
+  const y = readFileSync(
+    new URL(
+      "../.github/workflows/release-world-v2-schema.yml",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  for (const [suffix, confirmation, file] of [
+    ["rent", purpose, "rent-native-schema-release.mjs"],
+    ["rent-compact", compactPurpose, "rent-compact-native-release.mjs"],
+  ]) {
+    const id = "season1-native-" + suffix;
+    const preflight = y
+      .split("  " + id + "-preflight:\n")[1]
+      .split("\n  " + id + "-protected:")[0];
+    const protectedJob = y
+      .split("  " + id + "-protected:\n")[1]
+      .split(/\n  [a-z][a-z0-9-]+:\n/)[0];
+    assert.ok(
+      preflight.includes("inputs.confirmation == '" + confirmation + "'"),
+    );
+    assert.ok(preflight.includes("github.ref == 'refs/heads/main'"));
+    assert.ok(preflight.includes("run: node scripts/" + file + " preflight"));
+    assert.ok(!preflight.includes("SUPABASE_ACCESS_TOKEN"));
+    assert.ok(protectedJob.includes("needs: " + id + "-preflight"));
+    assert.ok(
+      protectedJob.includes(
+        "environment: ${{ needs." + id + "-preflight.outputs.environment }}",
+      ),
+    );
+    assert.ok(
+      protectedJob.includes("outputs.environment == 'supabase-production'"),
+    );
+    assert.ok(protectedJob.includes("run: node scripts/" + file + " render"));
+    assert.ok(protectedJob.includes("run: node scripts/" + file + " execute"));
+    const afterRender = protectedJob.split(
+      "run: node scripts/" + file + " render",
+    );
+    assert.equal(afterRender.length, 2);
+    assert.ok(!afterRender[0].includes("SUPABASE_ACCESS_TOKEN"));
+    assert.equal(
+      (afterRender[1].match(/SUPABASE_ACCESS_TOKEN:/g) || []).length,
+      1,
+    );
+    assert.ok(protectedJob.includes("persist-credentials: false"));
+  }
 });
