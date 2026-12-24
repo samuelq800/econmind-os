@@ -38,10 +38,11 @@ export function prepareFirstEpochCatalogReview({binding,cEnvelope,cClaimed,cSour
  need(!p.readback.includes(';')&&sha(p.readback)===p.readbackSha256,'READBACK_PIN');
  const query=`select q.*, to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as observed_at from (${p.readback}) q`;
  const out=Object.freeze({classification:'FIRST_EPOCH_FRESH_CATALOG_REVIEW_ONLY',query,querySha256:sha(query),read_only:true,canIssue:false,canStart:false});
- sealed.set(out,{p,binding:structuredClone(binding)});return out;
+ sealed.set(out,{p,binding:structuredClone(binding),cRunCreatedAt});return out;
 }
 export function finishFirstEpochCatalogReview(plan,response,priorEvidence,now=Date.now()){
  const s=sealed.get(plan);
+ need(s&&priorEvidence?.C?.run?.created_at===s.cRunCreatedAt,'EXACT_HISTORICAL_RUN_CREATED_AT');
  need(s&&plan.read_only===true&&sha(plan.query)===plan.querySha256&&exact(response,['querySha256','readOnly','rows'])&&response.querySha256===plan.querySha256&&response.readOnly===true&&Array.isArray(response.rows)&&response.rows.length===1,'EXACT_RESPONSE');
  const row=response.rows[0],observedAt=row?.observed_at;
  need(exact(row,['fresh_core_postflight','read_only','target','baseline','exact_b','observed_at'])&&typeof observedAt==='string'&&Number.isFinite(Date.parse(observedAt))&&new Date(Date.parse(observedAt)).toISOString()===observedAt,'ROW_TIME');
