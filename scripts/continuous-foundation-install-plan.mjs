@@ -67,4 +67,3 @@ export function classifyFoundationReadback(p,rows){
  const ok=Boolean(exact(row,['fresh_core_postflight','read_only','target','baseline','exact_b'])&&row.read_only===true&&row.target===true&&row.baseline===true&&row.exact_b===true&&exact(r,['read_only',...Object.keys(expected)])&&r.read_only===true&&Object.entries(expected).every(([k,v])=>r[k]===v));
  return Object.freeze({exactInstalledH0:ok,neverReplay:true,canInstall:false,canStart:false});
 }
-

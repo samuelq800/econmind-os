@@ -50,4 +50,3 @@ test('readback exact 17/27 and empty, target B and H0 required; no replay/start'
  assert.equal(classifyFoundationReadback(p,[r,r]).exactInstalledH0,false);
  assert.throws(()=>classifyFoundationReadback({...p,readback:p.readback+' '},[r]),/PLAN/);
 });
-
