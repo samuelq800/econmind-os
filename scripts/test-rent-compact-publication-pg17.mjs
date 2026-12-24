@@ -146,8 +146,10 @@ const args=['${w}',rbundle,bsha];
 let preExistingHelpersRead;
 if (${process.env.ECONMIND_RENT_EXISTING_HELPERS_FIXTURE === "1"}) {
 await db.exec('GRANT EXECUTE ON FUNCTION world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer),world_v2.beneficial_rent_compact_canonical_json(jsonb) TO world_v2_beneficial_rent_source_owner;');
-const grantGraph="SELECT roleid::regrole::text AS role,member::regrole::text AS member,grantor::regrole::text AS grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid IN ('world_v2_beneficial_rent_source_owner'::regrole,'world_v2_beneficial_rent_source_publisher'::regrole,'world_v2_beneficial_rent_source_reader'::regrole) ORDER BY roleid,member,grantor";
+const grantGraph="SELECT roleid::regrole::text AS role,member::regrole::text AS member,grantor::regrole::text AS grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid IN ('world_v2_beneficial_rent_source_owner'::regrole,'world_v2_beneficial_rent_source_publisher'::regrole,'world_v2_beneficial_rent_source_reader'::regrole) OR member IN ('world_v2_beneficial_rent_source_owner'::regrole,'world_v2_beneficial_rent_source_publisher'::regrole,'world_v2_beneficial_rent_source_reader'::regrole) ORDER BY roleid,member,grantor";
 const graphBefore=(await db.query(grantGraph)).rows;
+const roleShape="SELECT oid,rolname,rolcanlogin,rolinherit,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_roles WHERE rolname IN ('world_v2_beneficial_rent_source_owner','world_v2_beneficial_rent_source_publisher','world_v2_beneficial_rent_source_reader') ORDER BY oid";
+const roleBefore=(await db.query(roleShape)).rows;assert.equal(roleBefore.length,3);assert.ok(roleBefore.every(x=>!x.rolcanlogin&&!x.rolsuper&&!x.rolcreaterole&&!x.rolcreatedb&&!x.rolreplication&&!x.rolbypassrls));
 preExistingHelpersRead=(await db.query(${JSON.stringify(publication.readback)})).rows; assert.equal(preExistingHelpersRead.length,1); assert.equal(preExistingHelpersRead[0].exact_compact,true); assert.equal(preExistingHelpersRead[0].original_private_acl,true); assert.equal(preExistingHelpersRead[0].exact_source,true); assert.equal(preExistingHelpersRead[0].h0_no_start,true);
 const ownerHelpers="SELECT has_function_privilege('world_v2_beneficial_rent_source_owner','world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer)','EXECUTE') AND has_function_privilege('world_v2_beneficial_rent_source_owner','world_v2.beneficial_rent_compact_canonical_json(jsonb)','EXECUTE') AS owner_ok";
 const helperAcl="SELECT p.oid::regprocedure::text AS routine,p.proowner::regrole::text AS owner,COALESCE(array_agg(acl.grantee::text||':'||acl.grantor::text||':'||acl.privilege_type||':'||acl.is_grantable::text ORDER BY acl.grantee,acl.grantor,acl.privilege_type) FILTER(WHERE acl.privilege_type IS NOT NULL),ARRAY[]::text[]) AS grants,bool_or(acl.grantee=0) AS public_exec,bool_or(acl.grantee='world_v2_beneficial_rent_source_publisher'::regrole OR acl.grantee='world_v2_beneficial_rent_source_reader'::regrole) AS other_source_exec FROM pg_proc p CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl WHERE p.oid IN ('world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer)'::regprocedure,'world_v2.beneficial_rent_compact_canonical_json(jsonb)'::regprocedure) GROUP BY p.oid,p.proowner ORDER BY p.oid";
@@ -168,10 +170,12 @@ for(const r of rr){const original=originals.get(r.country_id);assert.ok(original
 assert.equal(originals.size,0);assert.equal(leases,244);assert.equal(groups,488);assert.equal(subaccounts,488);
 await db.exec('RESET ROLE;REVOKE world_v2_beneficial_rent_source_owner FROM postgres GRANTED BY postgres;');
 assert.deepEqual((await db.query(grantGraph)).rows,graphBefore);
+assert.deepEqual((await db.query(roleShape)).rows,roleBefore);
 assert.deepEqual((await db.query(helperAcl)).rows,aclBefore);
 assert.equal((await db.query(ownerHelpers)).rows[0].owner_ok,true);
 await db.exec('COMMIT;');
 assert.deepEqual((await db.query(grantGraph)).rows,graphBefore);
+assert.deepEqual((await db.query(roleShape)).rows,roleBefore);
 assert.deepEqual((await db.query(helperAcl)).rows,aclBefore);
 assert.equal((await db.query(ownerHelpers)).rows[0].owner_ok,true);
 console.log('RENT_PRODUCTION_SHAPE_ATOMIC_ROLE_RESTORE_PASS',{ownerHelpersPreserved:true,graphRestored:true,noNewLogin:true});
