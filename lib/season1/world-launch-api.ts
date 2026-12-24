@@ -22,16 +22,35 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+// Match the backend's exact response shape. A malformed response must not
+// enable the operator's start control or be presented as a committed receipt.
+function exactKeys(
+  value: Record<string, unknown>,
+  keys: readonly string[],
+): boolean {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length &&
+    actual.every((key, index) => key === expected[index]);
+}
+
+function validUtcTimestamp(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) ||
+      value.startsWith("0000-")) return false;
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) && new Date(millis).toISOString() === value;
+}
+
 function parseReceipt(value: unknown): StartReceipt {
   if (
     !isRecord(value) ||
+    !exactKeys(value, ["id", "sha256", "committedAt"]) ||
     typeof value.id !== "string" ||
     !idPattern.test(value.id) ||
     typeof value.sha256 !== "string" ||
     !digestPattern.test(value.sha256) ||
     typeof value.committedAt !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value.committedAt) ||
-    !Number.isFinite(Date.parse(value.committedAt))
+    !validUtcTimestamp(value.committedAt)
   ) throw new Error("WORLD_START_RECEIPT_INVALID");
   return { id: value.id, sha256: value.sha256, committedAt: value.committedAt };
 }
@@ -39,14 +58,21 @@ function parseReceipt(value: unknown): StartReceipt {
 export function parseLaunchStatus(value: unknown): LaunchStatus {
   if (!isRecord(value) || value.ok === false)
     throw new Error("WORLD_START_STATUS_INVALID");
-  if (value.status === "hold" && value.readinessVersion === null)
+  if (
+    value.status === "hold" && value.readinessVersion === null &&
+    exactKeys(value, ["status", "readinessVersion"])
+  )
     return { status: "hold", readinessVersion: null };
   if (
     value.status === "ready" &&
     typeof value.readinessVersion === "string" &&
-    versionPattern.test(value.readinessVersion)
+    versionPattern.test(value.readinessVersion) &&
+    exactKeys(value, ["status", "readinessVersion"])
   ) return { status: "ready", readinessVersion: value.readinessVersion };
-  if (value.status === "started" && value.readinessVersion === null)
+  if (
+    value.status === "started" && value.readinessVersion === null &&
+    exactKeys(value, ["status", "readinessVersion", "receipt"])
+  )
     return { status: "started", readinessVersion: null, receipt: parseReceipt(value.receipt) };
   throw new Error("WORLD_START_STATUS_INVALID");
 }
