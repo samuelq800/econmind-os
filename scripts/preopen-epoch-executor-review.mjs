@@ -16,7 +16,7 @@ export function sealEpochExecutionReview(protectedReview,runId){
  hash(p.sql)!==p.reviewSqlSha256||!p.sql.includes("raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH'")||
  !p.sql.trimEnd().endsWith('rollback;')||/\bcommit\s*;/i.test(p.sql)||
  !exact(r,['sql','sha256','read_only','neverReplay'])||r.read_only!==true||r.neverReplay!==true||hash(r.sql)!==r.sha256||
- !r.sql.startsWith('select world_v2.verify_preopen_epoch_issued_permit(')||!r.sql.endsWith(') as exact_permit')||
+ !r.sql.startsWith('select world_v2.verify_preopen_epoch_issued_permit_full(')||!r.sql.endsWith(') as exact_permit')||
  !r.sql.includes(','+runId+',')||!r.sql.includes("'"+p.intentSha256+"'")||/;|\b(insert|update|delete|commit|grant)\b/i.test(r.sql))fail('EXACT_REVIEW');
  const binding={runId,intentSha256:p.intentSha256,challengeSha256:protectedReview.challengeSha256,protection:protectedReview.protection,
  candidateSha256:p.candidateSha256,manifestSha256:p.manifestSha256,reviewSqlSha256:p.reviewSqlSha256,readbackSha256:r.sha256};

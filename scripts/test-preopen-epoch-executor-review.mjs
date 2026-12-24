@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {cre
 import {sealEpochExecutionReview,classifyEpochReconciliation} from './preopen-epoch-executor-review.mjs';
 const h='a'.repeat(64),hash=x=>createHash('sha256').update(x).digest('hex');
 const sql="begin;\ndo $review$ begin raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH'; end $review$;\nrollback;";
-const read="select world_v2.verify_preopen_epoch_issued_permit('WORLD',2,'R',1235,'"+h+"',null::jsonb) as exact_permit";
+const read="select world_v2.verify_preopen_epoch_issued_permit_full('WORLD',2,'R',1235,'"+h+"',null::jsonb) as exact_permit";
 const rendered={classification:'ROLLBACK_ONLY_NATIVE_EPOCH_REVIEW',intentSha256:h,manifestSha256:h,candidateSha256:h,sql,reviewSqlSha256:hash(sql),readback:{sql:read,sha256:hash(read),read_only:true,neverReplay:true},canIssue:false,canRegister:false,canStart:false};
 const proof={classification:'PROTECTED_RUN_SIGNED_HANDOFF_REVIEW_ONLY',challengeSha256:h,protection:h,rendered,canIssue:false,canRegister:false,canStart:false};
 const plan=sealEpochExecutionReview(proof,'1235');
