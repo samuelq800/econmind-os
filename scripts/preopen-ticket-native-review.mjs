@@ -7,7 +7,7 @@ const HOLDER = /^[A-Z][A-Z0-9]*([_-][A-Z0-9]+)*$/;
 const TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3,6}Z$/;
 const fixed = Object.freeze({
   worldId: 'WORLD_POSTWAR_GCU_OPENING_20261029_V1',
-  batchId: 'DUALADMIN_4577973B3CFCAF9B1337A0FF935418D4AAFFBC07707FAB71356D40A235C7A0F',
+  batchId: 'DUALADMIN_4577973B3CFCAF9B1337A0FF935418D4AAAFFBC07707FAB71356D40A235C7A0F',
   admissionRef: 'ADMISSION_AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F',
   targetSha256: 'f19109e34a8f2683159d903443bc840c739d6b5d2cbd582debb4e16b72100da7',
   releaseSha256: '175fb405e6c05953dae9859b301db8efa047a179c2660cf005ab5f0a984c05bd',
@@ -40,6 +40,7 @@ export function reviewTicketManifest(input, now = Date.now()) {
   if (!input || Object.getPrototypeOf(input) !== Object.prototype ||
       Object.keys(input).sort().join(',') !== fields.join(',')) fail('FIELDS');
   for (const [k,v] of Object.entries(fixed)) if (input[k] !== v) fail(k);
+  if (!/^DUALADMIN_[A-F0-9]{64}$/.test(input.batchId) || !/^ADMISSION_[A-F0-9]{64}$/.test(input.admissionRef)) fail('FIXED_SOURCE_REFERENCE');
   if (typeof input.registrationRef !== 'string' || !ID.test(input.registrationRef) || typeof input.holderId !== 'string' || !HOLDER.test(input.holderId)) fail('IDENTITY');
   for (const k of ['capacityBindingSha256','instanceSha256','hostAttestationSha256',
     'priorLoginManifestSha256','approvalManifestSha256']) if (!goodHex(input[k])) fail(k);
