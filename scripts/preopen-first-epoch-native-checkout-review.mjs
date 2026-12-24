@@ -6,7 +6,7 @@ import {realpathSync} from 'node:fs';
 import path from 'node:path';
 const need=(v,c)=>{if(!v)throw Error('FIRST_EPOCH_CHECKOUT_'+c)};
 const sha=/^[a-f0-9]{40}$/;
-const genuine=new WeakSet(),worldRoots=new WeakMap();
+const genuine=new WeakSet(),measuredRoots=new WeakMap();
 const candidatePath='docs/reviews/preopen-recovery-20261224/preopen-epoch-owner-review-candidate.sql';
 const candidatePin='fdaedd54b74a720d61dc09b3805b067cc5fb7732599b8d8a400a0e87655bbe8a';
 function root(p){need(typeof p==='string'&&path.isAbsolute(p)&&p===path.resolve(p),'ABSOLUTE_ROOT');let r;try{r=realpathSync(p)}catch{throw Error('FIRST_EPOCH_CHECKOUT_NO_ROOT')}need(r===p,'EXACT_REAL_ROOT');return r;}
@@ -24,7 +24,7 @@ export function measureFirstEpochNativeCheckouts(env,expected){
  const osRoot=root(env.GITHUB_WORKSPACE),temp=root(env.RUNNER_TEMP),worldRoot=path.join(temp,'world-native-preopen-epoch');
  need(osRoot!==worldRoot&&!worldRoot.startsWith(osRoot+'/')&&!osRoot.startsWith(worldRoot+'/'),'DISJOINT_CHECKOUTS');
  const proof=Object.freeze({osCheckout:measure(osRoot,expected.osCommit),worldCheckout:measure(worldRoot,expected.worldCommit)});
- genuine.add(proof);worldRoots.set(proof,worldRoot);return proof;
+ genuine.add(proof);measuredRoots.set(proof,Object.freeze({osRoot,worldRoot}));return proof;
 }
 export const isMeasuredFirstEpochNativeCheckout=x=>genuine.has(x);
 
@@ -32,7 +32,7 @@ export const isMeasuredFirstEpochNativeCheckout=x=>genuine.has(x);
 // or digest. Re-measure the actual checkout before using the pinned candidate.
 export function readMeasuredFirstEpochOwnerCandidate(proof,intent){
  need(genuine.has(proof)&&intent?.worldCommit===proof.worldCheckout&&intent?.osCommit===proof.osCheckout&&intent?.expectedCandidateSqlSha256===candidatePin,'OWNER_CANDIDATE_BINDING');
- const r=worldRoots.get(proof);measure(r,proof.worldCheckout);
+ const {osRoot,worldRoot:r}=measuredRoots.get(proof);measure(osRoot,proof.osCheckout);measure(r,proof.worldCheckout);
  const entry=git(r,['ls-tree',proof.worldCheckout,'--',candidatePath]);
  need(/^100644 blob [a-f0-9]{40}	/.test(entry)&&entry.endsWith('	'+candidatePath),'OWNER_CANDIDATE_GIT_OBJECT');
  const sql=git(r,['show',proof.worldCheckout+':'+candidatePath],true);
