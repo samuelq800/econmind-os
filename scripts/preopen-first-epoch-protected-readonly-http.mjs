@@ -17,11 +17,21 @@ const routeAllowed=route=>typeof route==='string'&&(
  new RegExp('^'+OS+'/actions/runs/[1-9][0-9]{0,15}(?:/approvals|/jobs\\?per_page=100)?$').test(route)||
  [OS+'/branches/main',WORLD+'/branches/main',OS+'/environments/supabase-production',OS+'/environments/supabase-production/deployment-branch-policies?per_page=100'].includes(route)||
  [OS,WORLD].some(p=>new RegExp('^'+p+'/compare/[a-f0-9]{40}\\.\\.\\.[a-f0-9]{40}\\?per_page=100$').test(route)));
+async function boundedUtf8(r,max){
+ const length=r.headers.get('content-length');
+ need(length===null||(/^[0-9]+$/.test(length)&&Number(length)<=max),'BODY_LENGTH');
+ const reader=r.body?.getReader();need(reader,'NO_RESPONSE_STREAM');
+ const chunks=[];let count=0;try{
+  for(;;){const {done,value}=await reader.read();if(done)break;need(value instanceof Uint8Array,'BODY_CHUNK');count+=value.byteLength;if(count>max){await reader.cancel().catch(()=>{});throw Error('FIRST_EPOCH_HTTP_BODY_LIMIT')}chunks.push(value);}
+ }finally{reader.releaseLock();}
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,count));}catch{throw Error('FIRST_EPOCH_HTTP_BODY_ENCODING')}
+}
+async function boundedJson(r,max){const s=await boundedUtf8(r,max);try{return JSON.parse(s)}catch{throw Error('FIRST_EPOCH_HTTP_BODY_JSON')}}
 async function jsonGet(route,token,request){
  need(routeAllowed(route),'GET_ROUTE');
  const r=await request('https://api.github.com'+route,{method:'GET',redirect:'error',headers:headers(token),signal:AbortSignal.timeout(10000)});
  need(r.status===200&&!r.headers.get('link')?.includes('rel="next"'),'GET_RESPONSE');
- return {body:await r.json(),hasNext:false};
+ return {body:await boundedJson(r,8_000_000),hasNext:false};
 }
 async function getJobLog(route,token,request){
  need(typeof route==='string'&&new RegExp('^'+OS+'/actions/jobs/[1-9][0-9]{0,15}/logs$').test(route),'LOG_ROUTE');
@@ -33,8 +43,7 @@ async function getJobLog(route,token,request){
   need(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&url.search.length>1&&(/^[a-z0-9-]+\.blob\.core\.windows\.net$/.test(url.hostname)||/^[a-z0-9.-]+\.actions\.githubusercontent\.com$/.test(url.hostname)),'LOG_REDIRECT');
   r=await request(url.href,{method:'GET',redirect:'error',signal:AbortSignal.timeout(10000)});
  }
- need(r.status===200&&(!r.headers.get('content-length')||Number(r.headers.get('content-length'))<=4_000_000),'LOG_RESPONSE');
- const text=await r.text();need(Buffer.byteLength(text,'utf8')<=4_000_000,'LOG_SIZE');return text;
+ need(r.status===200,'LOG_RESPONSE');return boundedUtf8(r,4_000_000);
 }
 export async function collectProtectedFirstEpochReadOnly({envelope,claimed,binding,cEnvelope,cClaimed,cSources,env=process.env},request=fetch,clock=Date.now){
  const v=validateEpochEnvelope(envelope,claimed,clock()),i=envelope.intent;
@@ -52,7 +61,7 @@ export async function collectProtectedFirstEpochReadOnly({envelope,claimed,bindi
   need(!read&&exact(q,['query','querySha256','readOnly'])&&q.readOnly===true&&typeof q.query==='string'&&sha(q.query)===q.querySha256&&q.query.startsWith('select q.*, to_char(clock_timestamp()')&&!q.query.includes(';'),'ONE_PINNED_READ_ONLY');read=true;
   const r=await request('https://api.supabase.com/v1/projects/'+FIXED.projectRef+'/database/query',{method:'POST',redirect:'error',signal:AbortSignal.timeout(120000),headers:{Authorization:'Bearer '+env.SUPABASE_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query:q.query,read_only:true})});
   need(r.status===200,'CATALOG_RESPONSE');
-  return {querySha256:q.querySha256,readOnly:true,rows:await r.json()};
+  return {querySha256:q.querySha256,readOnly:true,rows:await boundedJson(r,1_000_000)};
  };
  return collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSources},{get,getJobLog:route=>getJobLog(route,env.GITHUB_TOKEN,request),readCatalog},clock);
 }
