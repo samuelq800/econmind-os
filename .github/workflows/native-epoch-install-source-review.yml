@@ -2,11 +2,11 @@ name: Native epoch install source review
 on:
   pull_request:
     paths:
-      - 'scripts/preopen-epoch-install-*.mjs'
-      - 'scripts/test-preopen-epoch-install-*.mjs'
-      - 'scripts/native-catalog-transport-review.*'
-      - '.github/workflows/release-world-v2-schema.yml'
-      - '.github/workflows/native-epoch-install-source-review.yml'
+      - "scripts/preopen-epoch-install-*.mjs"
+      - "scripts/test-preopen-epoch-install-*.mjs"
+      - "scripts/native-catalog-transport-review.*"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - ".github/workflows/native-epoch-install-source-review.yml"
 permissions:
   contents: read
 jobs:
