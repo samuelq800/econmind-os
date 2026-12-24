@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { renderRentNativeReview } from "./rent-native-protected-review.mjs";
 import { renderRentCompactPublicationReview } from "./rent-compact-publication-review.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
-const [rootArg, rowsPath, manifestPath, bundlePath] = process.argv.slice(2);
+const [rootArg, rowsPath, manifestPath, bundlePath, dueSqlPath] = process.argv.slice(2);
 assert.ok(!process.env.SUPABASE_ACCESS_TOKEN);
 const root = realpathSync(rootArg),
   dir = path.join(root, "database/proposals");
@@ -168,12 +168,48 @@ assert.equal(finalRead.length,1);assert.ok(Object.values(finalRead[0]).every(x=>
 const acl=(await db.query("select count(*)::int as leaks from (values ('world_v2_beneficial_rent_source_owner'),('world_v2_beneficial_rent_source_reader'),('world_v2_beneficial_rent_source_publisher')) a(n) where has_function_privilege(a.n,'world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer)','EXECUTE') or has_function_privilege(a.n,'world_v2.beneficial_rent_compact_canonical_json(jsonb)','EXECUTE')")).rows[0];
 assert.equal(Number(acl.leaks),0);
 console.log('ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS',JSON.stringify({countries:rr.length,leases,groups,subaccounts,exactOriginals:true,bothHelperDenyProof:true,noOpeningRentPayment:true,duplicateNoNewRows:true}));
+
+// Exact existing review-only due function: bind only in this disposable fixture.
+const dueSource=${JSON.stringify(readFileSync(dueSqlPath,'utf8'))};
+await db.exec("SET SESSION AUTHORIZATION supabase_admin;CREATE SCHEMA IF NOT EXISTS private;REVOKE ALL ON SCHEMA private FROM PUBLIC;SET SESSION AUTHORIZATION postgres;");
+await assert.rejects(db.exec(dueSource),/CONTINUOUS_RENT_DUE_ORIGINAL_REVIEW_ONLY_UNBOUND/);await db.exec('ROLLBACK');
+assert.equal(${JSON.stringify(H(readFileSync(dueSqlPath)))},'a856efdb0b7fa0f7d709b6de80df4fa67e1247c4ec03551fd600ecb7297410fb');
+const dueBound=dueSource.replace("DO $review_only$ BEGIN RAISE EXCEPTION 'CONTINUOUS_RENT_DUE_ORIGINAL_REVIEW_ONLY_UNBOUND'; END $review_only$;\\n","");
+await db.exec(dueBound);
+await db.exec("SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION world_v2_beneficial_rent_source_reader;BEGIN;");
+const qDue='select world_v2.read_continuous_beneficial_rent_due_original($1,$2,$3,$4,$5,$6) as result';
+let total=0,boundary=0,h0=0,later=0;
+for(const receipt of JSON.parse(rbundle).receipts){
+ for(const lease of receipt.leases){
+  const t=BigInt(lease.startTick)+BigInt(lease.periodTicks);
+  for(const tick of ['0',(t-1n).toString(),t.toString()]){
+   const result=(await db.query(qDue,['${w}',receipt.countryId,lease.leaseId,tick,'0','0'])).rows[0].result;
+   assert.equal(result.classification,'SQL_RENT_DUE_ORIGINAL_DATA_NOT_EXECUTION_AUTHORITY');
+   assert.equal(result.periodIndex,'0');assert.equal(result.dueSimTime,t.toString());
+   assert.equal(result.genesisReceiptFingerprint,receipt.fingerprint);
+   assert.equal(result.state,BigInt(tick)<t?'NOT_DUE':'DUE');
+   if(tick==='0')h0++;if(tick===t.toString())boundary++;
+  }
+  if(t>86400001n)later++;
+  total++;
+ }
+}
+assert.equal(total,244);assert.equal(boundary,244);assert.equal(h0,244);assert.equal(later,122);
+await db.exec('SAVEPOINT stale_head;');
+const sample=JSON.parse(rbundle).receipts.find(x=>x.leases.length>0);
+await assert.rejects(db.query(qDue,['${w}',sample.countryId,sample.leases[0].leaseId,'0','1','0']),/CONTINUOUS_RENT_DUE_HEAD_CHANGED/);
+await db.exec('ROLLBACK TO SAVEPOINT stale_head;RELEASE SAVEPOINT stale_head;ROLLBACK;SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION postgres;');
+const finalDueCheck=(await db.query(${JSON.stringify(publication.readback)})).rows;
+assert.equal(finalDueCheck.length,1);assert.ok(Object.values(finalDueCheck[0]).every(x=>x===true));
+// Remove only the disposable review function; no runtime or production activation.
+await db.exec('SET SESSION AUTHORIZATION supabase_admin;DROP FUNCTION world_v2.read_continuous_beneficial_rent_due_original(text,text,text,bigint,bigint,bigint);SET SESSION AUTHORIZATION postgres;');
+console.log('ACTUAL_RENT_DUE_244_ORIGINAL_BOUNDARIES_DISPOSABLE_PASS',JSON.stringify({leases:total,h0NotDue:h0,exactBoundary:boundary,firstDay:122,later:122,staleHeadRejected:true,noCommands:true}));
 await db.exec('SET SESSION AUTHORIZATION supabase_admin;REVOKE pg_read_all_data FROM postgres;SET SESSION AUTHORIZATION postgres;');
 
 `;
 const tmp = path.join(
   root,
-  "tests/support/beneficial-rent-registrar-disposable-fixture.mjs",
+  "tests/support/beneficial-rent-due-original-disposable-fixture.mjs",
 );
 writeFileSync(
   tmp,
@@ -194,6 +230,7 @@ try {
   assert.match(out, /RENT_NATIVE_PROTECTED_SCHEMA_DISPOSABLE_PASS/);
   assert.match(out, /RENT_COMPACT_PUBLICATION_70_SCOPE_DISPOSABLE_PASS/);
   assert.match(out, /ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS/);
+  assert.match(out, /ACTUAL_RENT_DUE_244_ORIGINAL_BOUNDARIES_DISPOSABLE_PASS/);
   console.log(out);
 } finally {
   unlinkSync(tmp);
