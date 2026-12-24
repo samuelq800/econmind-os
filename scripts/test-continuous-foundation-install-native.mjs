@@ -17,7 +17,8 @@ const common={run_attempt:1,path:wf,head_branch:'main',event:'workflow_dispatch'
 const approved=[{environments:[{id:FIXED.envId,name:'supabase-production'}],state:'approved',user:{id:FIXED.reviewerId}}];
 const steps=['Seal B schema only after native protected approval','Install exact empty B schema once; read only reconcile; never activate'].map(name=>({name,conclusion:'success'}));
 const job={name:'season1-native-epoch-install-protected',status:'completed',conclusion:'success',run_id:100,steps};
-const v={run:{...common,id:101,status:'in_progress',head_sha:m.osCommit,display_title:'Season 1 native continuous foundation installation '+claimed},osMain:m.osCommit,worldMain:m.worldCommit,pr:{number:331,merged:true,base:{ref:'main'},head:{sha:m.worldReviewHead},merge_commit_sha:'1'.repeat(40)},reviews:[{user:{id:FIXED.reviewerId},commit_id:m.worldReviewHead,state:'APPROVED'}],lineage:{behind_by:0,status:'ahead'},environment,policies,priorEpoch:{...common,id:100,status:'completed',conclusion:'success',head_sha:'2'.repeat(40),display_title:'Season 1 native PREOPEN epoch installation '+m.priorEpochManifestSha256},priorJobs:{total_count:1,jobs:[job]},priorApprovals:approved,approvals:approved};
+const edge=(from,to)=>({base_commit:{sha:from},merge_base_commit:{sha:from},behind_by:0,status:from===to?'identical':'ahead',ahead_by:from===to?0:1,total_commits:from===to?0:1,commits:from===to?[]:[{sha:to}]});
+const v={priorBReviewedLineage:edge('3a3d393401f0ab90c5de4cfc5d3c9ed7843f72d0','2'.repeat(40)),priorBCurrentLineage:edge('2'.repeat(40),m.osCommit),run:{...common,id:101,status:'in_progress',head_sha:m.osCommit,display_title:'Season 1 native continuous foundation installation '+claimed},osMain:m.osCommit,worldMain:m.worldCommit,pr:{number:331,merged:true,base:{ref:'main'},head:{sha:m.worldReviewHead},merge_commit_sha:'1'.repeat(40)},reviews:[{user:{id:FIXED.reviewerId},commit_id:m.worldReviewHead,state:'APPROVED'}],lineage:{behind_by:0,status:'ahead'},environment,policies,priorEpoch:{...common,id:100,status:'completed',conclusion:'success',head_sha:'2'.repeat(40),display_title:'Season 1 native PREOPEN epoch installation '+m.priorEpochManifestSha256},priorJobs:{total_count:1,jobs:[job]},priorApprovals:approved,approvals:approved};
 test('C only after exact approved and completed B; independent protected approval',()=>{
 assert.equal(verifyFoundationNativeRun(e,claimed,ctx,v,true,now),protection);
 assert.equal(verifyFoundationNativeRun(e,claimed,{...ctx,job:'season1-native-continuous-foundation-preflight'},{...v,approvals:[]},false,now),protection);
@@ -37,4 +38,8 @@ assert.match(block,/needs\.season1-native-continuous-foundation-preflight\.outpu
 assert.match(block,/node scripts\/continuous-foundation-install-native\.mjs execute/);
 const ci=readFileSync(new URL('../.github/workflows/native-continuous-foundation-source-review.yml',import.meta.url),'utf8');
 assert.match(ci,/pull_request:/);assert.doesNotMatch(ci,/workflow_dispatch:|SUPABASE_ACCESS_TOKEN|environment:|permissions:\s*write/);
+});
+
+test('prior successful B run must descend from reviewed #297 and be an exact ancestor of current C',()=>{
+ for(const x of [{...v,priorEpoch:{...v.priorEpoch,head_sha:'9'.repeat(40)}},{...v,priorBReviewedLineage:{...v.priorBReviewedLineage,behind_by:1}},{...v,priorBCurrentLineage:{...v.priorBCurrentLineage,commits:[{sha:'9'.repeat(40)}]}},{...v,priorBCurrentLineage:{...v.priorBCurrentLineage,total_commits:2}},{...v,priorBReviewedLineage:{...v.priorBReviewedLineage,merge_base_commit:{sha:'9'.repeat(40)}}}])assert.throws(()=>verifyFoundationNativeRun(e,claimed,ctx,x,true,now),/PRIOR_B_OS_LINEAGE/);
 });

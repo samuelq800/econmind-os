@@ -18,6 +18,10 @@ const wf='.github/workflows/release-world-v2-schema.yml',repo=FIXED.repo,base='/
 export const purpose='INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION';
 const title=d=>'Season 1 native continuous foundation installation '+d;
 const priorTitle=d=>'Season 1 native PREOPEN epoch installation '+d;
+const reviewedBInstallMain='3a3d393401f0ab90c5de4cfc5d3c9ed7843f72d0';
+function exactOsAncestor(v,from,to){
+ const same=from===to;return v?.base_commit?.sha===from&&v?.merge_base_commit?.sha===from&&v.behind_by===0&&v.status===(same?'identical':'ahead')&&Array.isArray(v.commits)&&Number.isSafeInteger(v.ahead_by)&&v.total_commits===v.ahead_by&&v.commits.length===v.ahead_by&&(same?v.ahead_by===0:v.ahead_by>0&&v.commits.at(-1)?.sha===to);
+}
 const preJob='season1-native-continuous-foundation-preflight',protectedJobName='season1-native-continuous-foundation-protected';
 export function validateNativeFoundationEnvelope(e,claimed,now=Date.now()){
  need(exact(e,['manifest','planSha256'])&&H.test(e.planSha256)&&H.test(claimed)&&hash(canonical(e))===claimed,'ENVELOPE');
@@ -34,6 +38,7 @@ export function verifyFoundationNativeRun(e,claimed,ctx,v,protectedJob,now=Date.
  verifySeason1NativeRun({osCommit:m.osCommit,dispatcherId:FIXED.dispatcherId,workflowPath:wf},{run:v.run,mainCommit:v.osMain});
  const p=v.priorEpoch;
  need(String(p?.id)===m.priorEpochRunId&&p.status==='completed'&&p.conclusion==='success'&&p.run_attempt===1&&p.path===wf&&p.head_branch==='main'&&p.event==='workflow_dispatch'&&G.test(p.head_sha??'')&&p.repository?.id===v.run.repository?.id&&p.head_repository?.id===v.run.repository?.id&&p.actor?.id===FIXED.dispatcherId&&p.triggering_actor?.id===FIXED.dispatcherId,'PRIOR_B_RUN');
+ need(exactOsAncestor(v.priorBReviewedLineage,reviewedBInstallMain,p.head_sha)&&exactOsAncestor(v.priorBCurrentLineage,p.head_sha,m.osCommit),'PRIOR_B_OS_LINEAGE');
  verifySeason1NativeApproval({authorizedManifestSha256:m.priorEpochManifestSha256},{run:p,approvals:v.priorApprovals},m.priorEpochManifestSha256,priorTitle(m.priorEpochManifestSha256));
  const jobs=v.priorJobs?.jobs;
  need(Array.isArray(jobs)&&v.priorJobs.total_count===jobs.length,'PRIOR_B_JOB_LIST');
@@ -55,14 +60,21 @@ async function worldGet(route,token){
   await new Promise(r=>setTimeout(r,[250,500,1000][n]));
  }
 }
+async function osCompare(from,to,token){
+ need(G.test(from)&&G.test(to)&&token,'OS_COMPARE_ROUTE');
+ const r=await fetch('https://api.github.com'+base+'/compare/'+from+'...'+to,{method:'GET',redirect:'error',signal:AbortSignal.timeout(10000),headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token}});
+ need(r.status===200&&!r.headers.get('link')?.includes('rel="next"'),'OS_COMPARE_EVIDENCE');
+ return r.json();
+}
 async function native(e,claimed,protectedJob){
  const env=process.env,m=e.manifest,get=githubReadOnly(env.GITHUB_TOKEN),wg=route=>worldGet(route,env.GITHUB_TOKEN);
  const run=base+'/actions/runs/'+env.GITHUB_RUN_ID,prior=base+'/actions/runs/'+m.priorEpochRunId;
  const [r,os,wm,pr,reviews,environment,policies,priorEpoch,priorApprovals,priorJobs]=await Promise.all([get(run),get(base+'/branches/main'),wg(world+'/branches/main'),wg(world+'/pulls/331'),wg(world+'/pulls/331/reviews?per_page=100'),get(base+'/environments/supabase-production'),get(base+'/environments/supabase-production/deployment-branch-policies?per_page=100'),get(prior),get(prior+'/approvals'),get(prior+'/jobs?per_page=100')]);
  need(G.test(pr.merge_commit_sha??''),'WORLD_MERGE');
- const lineage=await wg(world+'/compare/'+pr.merge_commit_sha+'...'+m.worldCommit);
+ need(G.test(priorEpoch.head_sha??''),'PRIOR_B_OS_COMMIT');
+ const [lineage,priorBReviewedLineage,priorBCurrentLineage]=await Promise.all([wg(world+'/compare/'+pr.merge_commit_sha+'...'+m.worldCommit),osCompare(reviewedBInstallMain,priorEpoch.head_sha,env.GITHUB_TOKEN),osCompare(priorEpoch.head_sha,m.osCommit,env.GITHUB_TOKEN)]);
  const ctx={repository:env.GITHUB_REPOSITORY,ref:env.GITHUB_REF,event:env.GITHUB_EVENT_NAME,attempt:env.GITHUB_RUN_ATTEMPT,actor:env.GITHUB_ACTOR_ID,sha:env.GITHUB_SHA,workflowRef:env.GITHUB_WORKFLOW_REF,job:env.GITHUB_JOB,runId:env.GITHUB_RUN_ID,preflightProtection:env.SEASON1_C_FOUNDATION_PREFLIGHT_PROTECTION};
- return verifyFoundationNativeRun(e,claimed,ctx,{run:r,osMain:os.commit.sha,worldMain:wm.commit.sha,pr,reviews,lineage,environment,policies,priorEpoch,priorApprovals,priorJobs,approvals:protectedJob?await get(run+'/approvals'):[]},protectedJob);
+ return verifyFoundationNativeRun(e,claimed,ctx,{run:r,osMain:os.commit.sha,worldMain:wm.commit.sha,pr,reviews,lineage,environment,policies,priorEpoch,priorApprovals,priorJobs,priorBReviewedLineage,priorBCurrentLineage,approvals:protectedJob?await get(run+'/approvals'):[]},protectedJob);
 }
 async function exactSources(root,head){
  need(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===head&&!execFileSync('git',['-C',root,'status','--porcelain=v1','--untracked-files=all'],{encoding:'utf8'}).trim(),'CHECKOUT');
