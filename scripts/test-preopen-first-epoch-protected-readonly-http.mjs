@@ -58,10 +58,10 @@ function issuer(){
  const handoff={...ch,raw:sealWriterHandoff(ch.challenge,journal,at(-1000),privateKey,now)},snapshot={authorityEpoch:'1',prior:null,expiredAttempt:null,observedAt:at(-1000)};
  return {envelope,claimed,context,currentEvidence,handoff,snapshot,candidateSql,consumed:new Set()};
 }
-import {collectProtectedFirstEpochReadOnly} from './preopen-first-epoch-protected-readonly-http.mjs';
+import {collectProtectedFirstEpochReadOnly,collectProtectedFirstEpochNativeContext,sealAuthenticatedFirstEpochContext} from './preopen-first-epoch-protected-readonly-http.mjs';
 function httpFixture(runId,fail=null){
- const i=issuer(),b={...binding,issuerRunId:runId},env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'samuelq800/econmind-os',GITHUB_REPOSITORY_ID:'1308370230',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ATTEMPT:'1',GITHUB_ACTOR_ID:'134145263',GITHUB_SHA:i.envelope.intent.osCommit,GITHUB_WORKFLOW_REF:'samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main',GITHUB_JOB:'season1-native-epoch-protected',GITHUB_RUN_ID:runId,SEASON1_EPOCH_PREFLIGHT_PROTECTION:i.context.preflightProtection,GITHUB_TOKEN:'SYNTHETIC_GITHUB',SUPABASE_ACCESS_TOKEN:'SYNTHETIC_SUPABASE'};
- const args={envelope:i.envelope,claimed:i.claimed,binding:b,cEnvelope:envelope,cClaimed:claim,cSources:source,env};
+ const i=issuer(),b={...binding,issuerRunId:runId},env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'samuelq800/econmind-os',GITHUB_REPOSITORY_ID:'1308370230',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ATTEMPT:'1',GITHUB_ACTOR_ID:'134145263',GITHUB_SHA:i.envelope.intent.osCommit,GITHUB_WORKFLOW_SHA:i.envelope.intent.osCommit,GITHUB_WORKFLOW_REF:'samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main',GITHUB_JOB:'season1-native-epoch-protected',GITHUB_RUN_ID:runId,SEASON1_EPOCH_PREFLIGHT_PROTECTION:i.context.preflightProtection,GITHUB_TOKEN:'SYNTHETIC_GITHUB',SUPABASE_ACCESS_TOKEN:'SYNTHETIC_SUPABASE'};
+ const args={envelope:i.envelope,claimed:i.claimed,binding:b,cEnvelope:envelope,cClaimed:claim,cSources:source,env,checkouts:{osCheckout:i.envelope.intent.osCommit,worldCheckout:i.envelope.intent.worldCommit}};
  const f=fixture(),seen=[],json=x=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json'}});
  const request=async (url,opts)=>{
   seen.push([url,opts.method]);
@@ -69,6 +69,9 @@ function httpFixture(runId,fail=null){
    assert.equal(opts.method,'GET');assert.equal(opts.headers.Authorization,'Bearer SYNTHETIC_GITHUB');
    const route=url.slice('https://api.github.com'.length),rr=os+'/actions/runs/'+runId;
    if(route===rr)return json({...i.currentEvidence.run,id:Number(runId)});
+   if(route===os+'/actions/runs/1234')return json(i.currentEvidence.priorLogin);
+   if(route===os+'/actions/runs/1234/approvals')return json(i.currentEvidence.priorLoginApprovals);
+   if(route===os+'/actions/runs/1234/jobs?per_page=100')return json({total_count:1,jobs:[{name:'season1-native-preopen-login-protected',run_id:1234,run_attempt:1,head_sha:i.envelope.intent.osCommit,status:'completed',conclusion:'success',steps:['Seal non-secret PREOPEN machine login metadata without production credentials','Enroll five approved fixed machine identities once and read back'].map(name=>({name,status:'completed',conclusion:fail==='priorstep'?'skipped':'success'}))}]});
    if(route===rr+'/approvals')return json(fail==='approval'?[{...i.currentEvidence.approvals[0],user:{id:1}}]:i.currentEvidence.approvals);
    if(route===os+'/branches/main')return json({commit:{sha:i.envelope.intent.osCommit}});
    if(route===world+'/branches/main')return json({commit:{sha:i.envelope.intent.worldCommit}});
@@ -87,11 +90,22 @@ function httpFixture(runId,fail=null){
   }
   assert(url.startsWith('https://api.supabase.com/v1/projects/')&&url.endsWith('/database/query'));assert.equal(opts.method,'POST');assert.equal(opts.headers.Authorization,'Bearer SYNTHETIC_SUPABASE');const q=JSON.parse(opts.body);assert.equal(q.read_only,true);assert.match(q.query,/^select q\./);assert(!q.query.includes(';'));return json([fail==='catalog'?{...row,exact_b:false}:row]);
  };
- return {args,request,seen};
+ return {args,request,seen,i};
 }
 test('protected current native scope authenticates only fixed GET and one pinned READ ONLY catalog; no bearer on log storage',async()=>{
  const f=httpFixture('12'),x=await collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now);assert.equal(x.canIssue,false);assert.equal(f.seen.filter(v=>v[1]==='POST').length,1);assert.equal(f.seen.filter(v=>v[0].startsWith('https://test.blob')).length,2);
  await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now),/ONE_READ_ATTEMPT/);
  const bad=httpFixture('13');await assert.rejects(collectProtectedFirstEpochReadOnly({...bad.args,env:{...bad.args.env,GITHUB_ACTOR_ID:'1'}},bad.request,()=>now),/EXACT_CONTEXT/);assert.equal(bad.seen.length,0);
  for(const [id,fail] of [['14','approval'],['15','redirect'],['16','catalog'],['17','oversizelog']]){const f=httpFixture(id,fail);await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now));assert.equal(f.seen.filter(v=>v[1]==='POST').length,fail==='catalog'?1:0);}
+});
+
+test('actual prior-login protected steps and current native context bind the composed signed seal, no forged context',async()=>{
+ const f=httpFixture('18'),n=await collectProtectedFirstEpochNativeContext(f.args,f.request,()=>now);assert.equal(n.context.runId,'18');assert.equal(n.currentEvidence.priorLogin.id,1234);assert(Object.isFrozen(n.currentEvidence.priorLoginApprovals[0].user));assert.equal(n.canIssue,false);
+ const i=f.i,intent=i.envelope.intent,ch=createHandoffChallenge({runId:'18',intentSha256:i.claimed,hostKeySha256:hostKeySha256(i.envelope.hostAttestation.hostPublicKey),expiresAt:at(120000)},now);
+ const journal=Buffer.from(JSON.stringify({event:'PREOPEN_SESSION_AWAITING_REGISTRATION',worldId:intent.worldId,holder:intent.holderId,registrationRef:intent.registrationRef,writerSession:{login:fixed.login,effective_login:fixed.login,auth:'scram-sha-256:'+fixed.login,login_oid:'1234',session_pid:4567,server_start:at(-600000),backend_start:at(-20000),read_only:'off'},clockStarted:false}));
+ const handoff={...ch,raw:sealWriterHandoff(ch.challenge,journal,at(-1000),privateKey,now)},a={nativeContext:n,envelope:i.envelope,claimed:i.claimed,handoff,snapshot:i.snapshot,candidateSql:i.candidateSql,consumed:new Set()};
+ assert.throws(()=>sealAuthenticatedFirstEpochContext({...a,nativeContext:{...n}},now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
+ const o=sealAuthenticatedFirstEpochContext(a,now);assert.equal(o.binding.runId,'18');assert.equal(o.canIssue,false);assert.throws(()=>sealAuthenticatedFirstEpochContext(a,now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
+ const bad=httpFixture('19','priorstep');await assert.rejects(collectProtectedFirstEpochNativeContext(bad.args,bad.request,()=>now),/PRIOR_LOGIN_STEPS/);assert.equal(bad.seen.filter(v=>v[1]==='POST').length,0);
+ const drift=httpFixture('20');await assert.rejects(collectProtectedFirstEpochNativeContext({...drift.args,checkouts:{...drift.args.checkouts,worldCheckout:g('f')}},drift.request,()=>now),/ACTUAL_CHECKOUT_BOUNDARY/);assert.equal(drift.seen.length,0);
 });
