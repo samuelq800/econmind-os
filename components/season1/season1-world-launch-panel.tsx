@@ -6,17 +6,30 @@ import {
   getSeason1LaunchStatus, recordSeason1LaunchDecision, type Season1LaunchStatus,
 } from "@/lib/supabase/season1-world-launch";
 
+type LaunchReview = { refreshKey: number; status: Season1LaunchStatus };
+
+export function isCurrentLaunchReview(
+  review: LaunchReview | null,
+  refreshKey: number,
+  status: Season1LaunchStatus | null | undefined,
+): boolean {
+  return review !== null && review.refreshKey === refreshKey &&
+    review.status === status && status?.state === "ready";
+}
+
 export function Season1WorldLaunchPanel({ refreshKey }: { refreshKey: number }) {
-  const [status, setStatus] = useState<Season1LaunchStatus | null>();
-  const [confirm, setConfirm] = useState(false);
+  const [loaded, setLoaded] = useState<{ refreshKey: number; status: Season1LaunchStatus | null }>();
+  const [review, setReview] = useState<LaunchReview | null>(null);
+  const status = loaded?.refreshKey === refreshKey ? loaded.status : undefined;
+  const confirm = isCurrentLaunchReview(review, refreshKey, status);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ refreshKey: number; text: string } | null>(null);
 
   useEffect(() => {
     let active = true;
     void getSeason1LaunchStatus().then(
-      (value) => { if (active) setStatus(value); },
-      () => { if (active) setStatus(null); },
+      (value) => { if (active) setLoaded({ refreshKey, status: value }); },
+      () => { if (active) setLoaded({ refreshKey, status: null }); },
     );
     return () => { active = false; };
   }, [refreshKey]);
@@ -24,15 +37,16 @@ export function Season1WorldLaunchPanel({ refreshKey }: { refreshKey: number }) 
   async function record() {
     if (busy || !confirm || status?.state !== "ready") return;
     setBusy(true);
-    setNotice("");
+    setNotice(null);
     try {
-      setStatus(await recordSeason1LaunchDecision(status));
-      setNotice("Administrator decision recorded. No runtime controls were changed.");
+      const saved = await recordSeason1LaunchDecision(status);
+      setLoaded((current) => current?.refreshKey === refreshKey ? { refreshKey, status: saved } : current);
+      setNotice({ refreshKey, text: "Administrator decision recorded. No runtime controls were changed." });
     } catch {
-      setStatus(null);
-      setNotice("The decision could not be confirmed. Refresh status before retrying.");
+      setLoaded((current) => current?.refreshKey === refreshKey ? { refreshKey, status: null } : current);
+      setNotice({ refreshKey, text: "The decision could not be confirmed. Refresh status before retrying." });
     } finally {
-      setConfirm(false);
+      setReview(null);
       setBusy(false);
     }
   }
@@ -58,12 +72,12 @@ export function Season1WorldLaunchPanel({ refreshKey }: { refreshKey: number }) 
         </ul>
       </>}
       {status?.state === "ready" && <div className="mt-4 flex flex-wrap gap-2">
-        {!confirm ? <Button variant="secondary" onClick={() => setConfirm(true)}>Review launch decision</Button> : <>
+        {!confirm ? <Button variant="secondary" disabled={busy} onClick={() => setReview({ refreshKey, status })}>Review launch decision</Button> : <>
           <Button disabled={busy} onClick={() => void record()}>{busy ? "Recording…" : "Record decision for this candidate"}</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => setReview(null)}>Cancel</Button>
         </>}
       </div>}
-      {notice && <p className="mt-3 text-sm" role="status">{notice}</p>}
+      {notice?.refreshKey === refreshKey && <p className="mt-3 text-sm" role="status">{notice.text}</p>}
     </section>
   );
 }
