@@ -8,6 +8,12 @@ const id=/^[1-9][0-9]{0,15}$/,g=/^[a-f0-9]{40}$/,h=/^[a-f0-9]{64}$/;
 const need=(x,c)=>{if(!x)throw Error('FIRST_EPOCH_NATIVE_READ_ONLY_'+c)};
 const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===ks.slice().sort().join(',');
 const verified=new WeakSet();
+// Detached, deeply immutable JSON evidence. Never advertise shallow brand as authority.
+function frozenJson(x,seen=new WeakSet()){
+ if(x===null||['string','boolean','number'].includes(typeof x))return x;
+ need(x&&typeof x==='object'&&(Array.isArray(x)||Object.getPrototypeOf(x)===Object.prototype)&&!seen.has(x),'EVIDENCE_JSON');
+ seen.add(x);for(const v of Object.values(x))frozenJson(v,seen);return Object.freeze(x);
+}
 const wf='.github/workflows/release-world-v2-schema.yml';
 const cfg=Object.freeze({B:{title:'Season 1 native PREOPEN epoch installation ',job:'season1-native-epoch-install-protected',steps:['Seal B schema only after native protected approval','Install exact empty B schema once; read only reconcile; never activate']},C:{title:'Season 1 native continuous foundation installation ',job:'season1-native-continuous-foundation-protected',steps:['Seal C foundation only after native protected approval','Install exact empty C foundation once; read only reconcile; never activate']}});
 const validateRef=r=>exact(r,['runId','manifestSha256','receiptSha256','osCommit','worldCommit'])&&typeof r.runId==='string'&&id.test(r.runId)&&h.test(r.manifestSha256)&&h.test(r.receiptSha256)&&g.test(r.osCommit)&&g.test(r.worldCommit);
@@ -38,7 +44,7 @@ export async function collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSou
  const receipt=await transport.readCatalog(Object.freeze({query:plan.query,querySha256:plan.querySha256,readOnly:true}));
  const evidence={B,C,ancestry};
  const out=finishFirstEpochCatalogReview(plan,receipt,evidence,clock());
- const collected=Object.freeze({classification:'FIRST_EPOCH_READONLY_NATIVE_EVIDENCE_REVIEW_ONLY',firstEpochInstallBinding:out.binding,firstEpochInstallEvidence:Object.freeze({...evidence,catalog:out.catalog}),catalogQuerySha256:plan.querySha256,chain:out.chain,canIssue:false,canStart:false});
+ const collected=frozenJson(structuredClone({classification:'FIRST_EPOCH_READONLY_NATIVE_EVIDENCE_REVIEW_ONLY',firstEpochInstallBinding:out.binding,firstEpochInstallEvidence:Object.freeze({...evidence,catalog:out.catalog}),catalogQuerySha256:plan.querySha256,chain:out.chain,canIssue:false,canStart:false}));
  verified.add(collected);return collected;
 }
 export const isCollectedFirstEpochReadOnlyReview=x=>verified.has(x);
