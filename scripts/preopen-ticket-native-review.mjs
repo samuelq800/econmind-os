@@ -19,7 +19,17 @@ const fixed = Object.freeze({
 const digest = v => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const fail = s => { throw new Error('PREOPEN_TICKET_REVIEW_' + s); };
 const goodHex = v => typeof v === 'string' && HEX.test(v) && !/^0+$/.test(v);
-const time = v => typeof v === 'string' && TS.test(v) && Number.isFinite(Date.parse(v));
+// PostgreSQL reports 3–6 fractional digits. Preserve all microseconds for
+// boundary comparisons; Date.parse alone normalizes impossible dates.
+function timestampMicros(value) {
+  if (typeof value !== 'string' || !TS.test(value)) return null;
+  const [base, fractionZ] = value.split('.');
+  const micros = fractionZ.slice(0, -1).padEnd(6, '0');
+  const canonical = base + '.' + micros.slice(0, 3) + 'Z';
+  const ms = Date.parse(canonical);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString() !== canonical) return null;
+  return BigInt(ms) * 1000n + BigInt(micros.slice(3));
+}
 const integer = (v, max) => Number.isSafeInteger(v) && v > 0 && v <= max;
 
 export function reviewTicketManifest(input, now = Date.now()) {
@@ -33,15 +43,18 @@ export function reviewTicketManifest(input, now = Date.now()) {
   if (typeof input.registrationRef !== 'string' || !ID.test(input.registrationRef) || typeof input.holderId !== 'string' || !HOLDER.test(input.holderId)) fail('IDENTITY');
   for (const k of ['capacityBindingSha256','instanceSha256','hostAttestationSha256',
     'priorLoginManifestSha256','approvalManifestSha256']) if (!goodHex(input[k])) fail(k);
-  for (const k of ['osCommit','worldCommit']) if (typeof input[k] !== 'string' || !SHA.test(input[k])) fail(k);
+  for (const k of ['osCommit','worldCommit']) if (typeof input[k] !== 'string' || (!SHA.test(input[k]) || /^0+$/.test(input[k]))) fail(k);
   if (!integer(input.loginOid,4294967295)||!integer(input.sessionPid,2147483647)||
-      typeof input.priorLoginRunId !== 'string'||!/^\d{1,20}$/.test(input.priorLoginRunId)||BigInt(input.priorLoginRunId)<=0n) fail('SESSION');
-  for (const k of ['serverStart','backendStart','observedAt','validFrom','validUntil']) if (!time(input[k])) fail(k);
-  const [s,b,o,f,u] = ['serverStart','backendStart','observedAt','validFrom','validUntil'].map(k=>Date.parse(input[k]));
-  if (!Number.isFinite(now)||s>b||b>o||o>now||now-o>90000||f<o||f>now||u<=now||u-f>300000||u-now<input.ttlMs) fail('WINDOW');
+      typeof input.priorLoginRunId !== 'string'||!/^[1-9][0-9]{0,15}$/.test(input.priorLoginRunId)||!Number.isSafeInteger(Number(input.priorLoginRunId))) fail('SESSION');
+  const times = ['serverStart','backendStart','observedAt','validFrom','validUntil'].map(k=>{
+    const value=timestampMicros(input[k]); if(value===null) fail(k); return value;
+  });
+  if (!Number.isSafeInteger(now)) fail('WINDOW');
+  const [s,b,o,f,u]=times, n=BigInt(now)*1000n;
+  if(s>b||b>o||o>n||n-o>90000000n||f<o||f>n||u<=n||u-f>300000000n||u-n<BigInt(input.ttlMs)*1000n) fail('WINDOW');
   // Structural review only: neither a hash nor this result proves approval or live database state.
   return Object.freeze({classification:'SOURCE_ONLY_REVIEW_NOT_AUTHORITY', manifestSha256:digest(Object.fromEntries(fields.map(k=>[k,input[k]]))),
-    requiredLiveChecks:Object.freeze(['exact protected approval and successful prior login enrollment','current database target, actual 490 witness and admission/capacity','live writer session and host attestation','zero ticket/registration/lease, H0','atomic single immutable ticket and unchanged registration/lease']),
+    requiredLiveChecks:Object.freeze(['exact protected approval and successful prior login enrollment','current database target, actual 490 witness and admission/capacity','original owner FOR SHARE revocation locks held through issuance; no grants or lock bypass','live writer session and host attestation','zero ticket/registration/lease, H0','atomic single immutable ticket and unchanged registration/lease']),
     canIssue:false, canRegister:false, canStart:false});
 }
 // A source-review artifact only: the leading fail-closed sentinel and terminal
@@ -107,6 +120,11 @@ begin
        and encode(sha256(convert_to(jsonb_agg(jsonb_build_array(country_id,source_sha256) order by country_id)::text,'UTF8')),'hex')=${q(t.capacityBindingSha256)}
        from world_v2.finance_budget_capacity_original where world_id=${w}) is not true
     then raise exception 'PREOPEN_TICKET_REVIEW_CAPACITY'; end if;
+  -- The above reads alone do not establish revocation serialization.
+  -- An independently reviewed protected signer must bind the original
+  -- admission/capacity owner FOR SHARE locks in this transaction before
+  -- the insert. The review artifact never changes role membership or ACL.
+  raise exception 'REVIEW_ONLY_OWNER_REVOCATION_LOCKS_UNBOUND';
   insert into world_v2.preopen_ticket(world_id,registration_ref,holder_id,batch_id,admission_ref,
     capacity_binding_sha256,target_sha256,release_sha256,witness_sha256,instance_sha256,
     login_oid,session_pid,server_start,backend_start,revision,ttl_ms,valid_from,valid_until)
