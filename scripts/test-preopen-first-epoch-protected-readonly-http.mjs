@@ -82,6 +82,7 @@ function httpFixture(runId,fail=null){
   }
   if(url.startsWith('https://test.blob.core.windows.net/')){
    assert.equal(opts.method,'GET');assert.equal(opts.headers,undefined);assert.equal(opts.redirect,'error');const jid=new URL(url).pathname.slice(1);
+   if(fail==='oversizelog')return new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(2_000_000));c.enqueue(new Uint8Array(2_000_001));c.close();}}),{status:200});
    return new Response(await f.transport.getJobLog(os+'/actions/jobs/'+jid+'/logs'),{status:200});
   }
   assert(url.startsWith('https://api.supabase.com/v1/projects/')&&url.endsWith('/database/query'));assert.equal(opts.method,'POST');assert.equal(opts.headers.Authorization,'Bearer SYNTHETIC_SUPABASE');const q=JSON.parse(opts.body);assert.equal(q.read_only,true);assert.match(q.query,/^select q\./);assert(!q.query.includes(';'));return json([fail==='catalog'?{...row,exact_b:false}:row]);
@@ -92,5 +93,5 @@ test('protected current native scope authenticates only fixed GET and one pinned
  const f=httpFixture('12'),x=await collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now);assert.equal(x.canIssue,false);assert.equal(f.seen.filter(v=>v[1]==='POST').length,1);assert.equal(f.seen.filter(v=>v[0].startsWith('https://test.blob')).length,2);
  await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now),/ONE_READ_ATTEMPT/);
  const bad=httpFixture('13');await assert.rejects(collectProtectedFirstEpochReadOnly({...bad.args,env:{...bad.args.env,GITHUB_ACTOR_ID:'1'}},bad.request,()=>now),/EXACT_CONTEXT/);assert.equal(bad.seen.length,0);
- for(const [id,fail] of [['14','approval'],['15','redirect'],['16','catalog']]){const f=httpFixture(id,fail);await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now));assert.equal(f.seen.filter(v=>v[1]==='POST').length,fail==='catalog'?1:0);}
+ for(const [id,fail] of [['14','approval'],['15','redirect'],['16','catalog'],['17','oversizelog']]){const f=httpFixture(id,fail);await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now));assert.equal(f.seen.filter(v=>v[1]==='POST').length,fail==='catalog'?1:0);}
 });
