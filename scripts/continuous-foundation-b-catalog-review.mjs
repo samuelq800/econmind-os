@@ -32,3 +32,7 @@ export function bindScopedBEpochCatalogForFoundation(frame){
  const atomicPredicate="(select epoch_full_postinstall_review-'read_only' from ("+query+") bfull) = "+lit(JSON.stringify(scoped))+"::jsonb";
  return Object.freeze({classification:'C_SCOPED_B_CATALOG_GUARD_REVIEW_ONLY',frameSha:full.frameSha,querySha:sha(query),atomicPredicate,predicateSha256:sha(atomicPredicate),rawHistoryRead:false,canInstall:false,canStart:false,canIssue:false});
 }
+
+// Existing narrow locked RPC: first-epoch empty/no expired attempt witness.
+// Never include it in a Management read-only query or use it for recovery.
+export const firstEpochCheckpointPredicate="(WITH ck AS MATERIALIZED (SELECT world_v2.review_preopen_epoch_issuer_checkpoint('WORLD_POSTWAR_GCU_OPENING_20261029_V1',1) AS j) SELECT coalesce((SELECT count(*) FROM jsonb_object_keys(j))=4 AND j->>'authorityEpoch'='1' AND j->'prior'='null'::jsonb AND j->'expiredAttempt'='null'::jsonb AND jsonb_typeof(j->'observedAt')='string',false) FROM ck)";

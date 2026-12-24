@@ -8,7 +8,7 @@ import {RECOVERY} from './season1-dual-admin-recovery.mjs';
 import {canonical} from './season1-dual-admin-atomic-import.mjs';
 import {renderEpochInstallCatalogReview} from './preopen-epoch-install-catalog-review.mjs';
 import {reviewFullEpochPostinstall} from './preopen-epoch-full-postinstall-review.mjs';
-import {bindScopedBEpochCatalogForFoundation} from './continuous-foundation-b-catalog-review.mjs';
+import {bindScopedBEpochCatalogForFoundation,firstEpochCheckpointPredicate} from './continuous-foundation-b-catalog-review.mjs';
 import {sealCatalogReadReview} from './native-catalog-transport-review.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const need=(x,c)=>{if(!x)throw Error('NATIVE_C_FOUNDATION_'+c)};
@@ -54,6 +54,9 @@ do $foundation_install_guard$ begin
  if session_user<>'postgres' or current_user<>session_user or current_setting('role')<>'none' or (${target}) is not true or (${baseline}) is not true
  or (${bExact}) is not true or (${preExact}) is not true then raise exception 'C_FOUNDATION_ACTUAL_B_BASELINE_REQUIRED';end if;
 end $foundation_install_guard$;
+do $first_epoch_checkpoint$ begin
+ if ${firstEpochCheckpointPredicate} is not true then raise exception 'C_FIRST_EPOCH_CHECKPOINT_NOT_EMPTY';end if;
+end $first_epoch_checkpoint$;
 select world_v2.assert_preopen_epoch_issuer_sources(${w},${lit(manifest.admissionRef)},${lit(manifest.capacitySha256)});
 `;
  const tail=`

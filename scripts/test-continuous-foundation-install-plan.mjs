@@ -27,7 +27,7 @@ test('actual pinned 17/27 candidate with exact B, H0, target and atomic postchec
  assert.match(p.sql,/begin isolation level read committed;/);
  assert.match(p.sql,/pg_advisory_xact_lock/);
  assert.match(p.sql,/C_FOUNDATION_ACTUAL_B_BASELINE_REQUIRED/);
- assert.match(p.sql,/C_FOUNDATION_ATOMIC_CATALOG_MISMATCH/);
+ assert.match(p.sql,/C_FOUNDATION_ATOMIC_CATALOG_MISMATCH/); assert.match(p.sql,/C_FIRST_EPOCH_CHECKPOINT_NOT_EMPTY/); assert.doesNotMatch(p.precheck,/SELECT world_v2\.review_preopen_epoch_issuer_checkpoint\(/i);assert.doesNotMatch(p.readback,/SELECT world_v2\.review_preopen_epoch_issuer_checkpoint\(/i);
  assert.match(p.sql,/"epoch_function_exact_count":16/);assert.match(p.sql,/"epoch_table_owner_acl_count":4/);assert.doesNotMatch(p.sql,/'history_empty',NOT EXISTS/);
  assert.doesNotMatch(p.sql,/CONTINUOUS_EPOCH_FOUNDATION_REVIEW_ONLY/);
  assert.match(p.sql,/commit;\n$/);
