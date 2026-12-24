@@ -1,3 +1,4 @@
+import {legacyV1ClosedCatalogPredicate} from './preopen-v1-cutover-catalog-review.mjs';
 import {prepareFullPermitReadbackReview} from './preopen-epoch-full-permit-readback-review.mjs';
 import {createHash} from 'node:crypto';
 import {reviewEpochIntent,reviewEpochPrior,reviewExpiredAttempt} from './epoch-issuer-intent-review.mjs';
@@ -57,7 +58,7 @@ export function renderEpochIssueReview(envelope,claimed,rawJournal,observedAt,sn
  if(st<0||en<=st||review.sql.indexOf(first,st+first.length)>=0)fail('SESSION_GUARD');
  const originalSession=review.sql.slice(st+first.length,en);
  const w=q(m.worldId),ref=q(m.registrationRef),epoch=i.authorityEpoch;
- const sql=`begin;
+ const sql=`begin isolation level read committed;
 do $review$ begin raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH'; end $review$;
 set local timezone='UTC'; set local search_path=pg_catalog,pg_temp;
 set local lock_timeout='3s'; set local statement_timeout='20s';
@@ -65,8 +66,7 @@ do $epoch_issue_review$
 declare current_timepoint timestamptz:=clock_timestamp(); actual jsonb;
 begin
 ${originalSession}
- if exists(select from world_v2.preopen_ticket) or exists(select from world_v2.preopen_registration)
-   or exists(select from world_v2.preopen_lease_fact)
+ if exists(select from world_v2.preopen_ticket) or ${legacyV1ClosedCatalogPredicate} is not true
    or exists(select from world_v2.command_submission where world_id=${w})
    or exists(select from world_v2.authoritative_event where world_id=${w})
    or exists(select from world_v2.runtime_read_seat where world_id=${w})
