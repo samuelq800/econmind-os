@@ -1,0 +1,20 @@
+name: PREOPEN encrypted host handoff source review
+on:
+  pull_request:
+    paths:
+      - "scripts/preopen-ticket-encrypted-handoff-review.mjs"
+      - "scripts/test-preopen-ticket-encrypted-handoff-review.mjs"
+      - ".github/workflows/preopen-encrypted-handoff-review.yml"
+permissions:
+  contents: read
+jobs:
+  encrypted-handoff-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Real cryptographic roundtrip and rejection cases, no credentials
+        run: node --test scripts/test-preopen-ticket-encrypted-handoff-review.mjs
