@@ -1,0 +1,26 @@
+name: PREOPEN epoch V2 source review (isolated)
+on:
+  pull_request:
+    paths:
+      - "scripts/epoch-issuer-intent-review.mjs"
+      - "scripts/preopen-epoch-*.mjs"
+      - "scripts/test-preopen-epoch-*.mjs"
+      - "scripts/preopen-ticket-native-review.mjs"
+      - "scripts/test-preopen-ticket-fixed-batch-review.mjs"
+      - ".github/workflows/preopen-epoch-v2-source-review.yml"
+permissions:
+  contents: read
+jobs:
+  source-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: No credentials, no DB, no dispatch
+        run: node --test scripts/test-preopen-epoch-*.mjs scripts/test-preopen-ticket-fixed-batch-review.mjs scripts/test-preopen-ticket-native-review.mjs
