@@ -623,3 +623,34 @@ test("workflow only exposes fixed two-stage protected routes; no production secr
     assert.ok(protectedJob.includes("persist-credentials: false"));
   }
 });
+
+// The original management API masks raw details; expose only known, fixed
+// install guards without changing the protected plan or transaction.
+import { rentSchemaGuard } from "./rent-schema-safe-diagnostic.mjs";
+test("rent diagnostic names only exact schema guards and never raw details", () => {
+  const name = "BENEFICIAL_RENT_FRESH_ROLE_RESTORE";
+  assert.equal(
+    rentSchemaGuard(
+      JSON.stringify({ code: "P0001", message: name, detail: "secret" }),
+    ),
+    name,
+  );
+  assert.equal(
+    rentSchemaGuard(
+      JSON.stringify({ error: `ERROR:  P0001: ${name}\nCONTEXT: secret` }),
+    ),
+    name,
+  );
+  assert.equal(rentSchemaGuard(`ERROR:  ${name}\nDETAIL: secret`), name);
+  for (const input of [
+    JSON.stringify({ message: "unrelated", detail: name }),
+    JSON.stringify({ message: `${name}_SUFFIX` }),
+    JSON.stringify({ message: `secret ${name}` }),
+    JSON.stringify({ message: { guard: name } }),
+    JSON.stringify({ message: "BENEFICIAL_RENT_SOURCE_CONFLICT" }),
+    "ERROR:  secret",
+    null,
+    {},
+  ])
+    assert.equal(rentSchemaGuard(input), null);
+});

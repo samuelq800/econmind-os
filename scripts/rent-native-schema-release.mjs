@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { FIXED } from "./season1-dual-admin-atomic-import.mjs";
 import { safeManagementDiagnostic } from "./season1-dual-admin-recovery.mjs";
+import { rentSchemaGuard } from "./rent-schema-safe-diagnostic.mjs";
 import {
   readRentManifest,
   verifyRentNativeContext,
@@ -68,10 +69,13 @@ async function management(sql, readOnly = false) {
     },
   );
   if (!r.ok) {
+    const body = await r.text();
+    const diagnostic = safeManagementDiagnostic(body);
     console.error(
       JSON.stringify({
         httpStatus: r.status,
-        ...safeManagementDiagnostic(await r.text()),
+        ...diagnostic,
+        guard: rentSchemaGuard(body) ?? diagnostic.guard,
       }),
     );
     throw Error("NATIVE_BENEFICIAL_RENT_REQUEST_FAILED_RECONCILE_READ_ONLY");
