@@ -1,0 +1,22 @@
+name: PREOPEN resident horizon source review
+on:
+  pull_request:
+    paths:
+      - scripts/preopen-ticket-resident-horizon-review.mjs
+      - scripts/test-preopen-ticket-resident-horizon-review.mjs
+      - scripts/preopen-ticket-issuer-intent-review.mjs
+      - scripts/preopen-ticket-native-review.mjs
+      - scripts/preopen-ticket-writer-observation-review.mjs
+      - .github/workflows/preopen-resident-horizon-review-check.yml
+permissions:
+  contents: read
+jobs:
+  isolated-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Inert horizon review and original intent regression
+        run: node --test scripts/test-preopen-ticket-issuer-intent-review.mjs scripts/test-preopen-ticket-resident-horizon-review.mjs
