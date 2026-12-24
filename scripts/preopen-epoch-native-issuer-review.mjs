@@ -98,5 +98,8 @@ end $epoch_issue_review$;
 rollback;
 `;
  if(!sql.includes("raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH'")||!sql.trimEnd().endsWith('rollback;')||/\bcommit\s*;|grant create on schema|grant world_v2_admission_owner/i.test(sql))fail('SAFETY');
- return Object.freeze({classification:'ROLLBACK_ONLY_NATIVE_EPOCH_REVIEW',intentSha256:claimed,manifestSha256:bound.manifestSha256,candidateSha256:i.expectedCandidateSqlSha256,reviewSqlSha256:hash(sql),sql,canIssue:false,canRegister:false,canStart:false,nativeApprovalVerified:false,hostProvenanceVerified:false});
+ // Reconciliation is selected and rendered before any native write; it is read-only,
+ // remains usable after expiry, and false/unknown never authorizes a write replay.
+ const readbackSql="select world_v2.verify_preopen_epoch_issued_permit("+w+","+epoch+","+ref+","+nativeRunId+","+q(claimed)+","+(prior.prior===null?"null::jsonb":json(prior.prior))+") as exact_permit";
+ return Object.freeze({readback:Object.freeze({sql:readbackSql,sha256:hash(readbackSql),read_only:true,neverReplay:true}),classification:'ROLLBACK_ONLY_NATIVE_EPOCH_REVIEW',intentSha256:claimed,manifestSha256:bound.manifestSha256,candidateSha256:i.expectedCandidateSqlSha256,reviewSqlSha256:hash(sql),sql,canIssue:false,canRegister:false,canStart:false,nativeApprovalVerified:false,hostProvenanceVerified:false});
 }
