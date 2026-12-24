@@ -29,13 +29,20 @@ function verifyPrior(type,ref,e){
  need(exact(receipt,type==='B'?bkeys:ckeys)&&sha(canonical(receipt))===ref.receiptSha256&&receipt.exactInstalledH0===true&&receipt.neverReplay===true&&receipt.canStart===false&&(type==='B'?receipt.canIssue===false:receipt.canInstall===false)&&['HTTP_OK','TRANSPORT_UNKNOWN_OR_REJECTED'].includes(receipt.writeOutcome),'RECEIPT_'+type);
  return Object.freeze({runId:ref.runId,manifestSha256:ref.manifestSha256,osCommit:ref.osCommit,worldCommit:ref.worldCommit,receiptSha256:ref.receiptSha256,completedAt:j.completed_at});
 }
-export function reviewFirstEpochInstallChain(binding,evidence,now=Date.now()){
- need(exact(binding,['issuerRunId','issuerOsCommit','issuerWorldCommit','B','C','catalogReceiptSha256'])&&typeof binding.issuerRunId==='string'&&id.test(binding.issuerRunId)&&[binding.issuerOsCommit,binding.issuerWorldCommit].every(v=>g.test(v))&&h.test(binding.catalogReceiptSha256),'BINDING');
+// Historical provenance preflight is intentionally incapable of claiming a
+ // fresh database catalog, issuing a ticket, or replacing the protected check.
+export function reviewFirstEpochPriorInstallEvidence(binding,evidence,now=Date.now()){
+ need(exact(binding,['issuerRunId','issuerOsCommit','issuerWorldCommit','B','C'])&&typeof binding.issuerRunId==='string'&&id.test(binding.issuerRunId)&&[binding.issuerOsCommit,binding.issuerWorldCommit].every(v=>g.test(v)),'BINDING');
  const B=verifyPrior('B',binding.B,evidence?.B),C=verifyPrior('C',binding.C,evidence?.C);
  need(new Set([binding.issuerRunId,B.runId,C.runId]).size===3&&Date.parse(B.completedAt)<=Date.parse(evidence.C.run.created_at)&&Date.parse(C.completedAt)<=now,'ORDER');
  const ancestry=evidence?.ancestry;
  const edges={BToIssuerOs:[B.osCommit,binding.issuerOsCommit],CToIssuerOs:[C.osCommit,binding.issuerOsCommit],BToIssuerWorld:[B.worldCommit,binding.issuerWorldCommit],CToIssuerWorld:[C.worldCommit,binding.issuerWorldCommit]};
  need(exact(ancestry,Object.keys(edges))&&Object.entries(edges).every(([k,[from,to]])=>{const x=ancestry[k];return exact(x,['from','to','status','behind_by','ahead_by','total_commits','lastCommit','complete'])&&x.from===from&&x.to===to&&x.behind_by===0&&x.complete===true&&Number.isSafeInteger(x.ahead_by)&&x.ahead_by===x.total_commits&&x.lastCommit===to&&x.status===(from===to?'identical':'ahead')&&(from===to?x.ahead_by===0:x.ahead_by>0)}),'ANCESTRY');
+ return Object.freeze({classification:'FIRST_EPOCH_PRIOR_INSTALL_PREFLIGHT_REVIEW_ONLY',B,C,freshCatalogVerified:false,canIssue:false,canRegister:false,canStart:false});
+}
+export function reviewFirstEpochInstallChain(binding,evidence,now=Date.now()){
+ need(exact(binding,['issuerRunId','issuerOsCommit','issuerWorldCommit','B','C','catalogReceiptSha256'])&&h.test(binding.catalogReceiptSha256),'BINDING');
+ const {catalogReceiptSha256,...priorBinding}=binding,{B,C}=reviewFirstEpochPriorInstallEvidence(priorBinding,evidence,now);
  const cat=evidence?.catalog;
  need(exact(cat,['observedAt','read_only','targetVerified','BFull16of16','BFull4of4','CFull17of17','CFull27of27','H0','noPermit','noLease','noRuntime'])&&iso(cat.observedAt)&&Date.parse(cat.observedAt)<=now&&now-Date.parse(cat.observedAt)<=90000&&Date.parse(cat.observedAt)>=Date.parse(C.completedAt)&&Object.entries(cat).filter(([k])=>k!=='observedAt').every(([,v])=>v===true)&&sha(canonical(cat))===binding.catalogReceiptSha256,'FRESH_CATALOG');
  return Object.freeze({classification:'FIRST_EPOCH_INSTALL_CHAIN_REVIEW_ONLY',B,C,catalogReceiptSha256:binding.catalogReceiptSha256,canIssue:false,canRegister:false,canStart:false});
