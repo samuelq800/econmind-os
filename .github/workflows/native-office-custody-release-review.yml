@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: samuelq800/econmind-os-world-simulation
-          ref: 2214e4e19ed9c17703b788ee60cf7c56493e0529
+          ref: cfcf27112de38d23d6414208e4f2e1094f7e0cbb
           path: captain-world
           persist-credentials: false
       - uses: pnpm/action-setup@v4
