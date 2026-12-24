@@ -62,19 +62,62 @@ export function review(regBytes, compactBytes, scopeBytes) {
   assert.equal(facilities, 238);
   assert.equal(deposits, 140);
   const groups = Array.from({ length: 14 }, (_, i) =>
-    reg.countries
-      .slice(i * 5, i * 5 + 5)
-      .map((c) => ({
-        country: c.countryId,
-        facilityCount: c.expectedFacilityIds.length,
-      })),
+    reg.countries.slice(i * 5, i * 5 + 5).map((c) => ({
+      country: c.countryId,
+      facilityCount: c.expectedFacilityIds.length,
+    })),
   );
+  const fixedRoles = [
+    "world_v2_industry_source_owner",
+    "world_v2_industry_source_publisher",
+    "world_v2_industry_source_reader",
+  ];
+  const roleList = fixedRoles.map((r) => "'" + r + "'::regrole").join(",");
   const graph =
-    "SELECT roleid,member,grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid IN ('world_v2_industry_source_owner'::regrole,'world_v2_industry_source_publisher'::regrole,'world_v2_industry_source_reader'::regrole) ORDER BY roleid,member,grantor";
-  const h0 =
-    "SELECT current_user='postgres' AND session_user='postgres' AND current_setting('role')='none' AS installer, EXISTS(SELECT FROM pg_control_system() WHERE NOT pg_is_in_recovery() AND inet_server_addr() IS NOT NULL AND encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(SELECT oid::text FROM pg_database WHERE datname=current_database()))::text,'UTF8')),'hex')='" +
+    "SELECT roleid,member,grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid IN (" +
+    roleList +
+    ") OR member IN (" +
+    roleList +
+    ") ORDER BY roleid,member,grantor";
+  const roleShape =
+    "SELECT oid,rolname,rolcanlogin,rolinherit,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_roles WHERE oid IN (" +
+    roleList +
+    ") ORDER BY oid";
+  const postBEmpty = [
+    "preopen_ticket",
+    "preopen_registration",
+    "preopen_lease_fact",
+    "preopen_epoch_ticket",
+    "preopen_epoch_registration",
+    "preopen_epoch_revocation",
+    "preopen_epoch_lease_fact",
+    "world_writer_lease",
+  ]
+    .map((t) => "NOT EXISTS(SELECT FROM world_v2." + t + ")")
+    .join(" AND ");
+  const runtimeEmpty = [
+    "command_submission",
+    "authoritative_event",
+    "runtime_read_seat",
+    "world_command_execution_registration",
+  ]
+    .map((t) => "NOT EXISTS(SELECT FROM world_v2." + t + ")")
+    .join(" AND ");
+  const gate =
+    "current_user='postgres' AND session_user='postgres' AND current_setting('role')='none' AS installer, EXISTS(SELECT FROM pg_control_system() WHERE NOT pg_is_in_recovery() AND inet_server_addr() IS NOT NULL AND encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(SELECT oid::text FROM pg_database WHERE datname=current_database()))::text,'UTF8')),'hex')='" +
     PINS.target +
-    "') AS target, EXISTS(SELECT FROM world_v2.world_head WHERE world_id=$1 AND world_version=0 AND event_sequence=0) AS h0, NOT EXISTS(SELECT FROM world_v2.world_writer_lease) AND NOT EXISTS(SELECT FROM world_v2.preopen_ticket) AS no_lease_ticket, NOT EXISTS(SELECT FROM world_v2.command_submission) AND NOT EXISTS(SELECT FROM world_v2.authoritative_event) AND NOT EXISTS(SELECT FROM world_v2.runtime_read_seat) AS no_activity";
+    "') AS target, EXISTS(SELECT FROM world_v2.world_head WHERE world_id=$1 AND world_version=0 AND event_sequence=0) AS h0, (" +
+    postBEmpty +
+    ") AS post_b_history_empty, (" +
+    runtimeEmpty +
+    ") AS runtime_empty";
+  const readOnlyGate =
+    "SELECT current_setting('transaction_read_only')='on' AS read_only, " +
+    gate;
+  const lockedGate =
+    "SELECT current_setting('transaction_read_only')='off' AND current_setting('transaction_isolation')='serializable' AS locked_transaction, " +
+    gate;
+
   return {
     classification: "REVIEW_ONLY_ABORT_BEFORE_ANY_EXECUTION",
     authority: "NONE",
@@ -94,7 +137,7 @@ export function review(regBytes, compactBytes, scopeBytes) {
     reviewSteps: [
       {
         id: "read-only-preflight",
-        query: h0,
+        query: readOnlyGate,
         params: ["worldId"],
         expected:
           "all true; opening admission and 70 compact capsules exact; registry/deposit/revocations empty; exact function hashes/EXEC and fixed role graph",
@@ -102,12 +145,16 @@ export function review(regBytes, compactBytes, scopeBytes) {
       {
         id: "capture-graph",
         query: graph,
-        expected: "existing grants preserved, no new login",
+        roleShapeQuery: roleShape,
+        expected:
+          "both directional edges and exact fixed role attributes; existing grants preserved; no new login",
       },
       {
         id: "review-only-native-txn",
+        query: lockedGate,
+        params: ["worldId"],
         expected:
-          "one serializable bounded transaction, H0 lock and recheck, statically bound params; existing owner EXEC preserved; no DDL, no writes outside two source custody tables; temporary SET-only non-INHERIT non-ADMIN edge removed before commit",
+          "one serializable bounded transaction, acquire H0 world_head lock then repeat lockedGate and bidirectional graph/capsule/ACL/emptiness checks; statically bound params; existing owner EXEC preserved; no persistent DDL; only ON COMMIT DROP temp input and temporary SET-only non-INHERIT non-ADMIN edge allowed; no writes outside two custody tables",
       },
       {
         id: "register-14-groups",
@@ -119,11 +166,15 @@ export function review(regBytes, compactBytes, scopeBytes) {
       },
       {
         id: "verify-before-commit",
+        query: lockedGate,
+        params: ["worldId"],
         expected:
           "reset role; revoke only temporary exact grantor edge; compare original graph and permanent owner EXEC; compare full deposit pairs and each document SHA; H0 and no ticket/activity; any mismatch ROLLBACK",
       },
       {
         id: "post-commit-fresh-read",
+        query: readOnlyGate,
+        params: ["worldId"],
         expected:
           "238/140 exact owner custody and zero revocations; no lease/start; avoid retry on uncertain commit; readback before further changes",
       },
