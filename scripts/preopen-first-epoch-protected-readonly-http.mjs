@@ -6,12 +6,15 @@ import {FIXED} from './season1-dual-admin-atomic-import.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
 import {validateEpochEnvelope} from './preopen-epoch-native-issuer-review.mjs';
+import {normalizeExactCompare} from './preopen-first-epoch-native-collector-review.mjs';
+import {sealCollectedFirstEpochReview} from './preopen-first-epoch-collected-seal-review.mjs';
 import {collectFirstEpochReadOnly} from './preopen-first-epoch-readonly-native-evidence.mjs';
 const R='samuelq800/econmind-os',OS='/repos/'+R,WORLD='/repos/samuelq800/econmind-os-world-simulation',WF='.github/workflows/release-world-v2-schema.yml',RUN=/^[1-9][0-9]{0,15}$/,H=/^[a-f0-9]{64}$/;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const need=(x,c)=>{if(!x)throw Error('FIRST_EPOCH_HTTP_'+c)};
 const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===ks.slice().sort().join(',');
-const active=new Set();
+const active=new Set(),contextBrand=new WeakSet(),sealUsed=new WeakSet();
+function immutable(x){if(x&&typeof x==='object'){Object.values(x).forEach(immutable);Object.freeze(x)}return x;}
 const headers=token=>({Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token});
 const routeAllowed=route=>typeof route==='string'&&(
  new RegExp('^'+OS+'/actions/runs/[1-9][0-9]{0,15}(?:/approvals|/jobs\\?per_page=100)?$').test(route)||
@@ -45,9 +48,10 @@ async function getJobLog(route,token,request){
  }
  need(r.status===200,'LOG_RESPONSE');return boundedUtf8(r,4_000_000);
 }
-export async function collectProtectedFirstEpochReadOnly({envelope,claimed,binding,cEnvelope,cClaimed,cSources,env=process.env},request=fetch,clock=Date.now){
+async function collectProtectedContext({envelope,claimed,binding,cEnvelope,cClaimed,cSources,env=process.env,checkouts},request,clock,withContext){
  const v=validateEpochEnvelope(envelope,claimed,clock()),i=envelope.intent;
  need(i.authorityEpoch==='1'&&i.priorUnregisteredAttemptRef===null&&env.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY===R&&env.GITHUB_REPOSITORY_ID==='1308370230'&&env.GITHUB_REF==='refs/heads/main'&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_ACTOR_ID==='134145263'&&env.GITHUB_SHA===i.osCommit&&env.GITHUB_WORKFLOW_REF===R+'/'+WF+'@refs/heads/main'&&env.GITHUB_JOB==='season1-native-epoch-protected'&&typeof env.GITHUB_RUN_ID==='string'&&RUN.test(env.GITHUB_RUN_ID)&&env.GITHUB_RUN_ID===binding?.issuerRunId&&binding.issuerOsCommit===i.osCommit&&binding.issuerWorldCommit===i.worldCommit&&H.test(env.SEASON1_EPOCH_PREFLIGHT_PROTECTION??'')&&typeof env.GITHUB_TOKEN==='string'&&env.GITHUB_TOKEN.length>0&&typeof env.SUPABASE_ACCESS_TOKEN==='string'&&env.SUPABASE_ACCESS_TOKEN.length>0,'EXACT_CONTEXT');
+ if(withContext)need(exact(checkouts,['osCheckout','worldCheckout'])&&checkouts.osCheckout===i.osCommit&&checkouts.worldCheckout===i.worldCommit&&env.GITHUB_WORKFLOW_SHA===i.osCommit,'ACTUAL_CHECKOUT_BOUNDARY');
  const key=env.GITHUB_RUN_ID+':'+claimed;need(!active.has(key),'ONE_READ_ATTEMPT');active.add(key);
  const get=route=>jsonGet(route,env.GITHUB_TOKEN,request),runRoute=OS+'/actions/runs/'+env.GITHUB_RUN_ID;
  const [run,approval,main,world,protection,policies]=await Promise.all([runRoute,runRoute+'/approvals',OS+'/branches/main',WORLD+'/branches/main',OS+'/environments/supabase-production',OS+'/environments/supabase-production/deployment-branch-policies?per_page=100'].map(get));
@@ -56,6 +60,22 @@ export async function collectProtectedFirstEpochReadOnly({envelope,claimed,bindi
  need(guard===env.SEASON1_EPOCH_PREFLIGHT_PROTECTION,'PROTECTION_DRIFT');
  verifySeason1NativeRun({osCommit:i.osCommit,dispatcherId:134145263,workflowPath:WF},{run:run.body,mainCommit:main.body.commit.sha});
  verifySeason1NativeApproval({authorizedManifestSha256:v.intentSha256},{run:run.body,approvals:approval.body},v.intentSha256,'Season 1 native PREOPEN epoch issuance '+v.intentSha256);
+ let currentEvidence=null,ctx=null;
+ if(withContext){
+  need(typeof i.priorLoginRunId==='string'&&RUN.test(i.priorLoginRunId)&&![env.GITHUB_RUN_ID,binding.B.runId,binding.C.runId].includes(i.priorLoginRunId),'PRIOR_LOGIN_ID');
+  const route=OS+'/actions/runs/'+i.priorLoginRunId;
+  const [prior,approved,jobs]=await Promise.all([get(route),get(route+'/approvals'),get(route+'/jobs?per_page=100')]);
+  const p=prior.body,l=jobs.body;
+  need(String(p?.id)===i.priorLoginRunId&&p.status==='completed'&&p.conclusion==='success'&&p.run_attempt===1&&p.repository?.id===1308370230&&p.head_repository?.id===1308370230&&p.path===WF&&p.head_branch==='main'&&p.event==='workflow_dispatch'&&p.actor?.id===134145263&&p.triggering_actor?.id===134145263&&/^[a-f0-9]{40}$/.test(p.head_sha??''),'PRIOR_LOGIN_RUN');
+  verifySeason1NativeApproval({authorizedManifestSha256:i.priorLoginManifestSha256},{run:p,approvals:approved.body},i.priorLoginManifestSha256,'Season 1 native PREOPEN machine login enrollment '+i.priorLoginManifestSha256);
+  need(Array.isArray(l.jobs)&&l.total_count===l.jobs.length,'PRIOR_LOGIN_JOBS');
+  const matches=l.jobs.filter(x=>x.name==='season1-native-preopen-login-protected');need(matches.length===1,'PRIOR_LOGIN_PROTECTED');
+  const job=matches[0],steps=['Seal non-secret PREOPEN machine login metadata without production credentials','Enroll five approved fixed machine identities once and read back'];
+  need(String(job.run_id)===i.priorLoginRunId&&job.run_attempt===1&&job.head_sha===p.head_sha&&job.status==='completed'&&job.conclusion==='success'&&Array.isArray(job.steps)&&steps.every(n=>{const x=job.steps.filter(v=>v.name===n);return x.length===1&&x[0].status==='completed'&&x[0].conclusion==='success'}),'PRIOR_LOGIN_STEPS');
+  const ancestry=await get(OS+'/compare/'+p.head_sha+'...'+i.osCommit+'?per_page=100');normalizeExactCompare(p.head_sha,i.osCommit,ancestry.body,!ancestry.hasNext);
+  currentEvidence=immutable(structuredClone({run:run.body,approvals:approval.body,osMain:main.body.commit.sha,worldMain:world.body.commit.sha,environment:protection.body,branchPolicies:policies.body,priorLogin:p,priorLoginApprovals:approved.body}));
+  ctx=Object.freeze({repository:R,ref:env.GITHUB_REF,event:env.GITHUB_EVENT_NAME,attempt:env.GITHUB_RUN_ATTEMPT,sha:env.GITHUB_SHA,actorId:env.GITHUB_ACTOR_ID,workflowRef:env.GITHUB_WORKFLOW_REF,job:env.GITHUB_JOB,runId:env.GITHUB_RUN_ID,osCheckout:checkouts.osCheckout,worldCheckout:checkouts.worldCheckout,preflightProtection:guard});
+ }
  let read=false;
  const readCatalog=async q=>{
   need(!read&&exact(q,['query','querySha256','readOnly'])&&q.readOnly===true&&typeof q.query==='string'&&sha(q.query)===q.querySha256&&q.query.startsWith('select q.*, to_char(clock_timestamp()')&&!q.query.includes(';'),'ONE_PINNED_READ_ONLY');read=true;
@@ -63,5 +83,13 @@ export async function collectProtectedFirstEpochReadOnly({envelope,claimed,bindi
   need(r.status===200,'CATALOG_RESPONSE');
   return {querySha256:q.querySha256,readOnly:true,rows:await boundedJson(r,1_000_000)};
  };
- return collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSources},{get,getJobLog:route=>getJobLog(route,env.GITHUB_TOKEN,request),readCatalog},clock);
+ const collection=await collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSources},{get,getJobLog:route=>getJobLog(route,env.GITHUB_TOKEN,request),readCatalog},clock);
+ if(!withContext)return collection;
+ const out=Object.freeze({classification:'AUTHENTICATED_FIRST_EPOCH_READONLY_CONTEXT_REVIEW_ONLY',collection,context:ctx,currentEvidence,canIssue:false,canStart:false});contextBrand.add(out);return out;
+}
+export const collectProtectedFirstEpochReadOnly=(args,request=fetch,clock=Date.now)=>collectProtectedContext(args,request,clock,false);
+export const collectProtectedFirstEpochNativeContext=(args,request=fetch,clock=Date.now)=>collectProtectedContext(args,request,clock,true);
+export function sealAuthenticatedFirstEpochContext({nativeContext,envelope,claimed,handoff,snapshot,candidateSql,consumed},now=Date.now()){
+ need(contextBrand.has(nativeContext)&&!sealUsed.has(nativeContext)&&nativeContext.canIssue===false,'AUTHENTICATED_CONTEXT_PROVENANCE');sealUsed.add(nativeContext);
+ return sealCollectedFirstEpochReview({collection:nativeContext.collection,envelope,claimed,context:nativeContext.context,currentEvidence:nativeContext.currentEvidence,handoff,snapshot,candidateSql,consumed},now);
 }
