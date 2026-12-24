@@ -32,4 +32,5 @@ jobs:
       - name: Verify fixed B source, native approvals and one write reconciliation using mock transport only
         env:
           WORLD_EPOCH_REVIEW_ROOT: ${{ runner.temp }}/review-world-epoch
-        run: node --test scripts/test-preopen-epoch-install-*.mjs scripts/native-catalog-transport-review.source.test.mjs
+          EPOCH_REVIEW_CANDIDATE: ${{ runner.temp }}/review-world-epoch/docs/reviews/preopen-recovery-20261224/preopen-epoch-owner-review-candidate.sql
+        run: node --test scripts/test-preopen-epoch-install-*.mjs scripts/native-catalog-transport-review.source.test.mjs scripts/test-epoch-install-concurrent-source-review.mjs
