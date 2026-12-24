@@ -17,11 +17,11 @@ const sourcePaths = {
 const expected = {
   industry: [
     "41001ee9b6ac9a0486180f8e19885b7a7d5809bb170ea551e8cf0408b6bc185d",
-    "41c4c3244a3ca10d5c88949d2525ddc59f12507f103667079c487afcd4100ad1",
+    "8e507424b505da06372f37d5a8f83ee79cd7af0e0f932439a12f1c41d820a5b0",
   ],
   rent: [
     "b05319c90aa527f22afbce43b352e1e9a0bfbee218813db876704f63e89659d1",
-    "d18645e184fa103b5d27d276d6f51575961deaa2abdc6f2e0224804af5c66922",
+    "562dbd2c0f3b7cf7a49ceeec717940ff83b4c9b0d178ac39e0628b79fb117a24",
   ],
 };
 let count = 0;
@@ -133,6 +133,12 @@ for (const scope of ["industry", "rent"]) {
   );
   for (const rows of [
     [],
+    [[], [{ read_only: true, exact_scope_post: true }], []],
+    [
+      { read_only: true, exact_scope_post: true },
+      { read_only: true, exact_scope_post: true },
+    ],
+    [{ exact_scope_post: true }],
     [{ read_only: false, exact_scope_post: true }],
     [{ read_only: true, exact_scope_post: false }],
     [{ read_only: true, exact_scope_post: "true" }],
