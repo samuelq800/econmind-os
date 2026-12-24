@@ -1,3 +1,4 @@
+import {sealEpochExecutionReview,classifyEpochReconciliation} from './preopen-epoch-executor-review.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createHash,generateKeyPairSync} from 'node:crypto';
 import {reviewEpochIntent} from './epoch-issuer-intent-review.mjs';
 import {validateEpochEnvelope,bindEpochObservation,renderEpochIssueReview} from './preopen-epoch-native-issuer-review.mjs';
@@ -49,5 +50,9 @@ test('v2 exact native run binds signed one-use host handoff, never executes SQL'
  const raw=sealWriterHandoff(c.challenge,event(e),at(-1000),privateKey,now),handoff={...c,raw};
  const consumed=new Set(),call=(h=handoff)=>reviewEpochSignedProtectedHandoff(e,manifest,context,evidence,h,snapshot(e),candidate,consumed,now);
  const result=call();assert.equal(result.canIssue,false);assert.equal(result.rendered.canStart,false);assert.match(result.rendered.sql,/REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH/);assert.equal(result.rendered.readback.neverReplay,true);assert.throws(()=>call());
+ const plan=sealEpochExecutionReview(result,context.runId);
+ assert.equal(plan.binding.intentSha256,manifest);
+ assert.equal(classifyEpochReconciliation(plan,{bindingSha256:plan.bindingSha256,writes:1,writeOutcome:'TRANSPORT_UNKNOWN',readback:{querySha256:plan.binding.readbackSha256,readOnly:true,outcome:'HTTP_OK',rows:[{exact_permit:true}]}}).exactPermit,true);
+ assert.throws(()=>sealEpochExecutionReview(result,'1236'));
  assert.throws(()=>call({...handoff,challenge:{...c.challenge,runId:'9999'}}));
 });
