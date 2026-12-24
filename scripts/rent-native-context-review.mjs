@@ -36,9 +36,9 @@ export const rentHeads = Object.freeze({
   292: "d128a8758885c2d6c2a8eb5ea9a1c5952be240b1",
 });
 const exactReview =
-    "78adebe109241c1c27a657d81d4b187cc3547707c433bc619b9acaca3c6e8421",
+    "307f1bb8319def52081b399056cf4a51f2f0508faee2e8042e24b866d3bb2cfe",
   exactReadback =
-    "5726ef17c4cf5bef162ce74968c68f1c53f160d9bec4f6a19aab0ece3a189c78";
+    "3b35b9b2ba3137261e06c02ee8d5e687159604e4adda9b5e13f6a97979ef70a9";
 const keys = [
   "admissionManifestSha256",
   "admissionNativeRunId",
@@ -68,7 +68,7 @@ export function validateRentManifest(m, now = Date.now()) {
       hex.test(m.protection ?? "") &&
       m.planSqlSha256 === exactReview &&
       m.boundSqlSha256 ===
-        "27e2696eb6a4e74beb2536bb7248f8ec336d93f9edd378f29beaeab5553d613e" &&
+        "4e8cce11579c9b4dd9e0d35c8f9a0971e7d862011c59fe26a4220eab0f1ba25d" &&
       m.readbackSha256 === exactReadback,
     "EXACT_MANIFEST",
   );
@@ -371,11 +371,11 @@ function compactBase(m, now) {
       Number.isSafeInteger(Number(schemaInstallNativeRunId)) &&
       hex.test(schemaInstallManifestSha256 ?? "") &&
       compactReviewSqlSha256 ===
-        "4269feeab5e29195844b0824d5253f04472425ea4628ec54e4c6774bfeaeb5a0" &&
+        "6f95352deb99972b22d3c492e9d20de6375c83f654d3fea18f977aef5d381539" &&
       compactBoundSqlSha256 ===
-        "718882dd4c70a062f9777cd18bbf41a6197d693f183d32b6c6b67e5fecfd43ff" &&
+        "1d10d905d9a6bee2d1a7f600c3bc2532a67984d99f789179d204e8d752365ca8" &&
       compactReadbackSha256 ===
-        "105537bc18c67622a15c36ae54df372ba86d68263484b407dbd2694c6c191d4a" &&
+        "01b1822d8d5c34297fec8887910133258a190d42e29362bd28c804440bd04465" &&
       packetManifestBytesSha256 ===
         "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba" &&
       packetBundleSha256 ===

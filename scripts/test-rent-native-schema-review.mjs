@@ -28,11 +28,11 @@ assert.equal(
 );
 assert.equal(
   p.sha256,
-  "78adebe109241c1c27a657d81d4b187cc3547707c433bc619b9acaca3c6e8421",
+  "307f1bb8319def52081b399056cf4a51f2f0508faee2e8042e24b866d3bb2cfe",
 );
 assert.equal(
   p.readbackSha256,
-  "5726ef17c4cf5bef162ce74968c68f1c53f160d9bec4f6a19aab0ece3a189c78",
+  "3b35b9b2ba3137261e06c02ee8d5e687159604e4adda9b5e13f6a97979ef70a9",
 );
 assert.equal(p.classification, "REVIEW_ONLY_NOT_EXECUTABLE");
 assert.ok(
