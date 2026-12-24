@@ -63,3 +63,28 @@ test('V1 cutover guard never queries restricted raw V1 history; retains visible 
  assert.match(out.sql,/exists\(select from world_v2\.preopen_ticket\)/);assert.match(out.sql,/preopen_ticket_v2_cutover_no_insert/);assert.match(out.sql,/cd7681ec8b48902a20359ece95d96d2d472e3355b09446dcc89cdff35e8ff2f6/);assert.match(out.sql,/review_preopen_epoch_issuer_checkpoint/);assert.match(out.sql,/REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH/);assert.match(out.sql,/rollback;\n$/);assert.equal(out.canIssue,false);assert.doesNotMatch(out.readback.sql,/SELECT FROM world_v2\.preopen_(?:registration|lease_fact)/i);
  }
 });
+
+test('virgin first issuance requires independently collected ordered install evidence; exact run and fresh catalog bind it',()=>{
+ const e=envelope(),{context,evidence,manifest}=runData(e),verify=(v=evidence)=>reviewEpochProtectedRun(e,manifest,context,v,now);
+ assert.throws(()=>verify(),/FIRST_INSTALL_CHAIN_BINDING/);
+ const sha=o=>hash(JSON.stringify(o,Object.keys(o).sort()));
+ const mk=(type,id,head)=>{
+  const receipt={writeOutcome:'HTTP_OK',exactInstalledH0:true,neverReplay:true,canStart:false,[type==='B'?'canIssue':'canInstall']:false};
+  const ref={runId:id,manifestSha256:h,osCommit:head,worldCommit:e.intent.worldCommit,receiptSha256:sha(receipt)};
+  const end=at(type==='B'?-240000:-120000),start=at(type==='B'?-300000:-180000);
+  const steps=(type==='B'?['Seal B schema only after native protected approval','Install exact empty B schema once; read only reconcile; never activate']:['Seal C foundation only after native protected approval','Install exact empty C foundation once; read only reconcile; never activate']).map(name=>({name,status:'completed',conclusion:'success'}));
+  const run={...evidence.run,id:Number(id),head_sha:head,status:'completed',conclusion:'success',display_title:(type==='B'?'Season 1 native PREOPEN epoch installation ':'Season 1 native continuous foundation installation ')+h,created_at:start,updated_at:end};
+  const job={run_id:Number(id),run_attempt:1,head_sha:head,id:Number(id)+100,status:'completed',conclusion:'success',completed_at:end,name:type==='B'?'season1-native-epoch-install-protected':'season1-native-continuous-foundation-protected',steps};
+  return {ref,ev:{run,job,approvals:evidence.approvals,receipt}};
+ };
+ const B=mk('B','10','d'.repeat(40)),C=mk('C','11','e'.repeat(40)),w=e.intent.worldCommit;
+ const edge=(from,to)=>({from,to,status:from===to?'identical':'ahead',behind_by:0,ahead_by:from===to?0:1,total_commits:from===to?0:1,lastCommit:to,complete:true});
+ const catalog={observedAt:at(-1000),read_only:true,targetVerified:true,BFull16of16:true,BFull4of4:true,CFull17of17:true,CFull27of27:true,H0:true,noPermit:true,noLease:true,noRuntime:true};
+ const firstEpochInstallBinding={issuerRunId:context.runId,issuerOsCommit:e.intent.osCommit,issuerWorldCommit:w,B:B.ref,C:C.ref,catalogReceiptSha256:sha(catalog)};
+ const firstEpochInstallEvidence={B:B.ev,C:C.ev,catalog,ancestry:{BToIssuerOs:edge(B.ref.osCommit,e.intent.osCommit),CToIssuerOs:edge(C.ref.osCommit,e.intent.osCommit),BToIssuerWorld:edge(w,w),CToIssuerWorld:edge(w,w)}};
+ const good={...evidence,firstEpochInstallBinding,firstEpochInstallEvidence};
+ assert.equal(verify(good).firstEpochInstallChain.B.runId,'10');assert.equal(verify(good).canIssue,false);
+ assert.throws(()=>verify({...good,firstEpochInstallBinding:{...firstEpochInstallBinding,issuerRunId:'1236'}}));
+ const bad=structuredClone(good);bad.firstEpochInstallEvidence.C.job.steps[1].conclusion='skipped';assert.throws(()=>verify(bad));
+ const stale=structuredClone(good);stale.firstEpochInstallEvidence.catalog.observedAt=at(-91000);assert.throws(()=>verify(stale));
+});
