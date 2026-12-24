@@ -1,3 +1,4 @@
+import {renderEpochInstallCatalogReview} from './preopen-epoch-install-catalog-review.mjs';
 import {createHash} from 'node:crypto';
 import {FIXED} from './season1-dual-admin-atomic-import.mjs';
 import {RECOVERY} from './season1-dual-admin-recovery.mjs';
@@ -56,5 +57,6 @@ select world_v2.review_preopen_epoch_issuer_checkpoint(${w},1);
 rollback;`;
  const sql=candidate.replace('\nbegin;\n',()=> '\n'+guard).replace(/commit;\s*$/u,()=>tail);
  if(!sql.includes('REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH_INSTALL')||!sql.trimEnd().endsWith('rollback;')||/^commit;$/m.test(sql))fail('SAFETY');
- return Object.freeze({classification:'ROLLBACK_ONLY_NATIVE_EPOCH_INSTALL_REVIEW',purpose:P,manifestSha256:claimed,candidateSha256:manifest.candidateSha256,reviewSqlSha256:hash(sql),sql,canInstall:false,canIssue:false,canStart:false});
+ const catalog=renderEpochInstallCatalogReview(candidate,manifest.candidateSha256);
+ return Object.freeze({catalog,classification:'ROLLBACK_ONLY_NATIVE_EPOCH_INSTALL_REVIEW',purpose:P,manifestSha256:claimed,candidateSha256:manifest.candidateSha256,reviewSqlSha256:hash(sql),sql,canInstall:false,canIssue:false,canStart:false});
 }
