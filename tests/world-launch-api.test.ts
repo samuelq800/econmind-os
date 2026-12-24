@@ -25,6 +25,15 @@ describe("World launch API (synthetic transport only)", () => {
     { status: "started", readinessVersion: null },
     { status: "started", readinessVersion: null, receipt: { ...receipt, sha256: "not-digest" } },
     { status: "ready", readinessVersion: "v1", ok: false },
+    { status: "ready", readinessVersion: "v1", ok: true },
+    { status: "ready", readinessVersion: "v1", receipt },
+    { status: "hold", readinessVersion: null, receipt },
+    { status: "started", readinessVersion: null, receipt, unexpected: true },
+    { status: "started", readinessVersion: null, receipt: { ...receipt, extra: true } },
+    { status: "started", readinessVersion: null, receipt: { ...receipt, committedAt: "2026-02-30T10:00:00Z" } },
+    { status: "started", readinessVersion: null, receipt: { ...receipt, committedAt: "2026-12-22T24:00:00Z" } },
+    { status: "started", readinessVersion: null, receipt: { ...receipt, committedAt: "0000-12-22T10:00:00Z" } },
+
     { ok: true },
   ])("refuses invalid status %#", (invalid) => {
     expect(() => parseLaunchStatus(invalid)).toThrow();
