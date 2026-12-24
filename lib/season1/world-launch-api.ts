@@ -35,12 +35,10 @@ function exactKeys(
 }
 
 function validUtcTimestamp(value: string): boolean {
-  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z$/.exec(value);
-  const date = match?.[1];
-  if (!date || date.startsWith("0000-")) return false;
-  const canonical = `${date}.${(match?.[2] ?? "").padEnd(3, "0")}Z`;
-  const millis = Date.parse(canonical);
-  return Number.isFinite(millis) && new Date(millis).toISOString() === canonical;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) ||
+      value.startsWith("0000-")) return false;
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) && new Date(millis).toISOString() === value;
 }
 
 function parseReceipt(value: unknown): StartReceipt {
