@@ -47,15 +47,16 @@ jobs:
           node scripts/rent-registrar-route-review.mjs "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/registrar-source-review.json"
           npm install --prefix "$RUNNER_TEMP/rent-native-deps" --no-save --ignore-scripts pg@8.16.3 @electric-sql/pglite@0.5.8
           ln -s "$RUNNER_TEMP/rent-native-deps/node_modules" world-rent-schema-review/node_modules
-          container=beneficial-rent-fresh-disposable-fixture
           for shape in 0 1; do
-            docker run --rm -d --name "$container" --network host -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=disposable-rent-fresh-fixture-password -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 -c cluster_name=econmind_rent_fresh_disposable_fixture -c listen_addresses=127.0.0.1 -p 55488
+            container="beneficial-rent-compact-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${shape}"
+            port=$((55488 + shape))
+            docker run --rm -d --name "$container" --network host -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=disposable-rent-fresh-fixture-password -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 -c cluster_name=econmind_rent_fresh_disposable_fixture -c listen_addresses=127.0.0.1 -p "$port"
             trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
             for i in $(seq 1 60); do
-              if docker exec "$container" pg_isready -h 127.0.0.1 -p 55488 -U supabase_admin; then break; fi
+              if docker exec "$container" pg_isready -h 127.0.0.1 -p "$port" -U supabase_admin; then break; fi
               sleep 1
             done
-            ECONMIND_RENT_EXISTING_HELPERS_FIXTURE="$shape" ECONMIND_RENT_FRESH_PG17_TEST=1 FIXTURE_PORT=55488 node scripts/test-rent-compact-publication-pg17.mjs world-rent-schema-review "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/rent-due-original.sql"
+            ECONMIND_RENT_EXISTING_HELPERS_FIXTURE="$shape" ECONMIND_RENT_FRESH_PG17_TEST=1 FIXTURE_PORT="$port" node scripts/test-rent-compact-publication-pg17.mjs world-rent-schema-review "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/rent-due-original.sql"
             docker stop "$container" >/dev/null
           done
           rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/scope.json" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/actual490.zip" "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/rent-due-original.sql"
