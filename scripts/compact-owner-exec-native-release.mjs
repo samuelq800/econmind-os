@@ -131,12 +131,15 @@ function plan(scope, source) {
     body.replace(grants[0], rawCheck + grants[0]) +
     rawCheck +
     "COMMIT;\n";
+  // Management API's read_only flag owns the transaction. Return exactly one
+  // SELECT result, not a BEGIN/SELECT/ROLLBACK sequence. Retain both the actual
+  // read-only and original READ COMMITTED/target/post-scope predicates.
   const readback =
-    "BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY; SELECT current_setting('transaction_read_only')='on' AS read_only, (" +
+    "SELECT current_setting('transaction_read_only')='on' AS read_only, (" +
     match[1] +
     ") AND (" +
     rawChunkGuard +
-    ") AS exact_scope_post; ROLLBACK;";
+    ") AS exact_scope_post;";
   return { sql, readback };
 }
 // Only non-secret hashes for dispatch construction; no executable SQL returned.
