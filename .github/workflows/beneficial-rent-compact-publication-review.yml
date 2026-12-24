@@ -41,6 +41,8 @@ jobs:
           echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/actual490.zip" | sha256sum -c
           unzip -p "$RUNNER_TEMP/actual490.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/actual490.jsonl"
           echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/actual490.jsonl" | sha256sum -c
+          curl --fail --silent --show-error --location --retry 2 'https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/b414160a647017bccbabf6d417d0c305b3547d86/database/proposals/continuous-owner/continuous-beneficial-rent-due-original-review.sql' -o "$RUNNER_TEMP/rent-due-original.sql"
+          echo "a856efdb0b7fa0f7d709b6de80df4fa67e1247c4ec03551fd600ecb7297410fb  $RUNNER_TEMP/rent-due-original.sql" | sha256sum -c
           npm install --prefix "$RUNNER_TEMP/rent-native-deps" --no-save --ignore-scripts pg@8.16.3 @electric-sql/pglite@0.5.8
           ln -s "$RUNNER_TEMP/rent-native-deps/node_modules" world-rent-schema-review/node_modules
           container=beneficial-rent-fresh-disposable-fixture
@@ -50,5 +52,5 @@ jobs:
             if docker exec "$container" pg_isready -h 127.0.0.1 -p 55488 -U supabase_admin; then break; fi
             sleep 1
           done
-          ECONMIND_RENT_FRESH_PG17_TEST=1 FIXTURE_PORT=55488 node scripts/test-rent-compact-publication-pg17.mjs world-rent-schema-review "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json"
-          rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/scope.json" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/actual490.zip" "$RUNNER_TEMP/actual490.jsonl"
+          ECONMIND_RENT_FRESH_PG17_TEST=1 FIXTURE_PORT=55488 node scripts/test-rent-compact-publication-pg17.mjs world-rent-schema-review "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/rent-due-original.sql"
+          rm -f "$RUNNER_TEMP/original.zip" "$RUNNER_TEMP/scope.json" "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/bundle.json" "$RUNNER_TEMP/actual490.zip" "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/rent-due-original.sql"
