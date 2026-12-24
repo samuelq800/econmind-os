@@ -1,5 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';import {mkdtempSync,realpathSync,mkdirSync,writeFileSync,unlinkSync,symlinkSync,rmSync} from 'node:fs';import path from 'node:path';import os from 'node:os';
-import {measureFirstEpochNativeCheckouts,isMeasuredFirstEpochNativeCheckout} from './preopen-first-epoch-native-checkout-review.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';import {mkdtempSync,realpathSync,mkdirSync,readFileSync,writeFileSync,unlinkSync,symlinkSync,rmSync} from 'node:fs';import path from 'node:path';import os from 'node:os';
+import {measureFirstEpochNativeCheckouts,isMeasuredFirstEpochNativeCheckout,readMeasuredFirstEpochOwnerCandidate} from './preopen-first-epoch-native-checkout-review.mjs';
 import {sealMeasuredAuthenticatedFirstEpochContext} from './preopen-first-epoch-protected-readonly-http.mjs';
 const git=(p,...args)=>execFileSync('git',['-C',p,...args],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
 function repo(p,text){mkdirSync(p,{recursive:true});git(p,'init','--quiet');git(p,'config','user.name','Fixture');git(p,'config','user.email','fixture@example.invalid');writeFileSync(path.join(p,'source.txt'),text);git(p,'add','source.txt');git(p,'commit','--quiet','-m','fixture');return git(p,'rev-parse','HEAD');}
@@ -15,5 +15,28 @@ test('real git checkouts measured and forged, dirty, wrong head and symlink reje
   writeFileSync(path.join(osRoot,'source.txt'),'modified');assert.throws(()=>measureFirstEpochNativeCheckouts(env,expected),/DIRTY_OR_WRONG_HEAD/);git(osRoot,'checkout','--','source.txt');
   const fake=path.join(base,'os-link');symlinkSync(osRoot,fake);assert.throws(()=>measureFirstEpochNativeCheckouts({...env,GITHUB_WORKSPACE:fake},expected),/EXACT_REAL_ROOT/);
   assert.throws(()=>measureFirstEpochNativeCheckouts({...env,GITHUB_JOB:'wrong'},expected),/NATIVE_CONTEXT/);
+ }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('measured owner candidate is the fixed World Git blob, preserves exact bytes and rejects caller drift',()=>{
+ const base=realpathSync(mkdtempSync(path.join(os.tmpdir(),'first-epoch-owner-candidate-')));
+ const relative='docs/reviews/preopen-recovery-20261224/preopen-epoch-owner-review-candidate.sql';
+ const expectedCandidateSqlSha256='fdaedd54b74a720d61dc09b3805b067cc5fb7732599b8d8a400a0e87655bbe8a';
+ const raw=readFileSync(path.join(process.env.WORLD_EPOCH_REVIEW_ROOT,relative),'utf8');
+ try{
+  const osRoot=path.join(base,'os'),temp=path.join(base,'temp'),worldRoot=path.join(temp,'world-native-preopen-epoch');mkdirSync(temp);
+  const osCommit=repo(osRoot,'OS'),unused=repo(worldRoot,'World');assert(unused);
+  const file=path.join(worldRoot,relative);mkdirSync(path.dirname(file),{recursive:true});writeFileSync(file,raw);
+  git(worldRoot,'add',relative);git(worldRoot,'commit','--quiet','-m','exact original');
+  const worldCommit=git(worldRoot,'rev-parse','HEAD'),intent={osCommit,worldCommit,expectedCandidateSqlSha256};
+  const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'samuelq800/econmind-os',GITHUB_REF:'refs/heads/main',GITHUB_JOB:'season1-native-epoch-protected',GITHUB_SHA:osCommit,GITHUB_WORKFLOW_SHA:osCommit,GITHUB_WORKSPACE:osRoot,RUNNER_TEMP:temp};
+  const p=measureFirstEpochNativeCheckouts(env,intent);assert.equal(readMeasuredFirstEpochOwnerCandidate(p,intent),raw);
+  assert.throws(()=>readMeasuredFirstEpochOwnerCandidate({...p},intent),/OWNER_CANDIDATE_BINDING/);
+  assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(p,{...intent,expectedCandidateSqlSha256:'a'.repeat(64)}),/OWNER_CANDIDATE_BINDING/);
+  writeFileSync(file,raw+'\n');assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(p,intent),/DIRTY_OR_WRONG_HEAD/);
+  git(worldRoot,'add',relative);git(worldRoot,'commit','--quiet','-m','different source');
+  const drift={...intent,worldCommit:git(worldRoot,'rev-parse','HEAD')};assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(measureFirstEpochNativeCheckouts(env,drift),drift),/OWNER_CANDIDATE_SHA256/);
+  unlinkSync(file);symlinkSync('other.sql',file);git(worldRoot,'add',relative);git(worldRoot,'commit','--quiet','-m','symlink');
+  const link={...intent,worldCommit:git(worldRoot,'rev-parse','HEAD')};assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(measureFirstEpochNativeCheckouts(env,link),link),/OWNER_CANDIDATE_GIT_OBJECT/);
  }finally{rmSync(base,{recursive:true,force:true});}
 });
