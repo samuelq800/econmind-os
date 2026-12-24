@@ -10,7 +10,7 @@ const P='INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_EPOCH_V2';
 const keys=['purpose','osCommit','worldCommit','candidateSha256','admissionRef','capacitySha256','expiresAt','protection'];
 const canonical=x=>JSON.stringify(Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])));
 const q=x=>"'"+String(x).replaceAll("'","''")+"'";
-export function renderEpochInstallReview(manifest,candidate,claimed,now=Date.now()){
+function buildEpochInstall(manifest,candidate,claimed,now,review){
  if(!manifest||Object.getPrototypeOf(manifest)!==Object.prototype||Object.keys(manifest).sort().join(',')!==keys.slice().sort().join(',')||
     manifest.purpose!==P||![manifest.osCommit,manifest.worldCommit].every(x=>G.test(x))||
     ![manifest.candidateSha256,manifest.capacitySha256,manifest.protection].every(x=>H.test(x))||
@@ -24,8 +24,7 @@ export function renderEpochInstallReview(manifest,candidate,claimed,now=Date.now
     !candidate.trimEnd().endsWith('commit;')||(candidate.match(/^commit;$/gm)||[]).length!==1)fail('CANDIDATE');
  const w=q(FIXED.worldId),a=q(manifest.admissionRef),c=q(manifest.capacitySha256);
  const guard=`begin;
-do $review$ begin raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH_INSTALL'; end $review$;
-set local search_path=pg_catalog,pg_temp;
+${review?"do $review$ begin raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH_INSTALL'; end $review$;\n":''}set local search_path=pg_catalog,pg_temp;
 set local lock_timeout='3s'; set local statement_timeout='90s';
 select pg_advisory_xact_lock(hashtextextended('econmind.preopen.epoch:'||${w},0));
 lock table world_v2.world_head in share row exclusive mode;
@@ -54,9 +53,22 @@ end $epoch_install_guard$;
 `;
  const tail=`select world_v2.assert_preopen_epoch_issuer_sources(${w},${a},${c});
 select world_v2.review_preopen_epoch_issuer_checkpoint(${w},1);
-rollback;`;
+${review?'rollback;':'commit;'}`;
  const sql=candidate.replace('\nbegin;\n',()=> '\n'+guard).replace(/commit;\s*$/u,()=>tail);
- if(!sql.includes('REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH_INSTALL')||!sql.trimEnd().endsWith('rollback;')||/^commit;$/m.test(sql))fail('SAFETY');
  const catalog=renderEpochInstallCatalogReview(candidate,manifest.candidateSha256);
- return Object.freeze({catalog,classification:'ROLLBACK_ONLY_NATIVE_EPOCH_INSTALL_REVIEW',purpose:P,manifestSha256:claimed,candidateSha256:manifest.candidateSha256,reviewSqlSha256:hash(sql),sql,canInstall:false,canIssue:false,canStart:false});
+ if(review){
+  if(!sql.includes('REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH_INSTALL')||!sql.trimEnd().endsWith('rollback;')||/^commit;$/m.test(sql))fail('SAFETY');
+  return Object.freeze({catalog,classification:'ROLLBACK_ONLY_NATIVE_EPOCH_INSTALL_REVIEW',purpose:P,manifestSha256:claimed,candidateSha256:manifest.candidateSha256,reviewSqlSha256:hash(sql),sql,canInstall:false,canIssue:false,canStart:false});
+ }
+ if(sql.includes('REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH_INSTALL')||!sql.trimEnd().endsWith('commit;')||(sql.match(/^commit;$/gm)||[]).length!==1)fail('TRANSACTION_FRAME');
+ return Object.freeze({catalog,classification:'NATIVE_INSTALL_TRANSACTION_CANDIDATE_NO_AUTHORITY',purpose:P,manifestSha256:claimed,candidateSha256:manifest.candidateSha256,sqlSha256:hash(sql),sql,canInstall:false,canIssue:false,canStart:false});
+}
+export function renderEpochInstallReview(manifest,candidate,claimed,now=Date.now()){
+ return buildEpochInstall(manifest,candidate,claimed,now,true);
+}
+// This is a separate transaction renderer, not a conversion of the abort-only artifact.
+// Only the exact independently reviewed World owner candidate can enter the native runner.
+export function renderNativeEpochInstallCandidate(manifest,candidate,claimed,now=Date.now()){
+ if(manifest?.candidateSha256!=='fdaedd54b74a720d61dc09b3805b067cc5fb7732599b8d8a400a0e87655bbe8a')fail('PINNED_SOURCE_ONLY');
+ return buildEpochInstall(manifest,candidate,claimed,now,false);
 }

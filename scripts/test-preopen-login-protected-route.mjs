@@ -83,6 +83,24 @@ assert.equal(
   H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+// #297 adds a separately reviewed, source-pinned epoch installation route.
+// Strip only its byte-exact two-job block and two input/title additions.
+// The previous login/query/compact/rent protections must still pass unchanged.
+const epochMarker = "\n  season1-native-epoch-install-preflight:\n";
+const epochEnd = "\n  season1-native-preopen-preflight:\n";
+assert.equal(actual.split(epochMarker).length, 2);
+assert.equal(actual.split(epochEnd).length, 2);
+const ei = actual.indexOf(epochMarker);
+const ee = actual.indexOf(epochEnd, ei);
+assert.ok(ei > 0 && ee > ei);
+assert.equal(H(actual.slice(ei, ee)), "24cc8ff44426c34eb14359014366a87335388bd0054c6f08c6076a8804f7b28e");
+actual = actual.slice(0, ei) + actual.slice(ee);
+const epochLead = "inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_EPOCH_V2' && format('Season 1 native PREOPEN epoch installation {0}', inputs.season1_manifest_sha256) || ";
+const epochHelp = "INSTALL_WORLD_SEASON1_NATIVE_PREOPEN, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_EPOCH_V2, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY";
+assert.equal(actual.split(epochLead).length, 2);
+assert.equal(actual.split(epochHelp).length, 2);
+actual = actual.replace(epochLead, "").replace(epochHelp, "INSTALL_WORLD_SEASON1_NATIVE_PREOPEN, INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY");
+
 // #288 adds a separately scoped owner-EXEC release. Require its exact
 // two-job block and three exact input/title edits; then restore the
 // byte-identical predecessor and run every existing PREOPEN check.
