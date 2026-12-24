@@ -1,0 +1,25 @@
+name: PREOPEN exact cumulative reviewed lineage (review only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/preopen-cumulative-lineage-review.yml
+      - scripts/preopen-world-reviewed-lineage.mjs
+      - scripts/preopen-query-native-release.mjs
+      - scripts/preopen-login-native-release.mjs
+      - scripts/test-preopen-world-reviewed-lineage.mjs
+permissions:
+  contents: read
+jobs:
+  exact-cumulative:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node scripts/test-preopen-world-reviewed-lineage.mjs

@@ -9,6 +9,7 @@ overrides:
   miniflare>ws: 8.23.0
 
 patchedDependencies:
+  domutils@3.2.2: 337af5a55e06395bfe29e4e29b7790b3cac55eca02e45a2c8db8f7be30461cd9
   picomatch@4.0.7: 830f02904a83c2e26dec5614e24d4b03fa032e0cd8293d42ff3dee7c2e5c8d1c
 
 importers:
@@ -1896,7 +1897,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
 
-  domutils@3.2.2:
+  domutils@3.2.2(patch_hash=337af5a55e06395bfe29e4e29b7790b3cac55eca02e45a2c8db8f7be30461cd9):
     dependencies:
       dom-serializer: 2.0.0
       domelementtype: 2.3.0
@@ -1964,7 +1965,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 3.2.2
+      domutils: 3.2.2(patch_hash=337af5a55e06395bfe29e4e29b7790b3cac55eca02e45a2c8db8f7be30461cd9)
       entities: 7.0.1
 
   kleur@4.1.5: {}

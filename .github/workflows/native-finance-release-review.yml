@@ -1,0 +1,56 @@
+name: Native Finance release review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-finance-release-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-finance-release.mjs"
+      - "scripts/test-season1-native-finance-release.mjs"
+      - "scripts/prepare-season1-native-b-inputs.mjs"
+      - "scripts/test-season1-native-b-exact-source.mjs"
+permissions:
+  contents: read
+jobs:
+  no-production-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Test Finance manifest and exact bounded plan without database access
+        run: |
+          node --check scripts/season1-native-finance-release.mjs
+          node --test scripts/test-season1-native-finance-release.mjs
+      - name: Verify live public World evidence with the existing workflow token (no production access)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import {worldGet} from "./scripts/season1-native-finance-release.mjs";
+          const base="/repos/samuelq800/econmind-os-world-simulation";
+          const [p260,p263]=await Promise.all([worldGet(base+"/pulls/260"),worldGet(base+"/pulls/263")]);
+          if(p260.merged!==true||p263.merged!==true||p260.base?.ref!=="main"||p263.base?.ref!=="main"||
+            p260.merge_commit_sha!=="78bc4ebb91a0e03512e02054679266d305a650fa"||
+            p260.head?.sha!=="3179a849335dcfdfb87f32ac6f7a249433b719ae")throw Error("WORLD_EVIDENCE_EXACT_PR");
+          const c=await worldGet(base+"/compare/"+p263.merge_commit_sha+"..."+p260.merge_commit_sha);
+          if(c.behind_by!==0||!["ahead","identical"].includes(c.status))throw Error("WORLD_EVIDENCE_ANCESTOR");
+          console.log("WORLD_EVIDENCE_LIVE_AUTHENTICATED_READ_OK_NO_PRODUCTION_ACCESS");
+          JS
+      - name: Verify actual reviewed World source and all 70 official country plans
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/native-b-review"
+          archive="$RUNNER_TEMP/native-b-official.zip"
+          base="https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/3179a849335dcfdfb87f32ac6f7a249433b719ae/database/proposals"
+          mkdir -p "$root/database/proposals/season1-native-dual-admission"
+          for f in finance-budget-capacity-source.sql season1-native-dual-admission/{protected-role-plan.mjs,capacity-plan.mjs,install.sql,capacity-review.sql,capacity-capsule.sql,build-capacity-capsules.py}; do
+            curl --fail --silent --show-error --location --retry 3 "$base/$f" -o "$root/database/proposals/$f"
+          done
+          curl --fail --silent --show-error --location --retry 3 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$archive"
+          NATIVE_B_REVIEWED_SOURCE="$root" NATIVE_B_OFFICIAL_ARCHIVE="$archive" node --test scripts/test-season1-native-b-exact-source.mjs
