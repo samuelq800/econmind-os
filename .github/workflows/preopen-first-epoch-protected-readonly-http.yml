@@ -1,0 +1,33 @@
+name: First PREOPEN epoch protected read-only HTTP source review
+on:
+  pull_request:
+    paths:
+      - "scripts/preopen-first-epoch-protected-readonly-http.mjs"
+      - "scripts/test-preopen-first-epoch-protected-readonly-http.mjs"
+      - ".github/workflows/preopen-first-epoch-protected-readonly-http.yml"
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Retrieve exact public World source for isolated tests only
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/review-world-first-epoch"
+          git -C "$RUNNER_TEMP/review-world-first-epoch" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$RUNNER_TEMP/review-world-first-epoch" fetch --depth=1 origin 30f633014e1babf5ee42fa89c28713f29ab365ad
+          git -C "$RUNNER_TEMP/review-world-first-epoch" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/review-world-first-epoch" rev-parse HEAD)" = 30f633014e1babf5ee42fa89c28713f29ab365ad
+      - name: Test pinned read-only source and native metadata only
+        env:
+          WORLD_EPOCH_REVIEW_ROOT: ${{ runner.temp }}/review-world-first-epoch
+        run: node --test scripts/test-preopen-first-epoch-protected-readonly-http.mjs
