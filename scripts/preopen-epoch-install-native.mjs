@@ -60,8 +60,9 @@ function readbackRequest(plan){
 export const installPlanDigest=p=>hash(canonical({sqlSha256:p.sqlSha256,readbackSha256:hash(readbackRequest(p))}));
 export async function runInstallOnce(plan,call){
  need(sealedPlans.has(plan)&&!consumedPlans.has(plan)&&plan?.classification==='NATIVE_INSTALL_TRANSACTION_CANDIDATE_NO_AUTHORITY'&&plan.candidateSha256===fixedSha&&plan.canInstall===false&&hash(plan.sql)===plan.sqlSha256&&plan.catalog.readback.read_only===true&&hash(plan.catalog.readback.sql)===plan.catalog.readback.sha256,'EXACT_PLAN');
+ consumedPlans.add(plan);
  const pre=await call(preflightQuery,true);need(Array.isArray(pre)&&pre.length===1&&exact(pre[0],['read_only','target','absent','empty','h0'])&&Object.values(pre[0]).every(x=>x===true),'READ_ONLY_PRECONDITION');
- consumedPlans.add(plan);let writeOutcome='HTTP_OK';try{await call(plan.sql,false)}catch{writeOutcome='TRANSPORT_UNKNOWN_OR_REJECTED'}
+ let writeOutcome='HTTP_OK';try{await call(plan.sql,false)}catch{writeOutcome='TRANSPORT_UNKNOWN_OR_REJECTED'}
  let readback;try{readback=await call(readbackRequest(plan),true)}catch{readback=null}
   const valid=Array.isArray(readback)&&readback.length===1&&readback[0]?.read_only===true&&readback[0]?.target===true;
  const rows=valid?[Object.fromEntries(Object.entries(readback[0]).filter(([k])=>k!=='read_only'&&k!=='target'))]:null;
