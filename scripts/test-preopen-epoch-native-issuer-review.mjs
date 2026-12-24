@@ -56,3 +56,10 @@ test('v2 exact native run binds signed one-use host handoff, never executes SQL'
  assert.throws(()=>sealEpochExecutionReview(result,'1236'));
  assert.throws(()=>call({...handoff,challenge:{...c.challenge,runId:'9999'}}));
 });
+
+test('V1 cutover guard never queries restricted raw V1 history; retains visible ticket, pinned old mutation catalog and existing locked epoch checkpoint',()=>{
+ for(const e of [envelope(),envelope('2')]){
+ const out=render(e);assert.match(out.sql,/begin isolation level read committed;/);assert.doesNotMatch(out.sql,/select\s+(?:\*\s+)?from\s+world_v2\.preopen_(?:registration|lease_fact)\b/i);
+ assert.match(out.sql,/exists\(select from world_v2\.preopen_ticket\)/);assert.match(out.sql,/preopen_ticket_v2_cutover_no_insert/);assert.match(out.sql,/cd7681ec8b48902a20359ece95d96d2d472e3355b09446dcc89cdff35e8ff2f6/);assert.match(out.sql,/review_preopen_epoch_issuer_checkpoint/);assert.match(out.sql,/REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH/);assert.match(out.sql,/rollback;\n$/);assert.equal(out.canIssue,false);assert.doesNotMatch(out.readback.sql,/SELECT FROM world_v2\.preopen_(?:registration|lease_fact)/i);
+ }
+});
