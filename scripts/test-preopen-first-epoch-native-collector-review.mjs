@@ -26,7 +26,8 @@ test('historical exact approved source reconstructs only a fresh read-only query
  const q=prepareFirstEpochCatalogReview(args);assert.match(q.query,/^select q\./);assert.doesNotMatch(q.query,/SELECT\s+world_v2\.review_preopen_epoch_issuer_checkpoint\(/i);assert.equal(q.read_only,true);assert.equal(q.canIssue,false);assert.equal(q.query.includes(';'),false);
  const response={querySha256:q.querySha256,readOnly:true,rows:[row]};const o=finishFirstEpochCatalogReview(q,response,evidence,now);assert.equal(o.chain.B.runId,'10');assert.equal(o.catalog.BFull16of16,true);assert.equal(o.canIssue,false);
  for(const r of [{...row,exact_b:false},{...row,baseline:false},{...row,observed_at:at(-91000)},{...row,fresh_core_postflight:{...row.fresh_core_postflight,function_bodies_count:26}}])assert.throws(()=>finishFirstEpochCatalogReview(q,{...response,rows:[r]},evidence,now));
- assert.throws(()=>finishFirstEpochCatalogReview(q,{...response,rows:[row,row]},evidence,now));assert.throws(()=>prepareFirstEpochCatalogReview({...args,cRunCreatedAt:at(-1000)}));
+ assert.throws(()=>finishFirstEpochCatalogReview(q,{...response,rows:[row,row]},evidence,now));
+ const changed=structuredClone(evidence);changed.C.run.created_at=at(-181000);assert.throws(()=>finishFirstEpochCatalogReview(q,response,changed,now),/EXACT_HISTORICAL_RUN_CREATED_AT/);assert.throws(()=>prepareFirstEpochCatalogReview({...args,cRunCreatedAt:at(-1000)}));
  assert.throws(()=>prepareFirstEpochCatalogReview({...args,binding:{...binding,B:{...B,runId:'99'}}}));
 });
 test('strict complete compare and protected step receipt extraction reject wrong ancestry, partial and duplicates',()=>{
