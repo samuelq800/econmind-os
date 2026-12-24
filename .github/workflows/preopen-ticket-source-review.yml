@@ -1,0 +1,47 @@
+name: PREOPEN immutable ticket source review (isolated)
+on:
+  pull_request:
+    paths:
+      - "scripts/preopen-ticket-*-review.mjs"
+      - "scripts/preopen-ticket-review-fixture.mjs"
+      - "scripts/test-preopen-ticket-native-review.mjs"
+      - ".github/workflows/preopen-ticket-source-review.yml"
+permissions:
+  contents: read
+jobs:
+  isolated-ticket-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-fixture-only
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Source-only manifest and permanent sentinel
+        run: node --test scripts/test-preopen-ticket-native-review.mjs
+      - name: Actual disposable PG17 refuses unbound ticket
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/preopen-ticket-review-fixture.mjs /tmp/ticket-review.sql
+          test "$(docker exec "$PG_CONTAINER" psql -X -U postgres -At -c "select current_setting('server_version_num')::int between 170000 and 179999")" = t
+          docker exec "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 -c 'create schema world_v2; create table world_v2.preopen_ticket(world_id text);'
+          if docker exec -i "$PG_CONTAINER" psql -X -U postgres -v ON_ERROR_STOP=1 < /tmp/ticket-review.sql > /tmp/ticket-review.log 2>&1; then
+            echo 'Unbound SQL unexpectedly succeeded' >&2
+            exit 1
+          fi
+          grep -F 'REVIEW_ONLY_UNBOUND_PREOPEN_TICKET' /tmp/ticket-review.log
+          test "$(docker exec "$PG_CONTAINER" psql -X -U postgres -At -c 'select count(*) from world_v2.preopen_ticket')" = 0
+          echo 'ACTUAL_PG17_UNBOUND_TICKET_REFUSED_ZERO_ROWS'
