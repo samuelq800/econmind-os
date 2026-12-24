@@ -1,3 +1,4 @@
+import {reviewFirstEpochInstallChain} from './preopen-epoch-install-chain-review.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
 import {openWriterHandoff} from './preopen-ticket-encrypted-handoff-review.mjs';
@@ -33,7 +34,15 @@ export function reviewEpochProtectedRun(envelope,claimed,context,evidence,now=Da
    priorLogin.actor?.id!==DISPATCHER||priorLogin.triggering_actor?.id!==DISPATCHER)fail('PRIOR_NATIVE_LOGIN');
  verifySeason1NativeApproval({authorizedManifestSha256:i.priorLoginManifestSha256},{run:priorLogin,approvals:priorLoginApprovals},
    i.priorLoginManifestSha256,'Season 1 native PREOPEN machine login enrollment '+i.priorLoginManifestSha256);
- return Object.freeze({intentSha256:v.intentSha256,hostKeySha256:v.hostKeySha256,protection,classification:'NATIVE_RUN_EVIDENCE_REVIEW_ONLY',canIssue:false,canRegister:false,canStart:false});
+ // Virgin first issuance is different from an expired attempt or a later registered epoch.
+ // Never accept an empty catalog assertion as a substitute for the independent, ordered installations.
+ let firstEpochInstallChain=null;
+ if(i.authorityEpoch==='1'&&i.priorUnregisteredAttemptRef===null){
+  const b=evidence.firstEpochInstallBinding;
+  if(b?.issuerRunId!==context.runId||b.issuerOsCommit!==i.osCommit||b.issuerWorldCommit!==i.worldCommit)fail('FIRST_INSTALL_CHAIN_BINDING');
+  firstEpochInstallChain=reviewFirstEpochInstallChain(b,evidence.firstEpochInstallEvidence,now);
+ }
+ return Object.freeze({intentSha256:v.intentSha256,hostKeySha256:v.hostKeySha256,protection,firstEpochInstallChain,classification:'NATIVE_RUN_EVIDENCE_REVIEW_ONLY',canIssue:false,canRegister:false,canStart:false});
 }
 export function reviewEpochSignedProtectedHandoff(envelope,claimed,context,evidence,handoff,snapshot,candidateSql,consumed,now=Date.now()){
  const g=reviewEpochProtectedRun(envelope,claimed,context,evidence,now);
@@ -42,5 +51,5 @@ export function reviewEpochSignedProtectedHandoff(envelope,claimed,context,evide
  const observed=openWriterHandoff(handoff.raw,handoff.challenge,handoff.recipientPrivateKey,envelope.hostAttestation.hostPublicKey,consumed,now);
  const rendered=renderEpochIssueReview(envelope,claimed,observed.journal,observed.observedAt,snapshot,context.runId,candidateSql,now);
  return Object.freeze({classification:'PROTECTED_RUN_SIGNED_HANDOFF_REVIEW_ONLY',intentSha256:g.intentSha256,
-   challengeSha256:observed.challengeSha256,protection:g.protection,rendered,canIssue:false,canRegister:false,canStart:false});
+   challengeSha256:observed.challengeSha256,protection:g.protection,firstEpochInstallChain:g.firstEpochInstallChain,rendered,canIssue:false,canRegister:false,canStart:false});
 }
