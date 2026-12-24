@@ -5,7 +5,8 @@ import {createHash} from 'node:crypto';
 import {canonical} from './season1-dual-admin-atomic-import.mjs';
 import {validateEpochEnvelope} from './preopen-epoch-native-issuer-review.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
-import {verifySeason1NativeRun} from './world-v2-season1-490-install-review.mjs';
+import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
+import {normalizeExactCompare} from './preopen-first-epoch-native-collector-review.mjs';
 import {validateFreshFoundationManifest} from './continuous-foundation-install-plan.mjs';
 import {reviewFirstEpochPriorInstallEvidence} from './preopen-epoch-install-chain-review.mjs';
 const repo='samuelq800/econmind-os',workflow='.github/workflows/release-world-v2-schema.yml';
@@ -24,6 +25,16 @@ export function reviewFirstEpochNativePreflight({envelope,claimed,context,bindin
  need(cEnvelope&&Object.getPrototypeOf(cEnvelope)===Object.prototype&&Object.keys(cEnvelope).sort().join(',')==='manifest,planSha256'&&/^[a-f0-9]{64}$/.test(cEnvelope.planSha256??''),'C_ENVELOPE');
  validateFreshFoundationManifest(m,sha(canonical(m)),Date.parse(evidence.priorEvidence?.C?.run?.created_at));
  need(cClaimed===binding.C.manifestSha256&&sha(canonical(cEnvelope))===cClaimed&&m?.purpose==='INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION'&&m.osCommit===binding.C.osCommit&&m.worldCommit===binding.C.worldCommit&&m.priorEpochRunId===binding.B.runId&&m.priorEpochManifestSha256===binding.B.manifestSha256&&m.worldReviewHead==='30f633014e1babf5ee42fa89c28713f29ab365ad','C_APPROVED_MANIFEST_BINDING');
+ const login=evidence.priorLogin;
+ need(String(login?.id)===i.priorLoginRunId&&login.status==='completed'&&login.conclusion==='success'&&login.run_attempt===1&&login.repository?.id===1308370230&&login.head_repository?.id===1308370230&&login.path===workflow&&login.head_branch==='main'&&login.event==='workflow_dispatch'&&login.actor?.id===134145263&&login.triggering_actor?.id===134145263&&/^[a-f0-9]{40}$/.test(login.head_sha??''),'PRIOR_LOGIN_RUN');
+ verifySeason1NativeApproval({authorizedManifestSha256:i.priorLoginManifestSha256},{run:login,approvals:evidence.priorLoginApprovals},i.priorLoginManifestSha256,'Season 1 native PREOPEN machine login enrollment '+i.priorLoginManifestSha256);
+ const jobs=evidence.priorLoginJobs;
+ need(Array.isArray(jobs?.jobs)&&jobs.total_count===jobs.jobs.length,'PRIOR_LOGIN_COMPLETE_JOBS');
+ const matched=jobs.jobs.filter(j=>j.name==='season1-native-preopen-login-protected');
+ need(matched.length===1,'PRIOR_LOGIN_PROTECTED_JOB');
+ const job=matched[0],steps=['Seal non-secret PREOPEN machine login metadata without production credentials','Enroll five approved fixed machine identities once and read back'];
+ need(String(job.run_id)===i.priorLoginRunId&&job.run_attempt===1&&job.head_sha===login.head_sha&&job.status==='completed'&&job.conclusion==='success'&&Array.isArray(job.steps)&&steps.every(name=>{const a=job.steps.filter(x=>x.name===name);return a.length===1&&a[0].status==='completed'&&a[0].conclusion==='success'}),'PRIOR_LOGIN_STEPS');
+ normalizeExactCompare(login.head_sha,i.osCommit,evidence.priorLoginCompare,evidence.priorLoginCompareComplete);
  const history=reviewFirstEpochPriorInstallEvidence(binding,evidence.priorEvidence,now);
  return Object.freeze({classification:'FIRST_EPOCH_NATIVE_PREFLIGHT_REVIEW_ONLY',runId:context.GITHUB_RUN_ID,intentSha256:v.intentSha256,protection,history,requiresFreshProtectedCatalog:true,canIssue:false,canRegister:false,canStart:false});
 }
