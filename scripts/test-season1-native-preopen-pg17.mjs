@@ -260,10 +260,66 @@ insert into world_v2.finance_budget_capacity_original select ${qq(world)},'COUNT
       ident.started,
       ident.backend,
     ];
-    await admin.query(
-      `insert into world_v2.preopen_ticket (world_id,registration_ref,holder_id,batch_id,admission_ref,capacity_binding_sha256,target_sha256,release_sha256,witness_sha256,instance_sha256,login_oid,session_pid,server_start,backend_start,revision,ttl_ms,valid_from,valid_until) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,7,30000,clock_timestamp()-interval '1 min',clock_timestamp()+interval '1 hour')`,
-      params,
-    );
+    // The actual publisher must lock the original admission and capacity
+    // against revocation before inserting the immutable ticket. Re-use the
+    // exact owner guard fragments of the already reviewed native install
+    // renderer, without creating any functions or granting schema access.
+    // This exercise is strictly inside the disposable cluster checked above;
+    // it neither seals the production ticket review nor grants authority.
+    const oneFragment = (from, until, includeEnd = false) => {
+      assert.equal(exact.split(from).length, 2, from);
+      assert.equal(exact.split(until).length, 2, until);
+      const begin = exact.indexOf(from), end = exact.indexOf(until, begin);
+      assert.ok(end > begin);
+      return exact.slice(begin, end + (includeEnd ? until.length : 0));
+    };
+    const issuerLocks = [
+      oneFragment('do $owner_baseline$', 'grant create on schema world_v2 to world_v2_admission_owner'),
+      oneFragment('grant world_v2_admission_owner,world_v2_finance_budget_source_owner to postgres', 'set local role world_v2_admission_owner;'),
+      'set local role world_v2_admission_owner;',
+      oneFragment('DO $native_preopen_admission$', 'END $native_preopen_admission$;', true),
+      'reset role;',
+      'set local role world_v2_finance_budget_source_owner;',
+      oneFragment('DO $native_preopen_finance$', 'END $native_preopen_finance$;', true),
+      'reset role;',
+      oneFragment('revoke world_v2_admission_owner,world_v2_finance_budget_source_owner from postgres granted by postgres;', 'revoke create on schema world_v2 from world_v2_admission_owner'),
+    ].join('\n');
+    await admin.query("begin isolation level read committed; set local lock_timeout='500ms';");
+    try {
+      await admin.query(issuerLocks);
+      assert.deepEqual(await ownerGraph(), graphBaseline);
+      assert.deepEqual(await tableAcl(), aclBaseline);
+      // A different session uses the exact FOR UPDATE conflict mode of the
+      // original revocation RPC after the issuer has restored its role graph.
+      for (const table of aclBaseline) {
+        await superuser.query("begin; set local lock_timeout='150ms';");
+        try {
+          await assert.rejects(superuser.query('select 1 from ' + table.n + ' for update'), { code: '55P03' });
+        } finally {
+          await superuser.query('rollback');
+        }
+      }
+      await admin.query(
+        `insert into world_v2.preopen_ticket (world_id,registration_ref,holder_id,batch_id,admission_ref,capacity_binding_sha256,target_sha256,release_sha256,witness_sha256,instance_sha256,login_oid,session_pid,server_start,backend_start,revision,ttl_ms,valid_from,valid_until) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,7,30000,clock_timestamp()-interval '1 min',clock_timestamp()+interval '1 hour')`,
+        params,
+      );
+      await admin.query('commit');
+    } catch (error) {
+      await admin.query('rollback');
+      throw error;
+    }
+    assert.deepEqual(await ownerGraph(), graphBaseline);
+    assert.deepEqual(await tableAcl(), aclBaseline);
+    for (const table of aclBaseline) {
+      await superuser.query("begin; set local lock_timeout='150ms';");
+      try {
+        await superuser.query('select 1 from ' + table.n + ' for update');
+      } finally {
+        await superuser.query('rollback');
+      }
+    }
+    console.log('TEST_ONLY_TICKET_ISSUER_ORIGINAL_LOCKS_BEFORE_INSERT_ROLE_GRAPH_RESTORED');
+
     await assert.rejects(
       writer.query('select * from world_v2.preopen_ticket'),
       { code: '42501' },
