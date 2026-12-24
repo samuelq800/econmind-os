@@ -83,6 +83,20 @@ assert.equal(
   H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+// #298: strip only the pinned C installation addition before historical checks.
+const cMarker = "\n  season1-native-continuous-foundation-preflight:\n";
+const cEnd = "\n  season1-native-epoch-install-preflight:\n";
+assert.equal(actual.split(cMarker).length, 2);
+assert.equal(actual.split(cEnd).length, 2);
+const cfi=actual.indexOf(cMarker), cfe=actual.indexOf(cEnd,cfi);
+assert.ok(cfi>0 && cfe>cfi);
+assert.equal(H(actual.slice(cfi,cfe)), "04ed68ea39d4721765ea4b8debe746c3fd29709da2c08e18770926193c9a0d0d");
+actual=actual.slice(0,cfi)+actual.slice(cfe);
+const cLead="inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION' && format('Season 1 native continuous foundation installation {0}', inputs.season1_manifest_sha256) || ";
+const cHelp="INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION, ";
+assert.equal(actual.split(cLead).length,2);
+assert.equal(actual.split(cHelp).length,2);
+actual=actual.replace(cLead,"").replace(cHelp,"");
 // #297 adds a separately reviewed, source-pinned epoch installation route.
 // Strip only its byte-exact two-job block and two input/title additions.
 // The previous login/query/compact/rent protections must still pass unchanged.

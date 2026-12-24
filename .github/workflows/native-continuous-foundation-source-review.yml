@@ -1,0 +1,38 @@
+name: Native continuous foundation source review
+on:
+  pull_request:
+    paths:
+      - "scripts/continuous-foundation-install-*.mjs"
+      - "scripts/continuous-foundation-b-catalog-review*.mjs"
+      - "scripts/preopen-epoch-baseline-catalog-review.mjs"
+      - "scripts/preopen-epoch-full-postinstall-review.mjs"
+      - "scripts/test-continuous-foundation-install-*.mjs"
+      - "scripts/native-catalog-transport-review.*"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - ".github/workflows/native-continuous-foundation-source-review.yml"
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Retrieve exact public World source for isolated tests only
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/review-world-foundation"
+          git -C "$RUNNER_TEMP/review-world-foundation" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$RUNNER_TEMP/review-world-foundation" fetch --depth=1 origin 30f633014e1babf5ee42fa89c28713f29ab365ad
+          git -C "$RUNNER_TEMP/review-world-foundation" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/review-world-foundation" rev-parse HEAD)" = 30f633014e1babf5ee42fa89c28713f29ab365ad
+      - name: Verify fixed C source and native approvals using mock transport only
+        env:
+          WORLD_EPOCH_REVIEW_ROOT: ${{ runner.temp }}/review-world-foundation
+        run: node --test scripts/test-continuous-foundation-install-*.mjs scripts/native-catalog-transport-review.source.test.mjs scripts/continuous-foundation-b-catalog-review.source.test.mjs
