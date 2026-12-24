@@ -83,7 +83,7 @@ async function exactSources(root,head){
  const {reviewFreshContinuousFoundationCatalog}=await import(pathToFileURL(path.join(dir,'continuous-fresh-core-catalog-review.mjs')));
  const parts=readFoundationSources(root),{clock:clockHead,...rest}=parts.parts;
  const catalog=reviewFreshContinuousFoundationCatalog({...parts.base,clockHead,...rest});
- return {foundationReviewSql:renderContinuousEpochFoundationReview(parts).sql,preflight:catalog.preflight,postflight:catalog.postflight,bOwnerSql:await readFile(path.join(dir,'preopen-epoch-owner-review-candidate.sql'),'utf8')};
+ return {foundationReviewSql:renderContinuousEpochFoundationReview(parts).sql,preflight:catalog.preflight,postflight:catalog.postflight,bOwnerSql:await readFile(path.join(dir,'preopen-epoch-owner-review-candidate.sql'),'utf8'),bLegacySql:await readFile(path.join(root,'database/proposals/preopen-owner/registered-preopen.sql'),'utf8')};
 }
 async function management(query,readOnly){
  const token=process.env.SUPABASE_ACCESS_TOKEN;need(token,'PROTECTED_CREDENTIAL');

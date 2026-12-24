@@ -7,6 +7,8 @@ import {FIXED} from './season1-dual-admin-atomic-import.mjs';
 import {RECOVERY} from './season1-dual-admin-recovery.mjs';
 import {canonical} from './season1-dual-admin-atomic-import.mjs';
 import {renderEpochInstallCatalogReview} from './preopen-epoch-install-catalog-review.mjs';
+import {reviewFullEpochPostinstall} from './preopen-epoch-full-postinstall-review.mjs';
+import {bindScopedBEpochCatalogForFoundation} from './continuous-foundation-b-catalog-review.mjs';
 import {sealCatalogReadReview} from './native-catalog-transport-review.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const need=(x,c)=>{if(!x)throw Error('NATIVE_C_FOUNDATION_'+c)};
@@ -23,12 +25,13 @@ export function validateFreshFoundationManifest(manifest,manifestSha256,now=Date
  need(exact(manifest,['purpose','osCommit','worldCommit','worldReviewHead','admissionRef','capacitySha256','protection','expiresAt','priorEpochRunId','priorEpochManifestSha256'])&&manifest.purpose==='INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION'&&[manifest.osCommit,manifest.worldCommit,manifest.worldReviewHead].every(x=>g.test(x))&&[manifest.capacitySha256,manifest.protection,manifest.priorEpochManifestSha256].every(x=>h.test(x))&&/^[1-9][0-9]{0,15}$/.test(manifest.priorEpochRunId)&&/^ADMISSION_[A-F0-9]{64}$/.test(manifest.admissionRef)&&Number.isFinite(Date.parse(manifest.expiresAt))&&new Date(Date.parse(manifest.expiresAt)).toISOString()===manifest.expiresAt&&Date.parse(manifest.expiresAt)>now&&Date.parse(manifest.expiresAt)<=now+3600000&&hash(canonical(manifest))===manifestSha256,'MANIFEST');
  return manifest;
 }
-export function renderFreshFoundationNativeCandidate({manifest,manifestSha256,foundationReviewSql,preflight,postflight,bOwnerSql},now=Date.now()){
+export function renderFreshFoundationNativeCandidate({manifest,manifestSha256,foundationReviewSql,preflight,postflight,bOwnerSql,bLegacySql},now=Date.now()){
  validateFreshFoundationManifest(manifest,manifestSha256,now);
  need(hash(foundationReviewSql)===fixedReview&&foundationReviewSql.startsWith(frame)&&foundationReviewSql.endsWith(suffix),'EXACT_REVIEW');
  const body=foundationReviewSql.slice(frame.length,-suffix.length);need(hash(body)===fixedBody,'BODY_PIN');
  need(hash(bOwnerSql)===fixedB,'B_EXACT_SOURCE');
  const b=renderEpochInstallCatalogReview(bOwnerSql,fixedB).readback.sql;
+ const bCatalog=bindScopedBEpochCatalogForFoundation(reviewFullEpochPostinstall({legacy:bLegacySql,candidate:bOwnerSql}).readOnlySql);
  const a=sealCatalogReadReview('foundationPre',preflight,manifest.priorEpochRunId,manifestSha256).request.query;
  const z=sealCatalogReadReview('foundationPost',postflight,manifest.priorEpochRunId,manifestSha256).request.query;
  const w=lit(FIXED.worldId),target=`exists(select from pg_control_system() where not pg_is_in_recovery() and inet_server_addr() is not null and encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(select oid::text from pg_database where datname=current_database()))::text,'UTF8')),'hex')=${lit(RECOVERY.target)})`;
@@ -39,7 +42,7 @@ export function renderFreshFoundationNativeCandidate({manifest,manifestSha256,fo
  and not exists(select from world_v2.preopen_ticket) and not exists(select from world_v2.preopen_epoch_ticket) and not exists(select from world_v2.world_writer_lease)
  and not exists(select from world_v2.command_submission where world_id=${w}) and not exists(select from world_v2.authoritative_event where world_id=${w})
  and not exists(select from world_v2.runtime_read_seat where world_id=${w}) and not exists(select from world_v2.world_command_execution_registration where world_id=${w})`;
- const bExact=`(select to_jsonb(q) from (${b}) q) = '{"exact_functions":true,"isolated_owner":true,"exact_v1_cutover":true,"no_ticket":true,"no_lease":true,"h0":true}'::jsonb`;
+ const bExact=`((select to_jsonb(q) from (${b}) q) = '{"exact_functions":true,"isolated_owner":true,"exact_v1_cutover":true,"no_ticket":true,"no_lease":true,"h0":true}'::jsonb and (${bCatalog.atomicPredicate}))`;
  const preExact=`(select fresh_core_preflight-'read_only' from (${a}) p) = '{"h0":true,"tables_absent":true,"functions_absent":true,"epoch_bridge_present":true}'::jsonb`;
  const postExact=`(select fresh_core_postflight-'read_only' from (${z}) p) = ${lit(JSON.stringify(expected))}::jsonb`;
  const guard=`begin isolation level read committed;

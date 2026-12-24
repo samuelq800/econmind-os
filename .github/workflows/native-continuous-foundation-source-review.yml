@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - "scripts/continuous-foundation-install-*.mjs"
+      - "scripts/continuous-foundation-b-catalog-review*.mjs"
+      - "scripts/preopen-epoch-baseline-catalog-review.mjs"
+      - "scripts/preopen-epoch-full-postinstall-review.mjs"
       - "scripts/test-continuous-foundation-install-*.mjs"
       - "scripts/native-catalog-transport-review.*"
       - ".github/workflows/release-world-v2-schema.yml"
@@ -32,4 +35,4 @@ jobs:
       - name: Verify fixed C source and native approvals using mock transport only
         env:
           WORLD_EPOCH_REVIEW_ROOT: ${{ runner.temp }}/review-world-foundation
-        run: node --test scripts/test-continuous-foundation-install-*.mjs scripts/native-catalog-transport-review.source.test.mjs
+        run: node --test scripts/test-continuous-foundation-install-*.mjs scripts/native-catalog-transport-review.source.test.mjs scripts/continuous-foundation-b-catalog-review.source.test.mjs

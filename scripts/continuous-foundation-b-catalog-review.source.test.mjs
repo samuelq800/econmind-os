@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{readFileSync}from'node:fs';import{createHash}from'node:crypto';import{reviewFullEpochPostinstall}from'./preopen-epoch-full-postinstall-review.mjs';import path from'node:path';import{bindScopedBEpochCatalogForFoundation,bindFullBEpochCatalogForFoundation}from'./continuous-foundation-b-catalog-review.mjs';
+const h=s=>createHash('sha256').update(s).digest('hex');
+const root=process.env.WORLD_EPOCH_REVIEW_ROOT;const frame=reviewFullEpochPostinstall({legacy:readFileSync(path.join(root,'database/proposals/preopen-owner/registered-preopen.sql'),'utf8'),candidate:readFileSync(path.join(root,'docs/reviews/preopen-recovery-20261224/preopen-epoch-owner-review-candidate.sql'),'utf8')}).readOnlySql;
+test('exact full B catalog supplement binds immutable bytes and all non-read-only witnesses',()=>{
+ const p=bindFullBEpochCatalogForFoundation(frame);
+ assert.equal(p.frameSha,h(frame));assert.equal(p.predicateSha256,h(p.atomicPredicate));assert.equal(p.canInstall,false);assert.equal(p.canStart,false);
+ assert.match(p.atomicPredicate,/epoch_full_postinstall_review-'read_only'/);assert.match(p.atomicPredicate,/"epoch_function_exact_count":16/);assert.match(p.atomicPredicate,/"epoch_table_owner_acl_count":4/);assert.match(p.atomicPredicate,/"narrow_ledger_edges_exact":true/);assert.match(p.atomicPredicate,/"ordinary_no_raw_epoch":true/);assert.match(p.atomicPredicate,/"immutable_epoch_triggers":4/);assert.doesNotMatch(p.atomicPredicate,/;|\bBEGIN\b|\bROLLBACK\b/);
+ assert.throws(()=>bindFullBEpochCatalogForFoundation(frame+' '));assert.throws(()=>bindFullBEpochCatalogForFoundation(frame.replace('history_empty','history_ignore')));
+});
+
+test('scoped catalog preserves all 16/4 ACL/owner counts without claiming raw history',()=>{const p=bindScopedBEpochCatalogForFoundation(frame);assert.equal(p.rawHistoryRead,false);assert.match(p.atomicPredicate,/\"epoch_function_exact_count\":16/);assert.match(p.atomicPredicate,/\"epoch_table_owner_acl_count\":4/);assert.doesNotMatch(p.atomicPredicate,/'history_empty'|\"history_empty\"/);assert.match(p.atomicPredicate,/\"runtime_empty\":true/);assert.throws(()=>bindScopedBEpochCatalogForFoundation(frame+' '));});
