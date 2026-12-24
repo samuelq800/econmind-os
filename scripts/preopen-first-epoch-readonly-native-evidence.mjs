@@ -7,7 +7,7 @@ const os='/repos/samuelq800/econmind-os',world='/repos/samuelq800/econmind-os-wo
 const id=/^[1-9][0-9]{0,15}$/,g=/^[a-f0-9]{40}$/,h=/^[a-f0-9]{64}$/;
 const need=(x,c)=>{if(!x)throw Error('FIRST_EPOCH_NATIVE_READ_ONLY_'+c)};
 const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===ks.slice().sort().join(',');
-const verified=new WeakSet();
+const verified=new WeakSet(),historyVerified=new WeakSet();
 // Detached, deeply immutable JSON evidence. Never advertise shallow brand as authority.
 function frozenJson(x,seen=new WeakSet()){
  if(x===null||['string','boolean','number'].includes(typeof x))return x;
@@ -33,13 +33,24 @@ async function fetchPrior(type,ref,transport){
  need(parsed.receiptSha256===ref.receiptSha256,'RECEIPT_HASH');
  return Object.freeze({run:r,approvals:a,job,receipt:parsed.receipt});
 }
-export async function collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSources},transport,clock=Date.now){
+export async function collectFirstEpochPriorEvidence(binding,transport,clock=Date.now){
+ binding=frozenJson(structuredClone(binding));
  need(exact(binding,['issuerRunId','issuerOsCommit','issuerWorldCommit','B','C'])&&id.test(binding.issuerRunId)&&g.test(binding.issuerOsCommit)&&g.test(binding.issuerWorldCommit)&&validateRef(binding.B)&&validateRef(binding.C)&&new Set([binding.issuerRunId,binding.B.runId,binding.C.runId]).size===3,'BINDING');
- need(exact(transport,['get','getJobLog','readCatalog'])&&Object.values(transport).every(v=>typeof v==='function')&&typeof clock==='function','READ_ONLY_TRANSPORT');
+ need(exact(transport,['get','getJobLog'])&&Object.values(transport).every(v=>typeof v==='function')&&typeof clock==='function','HISTORICAL_READ_ONLY_TRANSPORT');
  const [B,C]=await Promise.all([fetchPrior('B',binding.B,transport),fetchPrior('C',binding.C,transport)]);
  need(Date.parse(B.job.completed_at)<=Date.parse(C.run.created_at)&&Date.parse(C.job.completed_at)<=clock(),'RUN_ORDER');
  const pairs={BToIssuerOs:[os,binding.B.osCommit,binding.issuerOsCommit],CToIssuerOs:[os,binding.C.osCommit,binding.issuerOsCommit],BToIssuerWorld:[world,binding.B.worldCommit,binding.issuerWorldCommit],CToIssuerWorld:[world,binding.C.worldCommit,binding.issuerWorldCommit]};
  const ancestry=Object.fromEntries(await Promise.all(Object.entries(pairs).map(async([k,[repo,from,to]])=>{const v=await transport.get(repo+'/compare/'+from+'...'+to+'?per_page=100');need(exact(v,['body','hasNext'])&&v.hasNext===false,'COMPARE_PAGINATION');return[k,normalizeExactCompare(from,to,v.body,true)]})));
+ const result=frozenJson(structuredClone({classification:'FIRST_EPOCH_PRIOR_EVIDENCE_REVIEW_ONLY',binding,evidence:{B,C,ancestry},freshCatalogVerified:false,canIssue:false,canStart:false}));
+ historyVerified.add(result);return result;
+}
+export const isCollectedFirstEpochPriorEvidence=x=>historyVerified.has(x);
+export async function collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSources},transport,clock=Date.now){
+ need(exact(transport,['get','getJobLog','readCatalog'])&&Object.values(transport).every(v=>typeof v==='function')&&typeof clock==='function','READ_ONLY_TRANSPORT');
+ // Freeze a detached dispatch binding before network awaits. The protected
+ // path recollects historical evidence; a preflight result cannot be reused.
+ const history=await collectFirstEpochPriorEvidence(binding,{get:transport.get,getJobLog:transport.getJobLog},clock);
+ const {B,C,ancestry}=history.evidence;binding=history.binding;
  const plan=prepareFirstEpochCatalogReview({binding,cEnvelope,cClaimed,cSources,cRunCreatedAt:C.run.created_at});
  const receipt=await transport.readCatalog(Object.freeze({query:plan.query,querySha256:plan.querySha256,readOnly:true}));
  const evidence={B,C,ancestry};

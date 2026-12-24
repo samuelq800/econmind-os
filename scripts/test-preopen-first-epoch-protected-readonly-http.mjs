@@ -11,7 +11,7 @@ const source={foundationReviewSql:renderContinuousEpochFoundationReview(inputs).
 const hash=x=>createHash('sha256').update(x).digest('hex'),sha=x=>hash(JSON.stringify(x,Object.keys(x).sort())),g=x=>x.repeat(40),h=x=>x.repeat(64),now=Date.parse('2026-12-25T01:00:00Z'),at=n=>new Date(now+n).toISOString();
 const bReceipt={writeOutcome:'HTTP_OK',exactInstalledH0:true,neverReplay:true,canIssue:false,canStart:false},cReceipt={writeOutcome:'HTTP_OK',exactInstalledH0:true,neverReplay:true,canInstall:false,canStart:false};
 const B={runId:'10',manifestSha256:h('1'),osCommit:g('a'),worldCommit:g('b'),receiptSha256:sha(bReceipt)};
-const m={purpose:'INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION',osCommit:g('c'),worldCommit:g('b'),worldReviewHead:g('d'),admissionRef:'ADMISSION_'+h('E'),capacitySha256:h('e'),protection:h('f'),expiresAt:at(-120000),priorEpochRunId:B.runId,priorEpochManifestSha256:B.manifestSha256};
+const m={purpose:'INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION',osCommit:g('c'),worldCommit:g('b'),worldReviewHead:'30f633014e1babf5ee42fa89c28713f29ab365ad',admissionRef:'ADMISSION_'+h('E'),capacitySha256:h('e'),protection:h('f'),expiresAt:at(-120000),priorEpochRunId:B.runId,priorEpochManifestSha256:B.manifestSha256};
 const historical=now-180000;
 const p=renderFreshFoundationNativeCandidate({...source,manifest:m,manifestSha256:hash(canonical(m))},historical),envelope={manifest:m,planSha256:foundationPlanDigest(p)},claim=hash(canonical(envelope));
 const C={runId:'11',manifestSha256:claim,osCommit:m.osCommit,worldCommit:m.worldCommit,receiptSha256:sha(cReceipt)};
@@ -44,8 +44,8 @@ import {validateProtection} from './check-world-v2-season1-install-protection.mj
 import {createHandoffChallenge,sealWriterHandoff,hostKeySha256} from './preopen-ticket-encrypted-handoff-review.mjs';
 import {sealCollectedFirstEpochReview} from './preopen-first-epoch-collected-seal-review.mjs';
 const {publicKey,privateKey}=generateKeyPairSync('ed25519'),candidateSql='EXACT SYNTHETIC CANDIDATE';
-function issuer(){
- const intent={purpose:'ISSUE_ONE_PREOPEN_EPOCH_NO_START',worldId:fixed.worldId,registrationRef:'TEST_REG_1',holderId:'TEST_HOLDER_1',osCommit:binding.issuerOsCommit,worldCommit:binding.issuerWorldCommit,imageSha256:h('a'),nodeConfigSha256:h('a'),instanceSha256:h('a'),capacityBindingSha256:h('a'),hostAttestationSha256:h('a'),priorLoginRunId:'1234',priorLoginManifestSha256:h('a'),expiresAt:at(300000),authorityEpoch:'1',authorityUntil:at(3600000),priorRegistrationRef:null,priorAuthoritySha256:null,priorNativeRunId:null,priorFence:null,expectedCandidateSqlSha256:hash(candidateSql),priorUnregisteredAttemptRef:null,priorUnregisteredAttemptSha256:null,priorUnregisteredAttemptRunId:null};
+function issuer(candidateSqlOverride=candidateSql){
+ const intent={purpose:'ISSUE_ONE_PREOPEN_EPOCH_NO_START',worldId:fixed.worldId,registrationRef:'TEST_REG_1',holderId:'TEST_HOLDER_1',osCommit:binding.issuerOsCommit,worldCommit:binding.issuerWorldCommit,imageSha256:h('a'),nodeConfigSha256:h('a'),instanceSha256:h('a'),capacityBindingSha256:h('a'),hostAttestationSha256:h('a'),priorLoginRunId:'1234',priorLoginManifestSha256:h('a'),expiresAt:at(300000),authorityEpoch:'1',authorityUntil:at(3600000),priorRegistrationRef:null,priorAuthoritySha256:null,priorNativeRunId:null,priorFence:null,expectedCandidateSqlSha256:hash(candidateSqlOverride),priorUnregisteredAttemptRef:null,priorUnregisteredAttemptSha256:null,priorUnregisteredAttemptRunId:null};
  const hostAttestation={schema:'seoul-preopen-host-attestation-v2',hostPublicKey:publicKey.export({format:'der',type:'spki'}).toString('base64')};for(const k of ['worldId','registrationRef','holderId','osCommit','worldCommit','imageSha256','nodeConfigSha256','instanceSha256','authorityEpoch','expectedCandidateSqlSha256'])hostAttestation[k]=intent[k];
  intent.hostAttestationSha256=sha(hostAttestation);const envelope={intent,hostAttestation},claimed=reviewEpochIntent(intent,now).intentSha256;
  const env={name:'supabase-production',id:29683682828,can_admins_bypass:false,deployment_branch_policy:{protected_branches:false,custom_branch_policies:true},protection_rules:[{id:1,type:'required_reviewers',prevent_self_review:true,reviewers:[{type:'User',reviewer:{id:258837680,login:'samuelq800'}}]},{id:2,type:'branch_policy'}]};
@@ -56,12 +56,13 @@ function issuer(){
  const ch=createHandoffChallenge({runId:context.runId,intentSha256:claimed,hostKeySha256:hostKeySha256(hostAttestation.hostPublicKey),expiresAt:at(120000)},now);
  const journal=Buffer.from(JSON.stringify({event:'PREOPEN_SESSION_AWAITING_REGISTRATION',worldId:intent.worldId,holder:intent.holderId,registrationRef:intent.registrationRef,writerSession:{login:fixed.login,effective_login:fixed.login,auth:'scram-sha-256:'+fixed.login,login_oid:'1234',session_pid:4567,server_start:at(-600000),backend_start:at(-20000),read_only:'off'},clockStarted:false}));
  const handoff={...ch,raw:sealWriterHandoff(ch.challenge,journal,at(-1000),privateKey,now)},snapshot={authorityEpoch:'1',prior:null,expiredAttempt:null,observedAt:at(-1000)};
- return {envelope,claimed,context,currentEvidence,handoff,snapshot,candidateSql,consumed:new Set()};
+ return {envelope,claimed,context,currentEvidence,handoff,snapshot,candidateSql:candidateSqlOverride,consumed:new Set()};
 }
-import {collectProtectedFirstEpochReadOnly} from './preopen-first-epoch-protected-readonly-http.mjs';
-function httpFixture(runId,fail=null){
- const i=issuer(),b={...binding,issuerRunId:runId},env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'samuelq800/econmind-os',GITHUB_REPOSITORY_ID:'1308370230',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ATTEMPT:'1',GITHUB_ACTOR_ID:'134145263',GITHUB_SHA:i.envelope.intent.osCommit,GITHUB_WORKFLOW_REF:'samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main',GITHUB_JOB:'season1-native-epoch-protected',GITHUB_RUN_ID:runId,SEASON1_EPOCH_PREFLIGHT_PROTECTION:i.context.preflightProtection,GITHUB_TOKEN:'SYNTHETIC_GITHUB',SUPABASE_ACCESS_TOKEN:'SYNTHETIC_SUPABASE'};
- const args={envelope:i.envelope,claimed:i.claimed,binding:b,cEnvelope:envelope,cClaimed:claim,cSources:source,env};
+import {collectProtectedFirstEpochReadOnly,collectProtectedFirstEpochNativeContext,sealAuthenticatedFirstEpochContext,collectFirstEpochNativePreapprovalReadOnly} from './preopen-first-epoch-protected-readonly-http.mjs';
+function httpFixture(runId,fail=null,preflight=false){
+ const i=issuer(preflight?source.bOwnerSql:candidateSql),b={...binding,issuerRunId:runId},env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'samuelq800/econmind-os',GITHUB_REPOSITORY_ID:'1308370230',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ATTEMPT:'1',GITHUB_ACTOR_ID:'134145263',GITHUB_SHA:i.envelope.intent.osCommit,GITHUB_WORKFLOW_SHA:i.envelope.intent.osCommit,GITHUB_WORKFLOW_REF:'samuelq800/econmind-os/.github/workflows/release-world-v2-schema.yml@refs/heads/main',GITHUB_JOB:'season1-native-epoch-protected',GITHUB_RUN_ID:runId,SEASON1_EPOCH_PREFLIGHT_PROTECTION:i.context.preflightProtection,GITHUB_TOKEN:'SYNTHETIC_GITHUB',SUPABASE_ACCESS_TOKEN:'SYNTHETIC_SUPABASE'};
+ if(preflight){env.GITHUB_JOB='season1-native-epoch-preflight';delete env.SUPABASE_ACCESS_TOKEN;}
+ const args={envelope:i.envelope,claimed:i.claimed,binding:b,cEnvelope:envelope,cClaimed:claim,cSources:source,env,checkouts:{osCheckout:i.envelope.intent.osCommit,worldCheckout:i.envelope.intent.worldCommit}};
  const f=fixture(),seen=[],json=x=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json'}});
  const request=async (url,opts)=>{
   seen.push([url,opts.method]);
@@ -69,6 +70,9 @@ function httpFixture(runId,fail=null){
    assert.equal(opts.method,'GET');assert.equal(opts.headers.Authorization,'Bearer SYNTHETIC_GITHUB');
    const route=url.slice('https://api.github.com'.length),rr=os+'/actions/runs/'+runId;
    if(route===rr)return json({...i.currentEvidence.run,id:Number(runId)});
+   if(route===os+'/actions/runs/1234')return json(i.currentEvidence.priorLogin);
+   if(route===os+'/actions/runs/1234/approvals')return json(i.currentEvidence.priorLoginApprovals);
+   if(route===os+'/actions/runs/1234/jobs?per_page=100')return json({total_count:1,jobs:[{name:'season1-native-preopen-login-protected',run_id:1234,run_attempt:1,head_sha:i.envelope.intent.osCommit,status:'completed',conclusion:'success',steps:['Seal non-secret PREOPEN machine login metadata without production credentials','Enroll five approved fixed machine identities once and read back'].map(name=>({name,status:'completed',conclusion:fail==='priorstep'?'skipped':'success'}))}]});
    if(route===rr+'/approvals')return json(fail==='approval'?[{...i.currentEvidence.approvals[0],user:{id:1}}]:i.currentEvidence.approvals);
    if(route===os+'/branches/main')return json({commit:{sha:i.envelope.intent.osCommit}});
    if(route===world+'/branches/main')return json({commit:{sha:i.envelope.intent.worldCommit}});
@@ -87,11 +91,33 @@ function httpFixture(runId,fail=null){
   }
   assert(url.startsWith('https://api.supabase.com/v1/projects/')&&url.endsWith('/database/query'));assert.equal(opts.method,'POST');assert.equal(opts.headers.Authorization,'Bearer SYNTHETIC_SUPABASE');const q=JSON.parse(opts.body);assert.equal(q.read_only,true);assert.match(q.query,/^select q\./);assert(!q.query.includes(';'));return json([fail==='catalog'?{...row,exact_b:false}:row]);
  };
- return {args,request,seen};
+ return {args,request,seen,i};
 }
 test('protected current native scope authenticates only fixed GET and one pinned READ ONLY catalog; no bearer on log storage',async()=>{
  const f=httpFixture('12'),x=await collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now);assert.equal(x.canIssue,false);assert.equal(f.seen.filter(v=>v[1]==='POST').length,1);assert.equal(f.seen.filter(v=>v[0].startsWith('https://test.blob')).length,2);
  await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now),/ONE_READ_ATTEMPT/);
  const bad=httpFixture('13');await assert.rejects(collectProtectedFirstEpochReadOnly({...bad.args,env:{...bad.args.env,GITHUB_ACTOR_ID:'1'}},bad.request,()=>now),/EXACT_CONTEXT/);assert.equal(bad.seen.length,0);
  for(const [id,fail] of [['14','approval'],['15','redirect'],['16','catalog'],['17','oversizelog']]){const f=httpFixture(id,fail);await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now));assert.equal(f.seen.filter(v=>v[1]==='POST').length,fail==='catalog'?1:0);}
+});
+
+test('actual prior-login protected steps and current native context bind the composed signed seal, no forged context',async()=>{
+ const f=httpFixture('18'),n=await collectProtectedFirstEpochNativeContext(f.args,f.request,()=>now);assert.equal(n.context.runId,'18');assert.equal(n.currentEvidence.priorLogin.id,1234);assert(Object.isFrozen(n.currentEvidence.priorLoginApprovals[0].user));assert.equal(n.canIssue,false);
+ const i=f.i,intent=i.envelope.intent,ch=createHandoffChallenge({runId:'18',intentSha256:i.claimed,hostKeySha256:hostKeySha256(i.envelope.hostAttestation.hostPublicKey),expiresAt:at(120000)},now);
+ const journal=Buffer.from(JSON.stringify({event:'PREOPEN_SESSION_AWAITING_REGISTRATION',worldId:intent.worldId,holder:intent.holderId,registrationRef:intent.registrationRef,writerSession:{login:fixed.login,effective_login:fixed.login,auth:'scram-sha-256:'+fixed.login,login_oid:'1234',session_pid:4567,server_start:at(-600000),backend_start:at(-20000),read_only:'off'},clockStarted:false}));
+ const handoff={...ch,raw:sealWriterHandoff(ch.challenge,journal,at(-1000),privateKey,now)},a={nativeContext:n,envelope:i.envelope,claimed:i.claimed,handoff,snapshot:i.snapshot,candidateSql:i.candidateSql,consumed:new Set()};
+ assert.throws(()=>sealAuthenticatedFirstEpochContext({...a,nativeContext:{...n}},now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
+ const o=sealAuthenticatedFirstEpochContext(a,now);assert.equal(o.binding.runId,'18');assert.equal(o.canIssue,false);assert.throws(()=>sealAuthenticatedFirstEpochContext(a,now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
+ const bad=httpFixture('19','priorstep');await assert.rejects(collectProtectedFirstEpochNativeContext(bad.args,bad.request,()=>now),/PRIOR_LOGIN_STEPS/);assert.equal(bad.seen.filter(v=>v[1]==='POST').length,0);
+ const drift=httpFixture('20');await assert.rejects(collectProtectedFirstEpochNativeContext({...drift.args,checkouts:{...drift.args.checkouts,worldCheckout:g('f')}},drift.request,()=>now),/ACTUAL_CHECKOUT_BOUNDARY/);assert.equal(drift.seen.length,0);
+});
+
+test('native preapproval HTTP reads only GitHub history and no DB or production secret; no reusable authority',async()=>{
+ const f=httpFixture('22',null,true),r=await collectFirstEpochNativePreapprovalReadOnly(f.args,f.request,()=>now);
+ assert.equal(r.canIssue,false);assert.equal(r.canStart,false);assert.equal(r.history.freshCatalogVerified,false);assert.equal(r.requiresFreshProtectedCatalog,true);
+ assert.equal(f.seen.filter(x=>x[1]==='POST').length,0);assert.equal(f.seen.filter(x=>x[0].startsWith('https://test.blob')).length,2);
+ await assert.rejects(collectFirstEpochNativePreapprovalReadOnly(f.args,f.request,()=>now),/PREFLIGHT_ONE_ATTEMPT/);
+ const x=httpFixture('23',null,true);await assert.rejects(collectFirstEpochNativePreapprovalReadOnly({...x.args,env:{...x.args.env,SUPABASE_ACCESS_TOKEN:'SYNTHETIC'}},x.request,()=>now),/PREFLIGHT_NO_SECRET_CONTEXT/);assert.equal(x.seen.length,0);
+ for(const [id,cause] of [['24','priorstep'],['25','redirect'],['26','oversizelog']]){
+  const x=httpFixture(id,cause,true);await assert.rejects(collectFirstEpochNativePreapprovalReadOnly(x.args,x.request,()=>now));assert.equal(x.seen.filter(v=>v[1]==='POST').length,0);
+ }
 });
