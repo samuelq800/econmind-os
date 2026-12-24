@@ -19,8 +19,12 @@ const frame="-- REVIEW ONLY: full fresh foundation candidate. No activation or t
 const suffix='\nrollback;\n';
 const expected={h0:true,tables_count:17,function_bodies_count:27,function_acl_owner_and_definer_count:27,tables_rls_and_raw_acl:true,all_empty:true};
 const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===ks.slice().sort().join(',');
-export function renderFreshFoundationNativeCandidate({manifest,manifestSha256,foundationReviewSql,preflight,postflight,bOwnerSql},now=Date.now()){
+export function validateFreshFoundationManifest(manifest,manifestSha256,now=Date.now()){
  need(exact(manifest,['purpose','osCommit','worldCommit','worldReviewHead','admissionRef','capacitySha256','protection','expiresAt','priorEpochRunId','priorEpochManifestSha256'])&&manifest.purpose==='INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION'&&[manifest.osCommit,manifest.worldCommit,manifest.worldReviewHead].every(x=>g.test(x))&&[manifest.capacitySha256,manifest.protection,manifest.priorEpochManifestSha256].every(x=>h.test(x))&&/^[1-9][0-9]{0,15}$/.test(manifest.priorEpochRunId)&&/^ADMISSION_[A-F0-9]{64}$/.test(manifest.admissionRef)&&Number.isFinite(Date.parse(manifest.expiresAt))&&new Date(Date.parse(manifest.expiresAt)).toISOString()===manifest.expiresAt&&Date.parse(manifest.expiresAt)>now&&Date.parse(manifest.expiresAt)<=now+3600000&&hash(canonical(manifest))===manifestSha256,'MANIFEST');
+ return manifest;
+}
+export function renderFreshFoundationNativeCandidate({manifest,manifestSha256,foundationReviewSql,preflight,postflight,bOwnerSql},now=Date.now()){
+ validateFreshFoundationManifest(manifest,manifestSha256,now);
  need(hash(foundationReviewSql)===fixedReview&&foundationReviewSql.startsWith(frame)&&foundationReviewSql.endsWith(suffix),'EXACT_REVIEW');
  const body=foundationReviewSql.slice(frame.length,-suffix.length);need(hash(body)===fixedBody,'BODY_PIN');
  need(hash(bOwnerSql)===fixedB,'B_EXACT_SOURCE');
