@@ -2,11 +2,11 @@ name: Native PREOPEN ticket issuer source guard
 on:
   pull_request:
     paths:
-      - 'scripts/preopen-ticket-bound-sql.mjs'
-      - 'scripts/preopen-ticket-native-issuer.mjs'
-      - 'scripts/test-preopen-ticket-bound-sql.mjs'
-      - '.github/workflows/release-world-v2-schema.yml'
-      - '.github/workflows/preopen-native-ticket-issuer-check.yml'
+      - "scripts/preopen-ticket-bound-sql.mjs"
+      - "scripts/preopen-ticket-native-issuer.mjs"
+      - "scripts/test-preopen-ticket-bound-sql.mjs"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - ".github/workflows/preopen-native-ticket-issuer-check.yml"
 permissions:
   contents: read
 jobs:
