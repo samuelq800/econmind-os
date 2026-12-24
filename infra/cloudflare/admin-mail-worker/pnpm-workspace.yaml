@@ -12,3 +12,4 @@ allowBuilds:
 
 patchedDependencies:
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
+  domutils@3.2.2: patches/domutils@3.2.2.patch

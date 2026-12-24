@@ -1,0 +1,89 @@
+name: Native Social source release review (source only)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/native-social-source-review.yml"
+      - ".github/workflows/release-world-v2-schema.yml"
+      - "scripts/season1-native-social-release-plan.mjs"
+      - "scripts/season1-native-projection-plan.mjs"
+      - "scripts/season1-native-social-release.mjs"
+      - "scripts/season1-native-projection-release.mjs"
+      - "scripts/test-season1-native-projection-fixture.mjs"
+      - "scripts/test-season1-native-projection-publication-fixture.mjs"
+      - "scripts/test-season1-native-social-plan-fixture.mjs"
+      - "scripts/test-season1-native-social-release.mjs"
+permissions:
+  contents: read
+jobs:
+  native-social:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: dacad51201b0c84e9177716c4a53e5cfac9af397
+          path: world-reviewed-projection
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+          package_json_file: world-reviewed-projection/package.json
+          run_install: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: world-reviewed-projection
+      - run: pnpm --filter @econmind/core build
+        working-directory: world-reviewed-projection
+      - name: Verify native manifests and protected approval context
+        run: node --test scripts/test-season1-native-social-release.mjs
+      - name: Derive actual A and bounded 1120 capsules
+        shell: bash
+        working-directory: world-reviewed-projection
+        run: |
+          set -euo pipefail
+          umask 077
+          release='https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204'
+          curl --fail --silent --show-error --location --retry 3 "$release/EconMind-World-Season1-Opening-20261204.zip" -o "$RUNNER_TEMP/projection-opening.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/projection-opening.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/projection-opening.zip" child/candidate-seed.json > "$RUNNER_TEMP/projection-child.json"
+          pub=d5edd7eb5ee8eff8eff5455a45b99a3d680a2963773e9efcc7330a9944190037
+          python3 tools/derive-opening-office-projection-capsules.py --seed "$RUNNER_TEMP/projection-child.json" --raw-sha256 835f9ec096746e3bc8f8cd1a7235fc7a2af0daee06d4ceeedff1fdff99d0262f --canonical-sha256 fda043f64940ef8429ac98cc04c5f803fa5e93b84475509e43e8311cf06493f4 --fingerprint sha256:cd6cd0825fd8b15c13dab28f030e2df24b804d5675e132ff77715a20ec67056a --reviewed-publisher-body-sha256 "$pub" --output-dir "$RUNNER_TEMP/native-projection-private"
+          curl --fail --silent --show-error --location --retry 3 "$release/EconMind-World-Season1-490-Production-Import.zip" -o "$RUNNER_TEMP/actual-490.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/actual-490.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/actual-490.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/actual-490.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/actual-490.jsonl" | sha256sum -c
+          FIN_SOC_FIXTURE_CHILD_SEED="$RUNNER_TEMP/projection-child.json" FIN_SOC_FIXTURE_COUNTRY_FILE="$RUNNER_TEMP/finance-social-countries.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-finance-social-chunked-publications.mjs
+          SOCIAL_LICENCE_FIXTURE_SEED="$RUNNER_TEMP/projection-child.json" SOCIAL_LICENCE_FIXTURE_COUNTRIES="$RUNNER_TEMP/native-social-licence-countries.json" NODE_OPTIONS=--max-old-space-size=3072 node tests/support/derive-social-licence-chunked.mjs
+      - name: Native disposable PG17 actual Office documents plus 70 Social prefixes, 122 licences and 70 match grants
+        shell: bash
+        working-directory: world-reviewed-projection
+        run: |
+          set -euo pipefail
+          container=projection-native-review
+          docker run --rm -d --name "$container" --network host \
+            -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres \
+            -e POSTGRES_PASSWORD=disposable-projection-fixture \
+            -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 \
+            -c cluster_name=econmind_native_projection_target_disposable \
+            -c listen_addresses=127.0.0.1 -p 55511 -c log_min_error_statement=panic
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55511 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          cp "$GITHUB_WORKSPACE/scripts/test-season1-native-projection-fixture.mjs" tests/support/os-native-projection-fixture.mjs
+          cp "$GITHUB_WORKSPACE/scripts/test-season1-native-projection-publication-fixture.mjs" tests/support/os-native-projection-publication-fixture.mjs
+          export FIXTURE_PORT=55511 PROJECTION_WORLD_ROOT="$GITHUB_WORKSPACE/world-reviewed-projection" PROJECTION_PLAN_MODULE="$GITHUB_WORKSPACE/scripts/season1-native-projection-plan.mjs" PROJECTION_490_FILE="$RUNNER_TEMP/actual-490.jsonl" PROJECTION_CHILD_FILE="$RUNNER_TEMP/projection-child.json" PROJECTION_CAPSULE_PATH="$RUNNER_TEMP/native-projection-private"
+          node tests/support/os-native-projection-fixture.mjs
+          node tests/support/os-native-projection-publication-fixture.mjs
+          cp "$GITHUB_WORKSPACE/scripts/test-season1-native-social-plan-fixture.mjs" tests/support/os-native-social-fixture.mjs
+          export SOCIAL_WORLD_ROOT="$GITHUB_WORKSPACE/world-reviewed-projection" SOCIAL_PLAN_MODULE="$GITHUB_WORKSPACE/scripts/season1-native-social-release-plan.mjs" SOCIAL_FINANCE_DOCS="$RUNNER_TEMP/finance-social-countries.json" SOCIAL_LICENCE_DOCS="$RUNNER_TEMP/native-social-licence-countries.json"
+          node tests/support/os-native-social-fixture.mjs

@@ -5,6 +5,7 @@ const googleReturnKey = "econmind.season1.google-return";
 // Persist only these app routes, never the incoming URL, callback parameters or identity.
 const season1Route = /^\/season1(?:\/my-team|\/countries)?\/?$/;
 const officeRoute = /^\/season1\/my-team\/?$/;
+const launchRoute = /^\/admin\/world\/launch\/?$/;
 
 export function season1LoginReturn(
   url: URL,
@@ -12,6 +13,7 @@ export function season1LoginReturn(
 ): string | null {
   if (!url.pathname.startsWith(basePath + "/")) return null;
   const path = url.pathname.slice(basePath.length);
+  if (launchRoute.test(path)) return url.search || url.hash ? null : path;
   if (!season1Route.test(path)) return null;
   const country = url.searchParams.get("country");
   if (

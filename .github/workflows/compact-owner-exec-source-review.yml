@@ -1,0 +1,57 @@
+name: Compact owner EXEC (isolated source review)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/compact-owner-exec-source-review.yml
+      - scripts/compact-owner-exec-review.mjs
+      - scripts/test-compact-owner-exec-pg17.mjs
+permissions:
+  contents: read
+jobs:
+  isolated-owner-exec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 7a9d911007f66139e59b0a430c64e1c50b9e8ca4
+          path: reviewed-world
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Verify original archive and derive exact compact manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-Opening-20261204.zip' -o "$RUNNER_TEMP/original.zip"
+          echo "2101f72431484957742d087070dd434b8c78c09ff994e723ca7e61e6ec52ad72  $RUNNER_TEMP/original.zip" | sha256sum -c
+          python3 scripts/derive-industry-compact-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/industry.json"
+          python3 reviewed-world/tests/support/derive-beneficial-rent-chunked-review.py --archive "$RUNNER_TEMP/original.zip" --output "$RUNNER_TEMP/rent-scope.json" --manifest-output "$RUNNER_TEMP/rent-manifest.json" --bundle-output "$RUNNER_TEMP/rent-bundle.json"
+          echo "9eb6da44919dd7561de63346f403458d2b0c4e7249581a8b9183e4963edb4c16  $RUNNER_TEMP/industry.json" | sha256sum -c
+          echo "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba  $RUNNER_TEMP/rent-manifest.json" | sha256sum -c
+          echo "2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02  $RUNNER_TEMP/rent-bundle.json" | sha256sum -c
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-490-Production-Import.zip' -o "$RUNNER_TEMP/actual490.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $RUNNER_TEMP/actual490.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/actual490.zip" season1-production-simulation.jsonl > "$RUNNER_TEMP/actual490.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $RUNNER_TEMP/actual490.jsonl" | sha256sum -c
+      - name: Actual disposable PG17 owner-only EXEC/rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/owner-exec-deps" --no-save --ignore-scripts pg@8.16.3
+          container=compact-owner-exec-disposable-fixture
+          docker run --rm -d --name "$container" --network host -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=disposable-owner-exec-fixture-password -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 -c cluster_name=econmind_compact_owner_disposable_fixture -c listen_addresses=127.0.0.1 -p 55487
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -p 55487 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          ECONMIND_COMPACT_OWNER_EXEC_FIXTURE=1 FIXTURE_PORT=55487 node scripts/test-compact-owner-exec-pg17.mjs reviewed-world "$RUNNER_TEMP/industry.json" "$RUNNER_TEMP/rent-manifest.json" "$RUNNER_TEMP/actual490.jsonl" "$RUNNER_TEMP/owner-exec-deps/node_modules/pg/lib/index.js"

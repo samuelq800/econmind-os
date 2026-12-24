@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { worldGet } from "./preopen-login-native-release.mjs";
+const H = (x) => createHash("sha256").update(x).digest("hex");
+const base = readFileSync(process.argv[2], "utf8");
+let actual = readFileSync(process.argv[3], "utf8");
+assert.equal(
+  H(base),
+  "3e3cd5d793531e37e978d8257f41e4920265f581b12143b12ff1d50f6f5d12d6",
+);
+const start = base.indexOf("  season1-native-preopen-query-preflight:\n"),
+  end = base.indexOf("  season1-native-c-source-preflight:\n", start);
+assert.ok(start > 0 && end > start);
+let block = base
+  .slice(start, end)
+  .replaceAll(
+    "season1-native-preopen-query-preflight",
+    "season1-native-preopen-login-preflight",
+  )
+  .replaceAll(
+    "season1-native-preopen-query-protected",
+    "season1-native-preopen-login-protected",
+  )
+  .replaceAll(
+    "INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY'",
+    "ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS'",
+  )
+  .replaceAll(
+    "SEASON1_NATIVE_PREOPEN_QUERY_MANIFEST",
+    "SEASON1_NATIVE_PREOPEN_LOGIN_MANIFEST",
+  )
+  .replaceAll(
+    "SEASON1_PREOPEN_QUERY_PREFLIGHT_PROTECTION",
+    "SEASON1_PREOPEN_LOGIN_PREFLIGHT_PROTECTION",
+  )
+  .replaceAll(
+    "preopen-query-native-release.mjs",
+    "preopen-login-native-release.mjs",
+  )
+  .replaceAll("world-native-preopen-query", "world-native-preopen-login")
+  .replace(
+    "Seal exact PREOPEN query identity",
+    "Seal non-secret PREOPEN machine login metadata",
+  )
+  .replace(
+    "Install approved NOLOGIN query identity once and read back",
+    "Enroll five approved fixed machine identities once and read back",
+  );
+const token =
+  "          SUPABASE_ACCESS_TOKEN: " +
+  String.fromCharCode(36) +
+  "{{ secrets.SUPABASE_ACCESS_TOKEN }}";
+const verifiers =
+  "          SEASON1_PREOPEN_LOGIN_SCRAM_VERIFIERS: " +
+  String.fromCharCode(36) +
+  "{{ secrets.SEASON1_PREOPEN_LOGIN_SCRAM_VERIFIERS }}";
+assert.equal(block.split(token).length, 2);
+block = block.replace(token, token + "\n" + verifiers);
+let expected = base.slice(0, end) + block + base.slice(end);
+const lead = "run-name: " + String.fromCharCode(36) + "{{ ";
+const exact = (from, to) => {
+  assert.equal(expected.split(from).length, 2);
+  expected = expected.replace(from, () => to);
+};
+exact(
+  lead,
+  lead +
+    "inputs.confirmation == 'ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS' && format('Season 1 native PREOPEN machine login enrollment {0}', inputs.season1_manifest_sha256) || ",
+);
+exact(
+  "INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY, INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE",
+  "INSTALL_WORLD_SEASON1_NATIVE_PREOPEN_QUERY, ENROLL_WORLD_SEASON1_NATIVE_PREOPEN_MACHINE_LOGINS, INSTALL_WORLD_SEASON1_NATIVE_C_FINANCE_SOCIAL_SOURCE",
+);
+exact(
+  "or fixed query-identity manifest",
+  "or fixed query-identity/machine-login non-secret manifest",
+);
+// #271 exact PREOPEN splice remains the fixed predecessor. The only
+// additional change is the separately reviewed #263 Industry compact route:
+// its original two run-name/help insertions and two-job suffix, pinned bytes.
+assert.equal(
+  H(expected),
+  "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
+);
+// The independently reviewed rent routes append only their fixed suffix and
+// run-name/help additions. Strip exactly that pinned extension, then retain the
+// original byte-for-byte PREOPEN/Industry regression below.
+const rentMarker = '\n  season1-native-rent-preflight:\n';
+assert.equal(actual.split(rentMarker).length, 2);
+const rentSuffix = actual.slice(actual.indexOf(rentMarker));
+assert.equal(H(rentSuffix), "5128b85e6ac6735cc0cbe52b72a8b62f23025db811e9510a8a25c69af1fb6c50");
+actual = actual.slice(0, actual.indexOf(rentMarker));
+const rentLead = "inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA' && format('Season 1 native beneficial rent schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT' && format('Season 1 native beneficial rent compact publication {0}', inputs.season1_manifest_sha256) || ";
+const rentHelp = 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT, INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT\n';
+assert.equal(actual.split(rentLead).length, 2);
+assert.equal(actual.split(rentHelp).length, 2);
+actual = actual.replace(rentLead, "").replace(rentHelp, 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n');
+assert.equal(H(actual), "7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09");
+const industryMarker = "\n  season1-native-industry-compact-preflight:\n";
+assert.equal(actual.split(industryMarker).length, 2);
+const industrySuffix=actual.slice(actual.indexOf(industryMarker));
+assert.equal(H(industrySuffix), "dee1254e3b1ccf9c78e50ec04e69305ea6820d12c19c15f0d1860a6ac7ddd5b4");
+exact(lead,lead+"inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT' && format('Season 1 native Industry compact publication {0}', inputs.season1_manifest_sha256) || ");
+exact("or INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA\n","INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n");
+expected+=industrySuffix;
+assert.equal(actual, expected);
+assert.equal(H(actual),"7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09");
+assert.equal(block.split(verifiers).length, 2);
+assert.ok(
+  block.indexOf(verifiers) >
+    block.indexOf(
+      "Enroll five approved fixed machine identities once and read back",
+    ),
+);
+assert.match(
+  block,
+  /environment: \$\{\{ needs\.season1-native-preopen-login-preflight\.outputs\.environment \}\}/,
+);
+let retries = 0;
+const pauses = [];
+const r = await worldGet(
+  "/repos/samuelq800/econmind-os-world-simulation/pulls/298",
+  "fixture",
+  async () =>
+    ++retries < 4
+      ? { ok: false, status: 403, headers: new Headers() }
+      : { ok: true, json: async () => ({ merged: true }) },
+  async (d) => pauses.push(d),
+);
+assert.deepEqual(r, { merged: true });
+assert.equal(retries, 4);
+assert.deepEqual(pauses, [250, 500, 1000]);
+await assert.rejects(
+  worldGet(
+    "/repos/samuelq800/econmind-os-world-simulation/pulls/999",
+    "fixture",
+    () => {},
+  ),
+  /WORLD_ROUTE/,
+);
+console.log(
+  "PREOPEN_LOGIN_NATIVE_PROTECTED_ROUTE_NO_SECRET_OUTSIDE_EXECUTE_PASS",
+);
