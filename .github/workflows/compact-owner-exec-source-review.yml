@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/compact-owner-exec-source-review.yml
       - scripts/compact-owner-exec-review.mjs
+      - scripts/compact-owner-exec-native-release.mjs
+      - scripts/test-compact-owner-exec-native-release.mjs
+      - .github/workflows/release-world-v2-schema.yml
       - scripts/test-compact-owner-exec-pg17.mjs
 permissions:
   contents: read
@@ -26,6 +29,8 @@ jobs:
         with:
           node-version: 24.20.0
           package-manager-cache: false
+      - name: Verify exact native owner EXEC metadata and approval boundary (no credentials)
+        run: node scripts/test-compact-owner-exec-native-release.mjs reviewed-world
       - name: Verify original archive and derive exact compact manifests
         shell: bash
         run: |
