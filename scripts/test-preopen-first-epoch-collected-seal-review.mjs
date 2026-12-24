@@ -60,6 +60,7 @@ function issuer(){
 }
 test('collected exact proof, native signed handoff and rollback-only plan seal together; copied evidence, drift and replay rejected',async()=>{
  const c=await collectFirstEpochReadOnly(finishArgs,fixture().transport,()=>now),i=issuer(),args={...i,collection:c};
+ assert(Object.isFrozen(c.firstEpochInstallEvidence.C.job.steps[0]));assert(Object.isFrozen(c.firstEpochInstallBinding.B));assert.throws(()=>{c.firstEpochInstallEvidence.C.job.steps[0].conclusion='skipped'});assert.throws(()=>{c.firstEpochInstallBinding.B.runId='999'});
  assert.throws(()=>sealCollectedFirstEpochReview({...args,collection:{...c}},now),/PROVENANCE/);
  assert.throws(()=>sealCollectedFirstEpochReview({...args,context:{...i.context,runId:'13'}},now),/EXACT_BINDING/);
  assert.throws(()=>sealCollectedFirstEpochReview({...args,currentEvidence:{...i.currentEvidence,firstEpochInstallEvidence:{}}},now),/EXACT_BINDING/);
