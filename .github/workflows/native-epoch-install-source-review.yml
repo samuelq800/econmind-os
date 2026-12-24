@@ -1,0 +1,35 @@
+name: Native epoch install source review
+on:
+  pull_request:
+    paths:
+      - 'scripts/preopen-epoch-install-*.mjs'
+      - 'scripts/test-preopen-epoch-install-*.mjs'
+      - 'scripts/native-catalog-transport-review.*'
+      - '.github/workflows/release-world-v2-schema.yml'
+      - '.github/workflows/native-epoch-install-source-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Retrieve exact public World source for isolated tests only
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/review-world-epoch"
+          git -C "$RUNNER_TEMP/review-world-epoch" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+          git -C "$RUNNER_TEMP/review-world-epoch" fetch --depth=1 origin 78dc75efaa58b6dfade1be3d4ccc54113e8ff9f2
+          git -C "$RUNNER_TEMP/review-world-epoch" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/review-world-epoch" rev-parse HEAD)" = 78dc75efaa58b6dfade1be3d4ccc54113e8ff9f2
+      - name: Verify fixed B source, native approvals and one write reconciliation using mock transport only
+        env:
+          WORLD_EPOCH_REVIEW_ROOT: ${{ runner.temp }}/review-world-epoch
+        run: node --test scripts/test-preopen-epoch-install-*.mjs scripts/native-catalog-transport-review.source.test.mjs
