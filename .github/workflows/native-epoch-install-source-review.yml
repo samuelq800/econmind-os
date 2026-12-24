@@ -4,6 +4,7 @@ on:
     paths:
       - "scripts/preopen-epoch-install-*.mjs"
       - "scripts/test-preopen-epoch-install-*.mjs"
+      - "scripts/test-epoch-install-concurrent-source-review.mjs"
       - "scripts/native-catalog-transport-review.*"
       - ".github/workflows/release-world-v2-schema.yml"
       - ".github/workflows/native-epoch-install-source-review.yml"
