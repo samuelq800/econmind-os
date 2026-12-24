@@ -1,0 +1,35 @@
+name: Native PREOPEN ticket issuer source guard
+on:
+  pull_request:
+    paths:
+      - 'scripts/preopen-ticket-bound-sql.mjs'
+      - 'scripts/preopen-ticket-native-issuer.mjs'
+      - 'scripts/test-preopen-ticket-bound-sql.mjs'
+      - '.github/workflows/release-world-v2-schema.yml'
+      - '.github/workflows/preopen-native-ticket-issuer-check.yml'
+permissions:
+  contents: read
+jobs:
+  source-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 5e09ebae6351ce33840bf76e885c370aaea272a3
+          path: world-original
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.20.0
+          package-manager-cache: false
+      - name: Pure source checks with exact original, no DB
+        env:
+          PREOPEN_ORIGINAL_OWNER_SQL: world-original/database/proposals/preopen-owner/registered-preopen.sql
+        run: |
+          node --check scripts/preopen-ticket-native-issuer.mjs
+          node --test scripts/test-preopen-ticket-bound-sql.mjs
