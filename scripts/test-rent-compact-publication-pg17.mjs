@@ -95,11 +95,11 @@ SET SESSION AUTHORIZATION supabase_admin;
 -- Test-only: reproduce Supabase existing inherited administrative role.
 GRANT pg_read_all_data TO postgres WITH ADMIN TRUE, INHERIT TRUE, SET TRUE GRANTED BY supabase_admin;
 GRANT SELECT ON world_v2.runtime_admission_publication_permit,world_v2.runtime_admission_publication_revocation TO postgres;
-INSERT INTO world_v2.runtime_admission_publication_permit VALUES ('${w}','${s}','${fp}','model','replay','AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F','fixture_exact_permit','DUAL_ADMIN_NATIVE','2026-01-01T00:00Z','2026-01-01T00:05Z');
+INSERT INTO world_v2.runtime_admission_publication_permit VALUES ('${w}','${s}','${fp}','model','{"modelVersion":"model"}','AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F','fixture_exact_permit','DUAL_ADMIN_NATIVE','2026-01-01T00:00Z','2026-01-01T00:05Z');
 SET SESSION AUTHORIZATION postgres;
-INSERT INTO world_v2.opening_seed VALUES ('${w}','${s}','${fp}','replay',NULL,'CHUNKED',0);
+INSERT INTO world_v2.opening_seed VALUES ('${w}','${s}','${fp}','{"modelVersion":"model"}',NULL,'CHUNKED',0);
 INSERT INTO world_v2.opening_seed_payload_manifest VALUES ('${w}','${fp}','fda043f64940ef8429ac98cc04c5f803fa5e93b84475509e43e8311cf06493f4',51081383307,'${a}','${r}',60,125315740);
-INSERT INTO world_v2.runtime_opening_admission VALUES ('${w}','${s}','${fp}','model','replay','ADMISSION_AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F','DUAL_ADMIN_NATIVE','2026-01-01T00:01Z');
+INSERT INTO world_v2.runtime_opening_admission VALUES ('${w}','${s}','${fp}','model','{"modelVersion":"model"}','ADMISSION_AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F','DUAL_ADMIN_NATIVE','2026-01-01T00:01Z');
 `;
 const anchor = "await db.exec(unbound);";
 assert.equal(fixture.split(anchor).length, 2);
@@ -137,12 +137,43 @@ const pubRead=(await db.query(${JSON.stringify(publication.readback)})).rows;
 assert.equal(pubRead.length,1);assert.equal(Object.keys(pubRead[0]).length,5);assert.ok(Object.values(pubRead[0]).every(x=>x===true));
 await assert.rejects(db.exec(${JSON.stringify(testPub)}),/BENEFICIAL_RENT_COMPACT_PUBLICATION_EMPTY_SCHEMA_REQUIRED/);await db.exec('ROLLBACK');
 console.log('RENT_COMPACT_PUBLICATION_70_SCOPE_DISPOSABLE_PASS',JSON.stringify(pubRead[0]));
+
+// Test-only: exact minimal helper privileges and actual immutable 70 original receipts.
+const rbundle=${JSON.stringify(bundle)}, bsha='2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02';
+const regQ='select world_v2.register_postwar_beneficial_rent_source($1,$2,$3) as n';
+const args=['${w}',rbundle,bsha];
+await db.exec('SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION world_v2_beneficial_rent_source_publisher;BEGIN;');
+await assert.rejects(db.query(regQ,args),/permission denied for function read_beneficial_rent_compact_scope/);
+await db.exec('ROLLBACK;SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION postgres;');
+await db.exec('GRANT EXECUTE ON FUNCTION world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer) TO world_v2_beneficial_rent_source_owner;');
+await db.exec('SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION world_v2_beneficial_rent_source_publisher;BEGIN;');
+await assert.rejects(db.query(regQ,args),/permission denied for function beneficial_rent_compact_canonical_json/);
+await db.exec('ROLLBACK;SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION postgres;');
+await db.exec('GRANT EXECUTE ON FUNCTION world_v2.beneficial_rent_compact_canonical_json(jsonb) TO world_v2_beneficial_rent_source_owner;');
+await db.exec('SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION world_v2_beneficial_rent_source_publisher;BEGIN;SAVEPOINT bad_bundle;');
+await assert.rejects(db.query(regQ,['${w}',rbundle+' ',bsha]),/BENEFICIAL_RENT_EXACT_BUNDLE_REQUIRED/);
+await db.exec('ROLLBACK TO SAVEPOINT bad_bundle;RELEASE SAVEPOINT bad_bundle;');
+assert.equal(Number((await db.query(regQ,args)).rows[0].n),70);
+assert.equal(Number((await db.query(regQ,args)).rows[0].n),70);
+await db.exec('COMMIT;SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION postgres;BEGIN;GRANT world_v2_beneficial_rent_source_owner TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_beneficial_rent_source_owner;');
+await db.query("select set_config('econmind.beneficial_rent_world',$1,true)",['${w}']);
+const rr=(await db.query("select country_id,receipt_bytes,receipt_fingerprint,bundle_sha256 from world_v2.postwar_beneficial_rent_source where world_id=$1",['${w}'])).rows;
+const originals=new Map(JSON.parse(rbundle).receipts.map(x=>[x.countryId,x]));
+assert.equal(rr.length,70);let leases=0,groups=0,subaccounts=0;
+for(const r of rr){const original=originals.get(r.country_id);assert.ok(original);const read=JSON.parse(r.receipt_bytes);assert.deepEqual(read,original);assert.equal(r.receipt_fingerprint,original.fingerprint);assert.equal(r.bundle_sha256,bsha);assert.equal(read.rentPaidAtOpening,'0');assert.equal(read.rentAccruedAtOpening,'0');leases+=read.leases.length;groups+=read.groups.length;subaccounts+=read.subaccounts.length;originals.delete(r.country_id);}
+assert.equal(originals.size,0);assert.equal(leases,244);assert.equal(groups,488);assert.equal(subaccounts,488);
+await db.exec('RESET ROLE;REVOKE world_v2_beneficial_rent_source_owner FROM postgres GRANTED BY postgres;COMMIT;REVOKE EXECUTE ON FUNCTION world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer),world_v2.beneficial_rent_compact_canonical_json(jsonb) FROM world_v2_beneficial_rent_source_owner;');
+const finalRead=(await db.query(${JSON.stringify(publication.readback)})).rows;
+assert.equal(finalRead.length,1);assert.ok(Object.values(finalRead[0]).every(x=>x===true));
+const acl=(await db.query("select count(*)::int as leaks from (values ('world_v2_beneficial_rent_source_owner'),('world_v2_beneficial_rent_source_reader'),('world_v2_beneficial_rent_source_publisher')) a(n) where has_function_privilege(a.n,'world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer)','EXECUTE') or has_function_privilege(a.n,'world_v2.beneficial_rent_compact_canonical_json(jsonb)','EXECUTE')")).rows[0];
+assert.equal(Number(acl.leaks),0);
+console.log('ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS',JSON.stringify({countries:rr.length,leases,groups,subaccounts,exactOriginals:true,bothHelperDenyProof:true,noOpeningRentPayment:true,duplicateNoNewRows:true}));
 await db.exec('SET SESSION AUTHORIZATION supabase_admin;REVOKE pg_read_all_data FROM postgres;SET SESSION AUTHORIZATION postgres;');
 
 `;
 const tmp = path.join(
   root,
-  "tests/support/beneficial-rent-compact-publication-disposable-fixture.mjs",
+  "tests/support/beneficial-rent-registrar-disposable-fixture.mjs",
 );
 writeFileSync(
   tmp,
@@ -150,7 +181,7 @@ writeFileSync(
     .replace(anchor, () => injected)
     .replace(
       "Number((await db.query('select count(*) n from world_v2.' + f)).rows[0].n),\n    0,",
-      "Number((await db.query('select count(*) n from world_v2.' + f)).rows[0].n),\n    f==='beneficial_rent_compact_scope'?1:0,",
+      "Number((await db.query('select count(*) n from world_v2.' + f)).rows[0].n),\n    f==='beneficial_rent_compact_scope'?1:f==='postwar_beneficial_rent_source'?70:0,",
     ),
   { flag: "wx", mode: 0o600 },
 );
@@ -162,6 +193,7 @@ try {
   });
   assert.match(out, /RENT_NATIVE_PROTECTED_SCHEMA_DISPOSABLE_PASS/);
   assert.match(out, /RENT_COMPACT_PUBLICATION_70_SCOPE_DISPOSABLE_PASS/);
+  assert.match(out, /ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS/);
   console.log(out);
 } finally {
   unlinkSync(tmp);
