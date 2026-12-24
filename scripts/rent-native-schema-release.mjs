@@ -45,7 +45,7 @@ export async function sealRentNativePlan(root, m, { requireGit = true } = {}) {
   need(
     !sql.includes("BENEFICIAL_RENT_FRESH_OWNER_REVIEW_ONLY_UNBOUND") &&
       sha(sql) === m.boundSqlSha256 &&
-      Buffer.byteLength(sql) === 81762 &&
+      Buffer.byteLength(sql) === 83153 &&
       sha(p.readback) === m.readbackSha256,
     "EXACT_BOUND_SQL",
   );
