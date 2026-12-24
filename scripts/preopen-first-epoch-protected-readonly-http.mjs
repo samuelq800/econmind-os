@@ -6,7 +6,7 @@ import {FIXED} from './season1-dual-admin-atomic-import.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
 import {validateEpochEnvelope} from './preopen-epoch-native-issuer-review.mjs';
-import {measureFirstEpochNativeCheckouts,isMeasuredFirstEpochNativeCheckout} from './preopen-first-epoch-native-checkout-review.mjs';
+import {measureFirstEpochNativeCheckouts,isMeasuredFirstEpochNativeCheckout,readMeasuredFirstEpochOwnerCandidate} from './preopen-first-epoch-native-checkout-review.mjs';
 import {normalizeExactCompare} from './preopen-first-epoch-native-collector-review.mjs';
 import {sealCollectedFirstEpochReview} from './preopen-first-epoch-collected-seal-review.mjs';
 import {collectFirstEpochReadOnly} from './preopen-first-epoch-readonly-native-evidence.mjs';
@@ -14,7 +14,7 @@ const R='samuelq800/econmind-os',OS='/repos/'+R,WORLD='/repos/samuelq800/econmin
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const need=(x,c)=>{if(!x)throw Error('FIRST_EPOCH_HTTP_'+c)};
 const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===ks.slice().sort().join(',');
-const active=new Set(),contextBrand=new WeakSet(),sealUsed=new WeakSet(),measuredContextBrand=new WeakSet();
+const active=new Set(),contextBrand=new WeakSet(),sealUsed=new WeakSet(),measuredContextBrand=new WeakMap();
 function immutable(x){if(x&&typeof x==='object'){Object.values(x).forEach(immutable);Object.freeze(x)}return x;}
 const headers=token=>({Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token});
 const routeAllowed=route=>typeof route==='string'&&(
@@ -99,10 +99,14 @@ export function sealAuthenticatedFirstEpochContext({nativeContext,envelope,claim
 export async function collectMeasuredProtectedFirstEpochNativeContext(args,request=fetch,clock=Date.now){
  const checkouts=measureFirstEpochNativeCheckouts(args.env??process.env,args.envelope?.intent);
  need(isMeasuredFirstEpochNativeCheckout(checkouts),'MEASURED_CHECKOUT_PROVENANCE');
+ const candidate=readMeasuredFirstEpochOwnerCandidate(checkouts,args.envelope?.intent);
  const context=await collectProtectedFirstEpochNativeContext({...args,checkouts},request,clock);
- measuredContextBrand.add(context);return context;
+ measuredContextBrand.set(context,Object.freeze({checkouts,candidate}));return context;
 }
 export function sealMeasuredAuthenticatedFirstEpochContext(args,now=Date.now()){
  need(measuredContextBrand.has(args.nativeContext),'MEASURED_CONTEXT_PROVENANCE');
- return sealAuthenticatedFirstEpochContext(args,now);
+ const source=measuredContextBrand.get(args.nativeContext);measuredContextBrand.delete(args.nativeContext);
+ const candidate=readMeasuredFirstEpochOwnerCandidate(source.checkouts,args.envelope?.intent);
+ need(candidate===source.candidate&&(args.candidateSql===undefined||args.candidateSql===candidate),'MEASURED_OWNER_CANDIDATE');
+ return sealAuthenticatedFirstEpochContext({...args,candidateSql:candidate},now);
 }
