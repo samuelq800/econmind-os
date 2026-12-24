@@ -20,6 +20,8 @@ import {
 } from "@/lib/season1/confirmed-country";
 import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 
+type FxReceiptRead = () => Promise<"COMMITTED" | "REJECTED" | null>;
+
 interface SeatContext extends SeatDirectory {
   auth: PlayerAuth;
 }
@@ -34,6 +36,7 @@ function AssignedWorkspace({
   close: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const [fx, setFx] = useState<{ check: () => void } | "reading" | "COMMITTED" | "REJECTED" | "unknown" | null>(null);
   const officeHeading = useRef<HTMLHeadingElement>(null);
   const focusOfficeOnOpen = useRef(false);
   const [view, setView] = useState<"office" | "plan">("office");
@@ -47,7 +50,10 @@ function AssignedWorkspace({
     let previous: Document | undefined;
     let loaded: Document | undefined;
     const failed = () => {
-      if (active) setStatus("failed");
+      if (active) {
+        setFx(null);
+        setStatus("failed");
+      }
     };
     const timer = window.setTimeout(failed, 30000);
 
@@ -63,6 +69,7 @@ function AssignedWorkspace({
                   countryId: string;
                   officeId: string;
                   deploymentRef: string;
+                  offerFxReceipt?: (read: FxReceiptRead) => void;
                 }): Promise<boolean>;
               };
             })
@@ -84,7 +91,14 @@ function AssignedWorkspace({
         }
         if (!child.EconMindPlayerSeat || previous === child.document) return;
         previous = child.document;
+        const doc = previous;
+        const session = context.auth.currentSession();
+        const current = () => active && iframe.contentDocument === doc && !!session &&
+          context.auth.currentSession()?.sessionRef === session.sessionRef;
+        setFx(null);
+        let readReceipt: FxReceiptRead | undefined;
         const bound = await child.EconMindPlayerSeat.bind({
+          offerFxReceipt(read) { readReceipt = read; },
           auth: context.auth,
           receipt: context.receipt,
           countryDisplayId: seat.countryDisplayId,
@@ -93,7 +107,19 @@ function AssignedWorkspace({
           deploymentRef:
             process.env.NEXT_PUBLIC_WORLD_PLAYER_DEPLOYMENT_REF ?? "",
         });
-        if (active) setStatus(bound ? "ready" : "failed");
+        if (!active || iframe.contentDocument !== doc) return;
+        setStatus(bound ? "ready" : "failed");
+        if (!bound && current() && seat.officeId === "FINANCE" && readReceipt) {
+          const read = readReceipt;
+          let used = false;
+          setFx({ async check() {
+            if (used || !current()) return;
+            used = true;
+            setFx("reading");
+            const result = await Promise.resolve().then(read).catch(() => null);
+            if (current()) setFx(result === "COMMITTED" || result === "REJECTED" ? result : "unknown");
+          } });
+        }
         window.clearTimeout(timer);
       } catch {
         failed();
@@ -159,9 +185,21 @@ function AssignedWorkspace({
             Review each order and its cost in the workspace below before submitting. The final server receipt confirms any charges and whether the order took effect.
           </p>
           {status === "loading" && <p role="status">Opening your assigned office…</p>}
-          {status === "failed" && (
+          {status === "failed" && (fx ? (
+            <div>
+              <p role="alert">Current balances are unavailable. Do not resubmit the FX order.</p>
+              {typeof fx === "object" ? (
+                <Button type="button" onClick={fx.check}>Check last FX receipt · 查询上次换汇回执</Button>
+              ) : (
+                <p role="status">{fx === "reading" ? "Checking the original receipt…" :
+                  fx === "COMMITTED" ? "Original FX receipt confirmed. The order was committed." :
+                  fx === "REJECTED" ? "Original FX receipt confirmed. The order was rejected." :
+                  "Original receipt unconfirmed. Do not resubmit."}</p>
+              )}
+            </div>
+          ) : (
             <p role="alert">Could not open this office. Return to the season overview to check your assignment and sign-in status.</p>
-          )}
+          ))}
         </section>
       )}
       <iframe

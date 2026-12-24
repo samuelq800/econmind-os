@@ -47,6 +47,25 @@ jobs:
           ref: bc563fdc35f3cfaa04a9580ccd1836a75d6abf25
           path: world-source
           persist-credentials: false
+      # One release only. Remove both C68 checks and the patch together at the next reviewed World pin.
+      # Source: World #252 at ec17667921fdeea7c95dfc5ec905657ab4e67b7c, two web files only.
+      - name: Apply only the pinned C68 receipt backport
+        working-directory: world-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = bc563fdc35f3cfaa04a9580ccd1836a75d6abf25
+          test "$(git write-tree)" = 5d162aa2f31d28c51e76f7468673e90646a171bd
+          state=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$state"
+          patch=../scripts/world-player/c68-finance.patch
+          test -f "$patch" && test ! -L "$patch" || exit 1
+          echo "1278251afb08e2089d0c49f3b1c1da19a8516e004811d1b6ef48aecb54eb630c  $patch" | sha256sum --check --status
+          git apply --index --whitespace=error-all "$patch"
+          git diff --cached --name-only HEAD | diff -u <(printf '%s\n' \
+            apps/world-web/src/office-command/view.ts \
+            apps/world-web/src/trusted-host/same-origin-player.ts) -
+          test "$(git write-tree)" = 86bcac63fe0fbaf7364723818d7f27fbbb617b1f
       - uses: pnpm/action-setup@v4
         with:
           version: 12.3.4
@@ -69,6 +88,16 @@ jobs:
           node scripts/check-world-web-public-base.mjs /world-player/
       - name: Stage the player without the standalone atlas
         run: bash scripts/world-player/package.sh world-source/apps/world-web/dist world-player
+      - name: Verify the C68 player manifest before upload
+        working-directory: world-player
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          unexpected=$(find . ! -type f ! -type d -print -quit)
+          test -z "$unexpected"
+          manifest=$(find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+          test "$manifest" = '29263122824e3e54c5a333ebaabf337329bf99a1e4cd560a469fbd31412be64f  -'
       - uses: actions/upload-artifact@v4
         with:
           name: same-origin-world-player
