@@ -5,6 +5,15 @@ import { worldGet } from "./preopen-login-native-release.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
 const base = readFileSync(process.argv[2], "utf8");
 let actual = readFileSync(process.argv[3], "utf8");
+// Ticket issuer adds one exact isolated suffix and title fragment. Preserve every prior byte.
+const ticketMarker = "\n  season1-native-ticket-preflight:\n";
+assert.equal(actual.split(ticketMarker).length, 2);
+const ticketSuffix = actual.slice(actual.indexOf(ticketMarker));
+assert.equal(H(ticketSuffix), "e97f524fad765888f7e017dca878b59ab4e75c8dc1cce771efbc98e93ef16d17");
+actual = actual.slice(0, actual.indexOf(ticketMarker));
+const ticketLead = "inputs.confirmation == 'ISSUE_ONE_PREOPEN_TICKET_NO_START' && format('Season 1 native PREOPEN ticket issuance {0}', inputs.season1_manifest_sha256) || ";
+assert.equal(actual.split(ticketLead).length, 2);
+actual = actual.replace(ticketLead, "");
 assert.equal(
   H(base),
   "3e3cd5d793531e37e978d8257f41e4920265f581b12143b12ff1d50f6f5d12d6",
