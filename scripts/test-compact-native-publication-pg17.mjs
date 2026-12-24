@@ -6,7 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { renderCompactPublicationReview } from "./compact-publication-plan-review.mjs";
-const [rootArg, packetPath, rowsPath, pgModule] = process.argv.slice(2);
+const [rootArg, packetPath, rowsPath, pgModule, registrarPacket] = process.argv.slice(2);
 assert.equal(process.env.ECONMIND_COMPACT_PG17_TEST, "1");
 assert.equal(process.env.FIXTURE_PORT, "55489");
 assert.ok(!process.env.SUPABASE_ACCESS_TOKEN);
@@ -85,6 +85,36 @@ const append = `
   const rb=await db.query(${JSON.stringify(p.readback)});assert.equal(rb.rows.length,1);assert.ok(Object.values(rb.rows[0]).every(Boolean));
   await assert.rejects(db.exec(bound),/INDUSTRY_COMPACT_PUBLICATION_TARGET_NOT_EMPTY/);await db.exec('ROLLBACK');
   console.log('REAL_70_COUNTRY_238_FACILITY_140_DEPOSIT_COMPACT_PG17_PASS',JSON.stringify(rb.rows[0]));
+  const registerBytes=readFileSync(${JSON.stringify(realpathSync(registrarPacket))},'utf8');
+  assert.equal(createHash('sha256').update(registerBytes).digest('hex'),'53f233e12a9398bd6b54fb85b0c19046ed76a864fcc369d1ea42b4a9fb06af9b');
+  const packet=JSON.parse(registerBytes), world=packet.worldId;
+  const stmt='select * from world_v2.register_postwar_industry_originals($1,$2,$3,$4::jsonb)';
+  const raw=JSON.stringify(packet.originals);
+  const first=packet.countries[0];
+  // Test-only isolated role edge, strictly restored. Production still denies this reader.
+  await db.exec("BEGIN;GRANT world_v2_industry_source_publisher TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_industry_source_publisher;");
+  await assert.rejects(db.query(stmt,[world,first.countryId,packet.checksumsText,raw]),/permission denied.*read_industry_compact_opening_country/i);
+  await db.exec("ROLLBACK;");
+  await db.exec("BEGIN;GRANT EXECUTE ON FUNCTION world_v2.read_industry_compact_opening_country(text,text,text,text,text) TO world_v2_industry_source_owner;GRANT world_v2_industry_source_publisher TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_industry_source_publisher;");
+  let facilities=0; const started=Date.now(); const unique=new Set();
+  for (const row of packet.countries) {
+    const r=await db.query(stmt,[world,row.countryId,packet.checksumsText,raw]);
+    assert.deepEqual(r.rows.map(x=>x.facility_id).sort(),row.expectedFacilityIds);
+    for (const x of r.rows){assert.match(x.document_sha256,/^[a-f0-9]{64}$/);assert.ok(!unique.has(x.registration_ref));unique.add(x.registration_ref)}
+    facilities+=r.rows.length;
+  }
+  const duplicate=await db.query(stmt,[world,first.countryId,packet.checksumsText,raw]);
+  assert.deepEqual(duplicate.rows.map(x=>x.facility_id).sort(),first.expectedFacilityIds);
+  await db.exec("RESET ROLE;REVOKE world_v2_industry_source_publisher FROM postgres GRANTED BY postgres;REVOKE EXECUTE ON FUNCTION world_v2.read_industry_compact_opening_country(text,text,text,text,text) FROM world_v2_industry_source_owner;GRANT world_v2_industry_source_owner TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_industry_source_owner;");
+  await db.query("select set_config('econmind.industry_source_world',$1,true)",[world]);
+  const rows=await db.query("select count(*)::int as rows,count(distinct country_id)::int as countries,count(distinct registration_ref)::int as unique_ids,bool_and(document_sha256=encode(sha256(convert_to(document_text,'UTF8')),'hex')) as hashes from world_v2.postwar_industry_original where world_id=$1",[world]);
+  const pairs=await db.query("select count(*)::int as rows from world_v2.postwar_industry_deposit_original where world_id=$1",[world]);
+  assert.equal(facilities,238);assert.deepEqual(rows.rows[0],{rows:238,countries:70,unique_ids:238,hashes:true});assert.equal(pairs.rows[0].rows,140);
+  await db.exec("RESET ROLE;REVOKE world_v2_industry_source_owner FROM postgres GRANTED BY postgres;COMMIT;");
+  assert.deepEqual(await fxGraph(),installed);
+  console.log('ACTUAL_70_COUNTRY_INDUSTRY_REGISTRAR_DISPOSABLE_PASS',JSON.stringify({countries:70,facilities,depositPairs:pairs.rows[0].rows,elapsedMs:Date.now()-started,exactHashes:true,duplicateNoNewRows:true}));
+
+
 `;
 const anchor = "  await db.exec(review);";
 if (w.split(anchor).length !== 2) throw Error("anchor");
@@ -121,12 +151,13 @@ try {
   const out = execFileSync(process.execPath, [tmp], {
     encoding: "utf8",
     env: { ...process.env, SUPABASE_ACCESS_TOKEN: "" },
-    timeout: 90000,
+    timeout: 240000,
   });
   assert.match(
     out,
     /REAL_70_COUNTRY_238_FACILITY_140_DEPOSIT_COMPACT_PG17_PASS/,
   );
+  assert.match(out,/ACTUAL_70_COUNTRY_INDUSTRY_REGISTRAR_DISPOSABLE_PASS/);
   console.log(out);
 } finally {
   unlinkSync(tmp);
