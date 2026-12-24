@@ -5,6 +5,7 @@ on:
       - "scripts/preopen-ticket-*-review.mjs"
       - "scripts/preopen-ticket-review-fixture.mjs"
       - "scripts/test-preopen-ticket-native-review.mjs"
+      - "scripts/test-preopen-ticket-writer-observation-review.mjs"
       - ".github/workflows/preopen-ticket-source-review.yml"
 permissions:
   contents: read
@@ -28,7 +29,7 @@ jobs:
         with:
           node-version: "22"
       - name: Source-only manifest and permanent sentinel
-        run: node --test scripts/test-preopen-ticket-native-review.mjs
+        run: node --test scripts/test-preopen-ticket-native-review.mjs scripts/test-preopen-ticket-writer-observation-review.mjs
       - name: Actual disposable PG17 refuses unbound ticket
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
