@@ -60,7 +60,7 @@ const w = "WORLD_POSTWAR_GCU_OPENING_20261029_V1",
 const setup = `
 SET SESSION AUTHORIZATION supabase_admin;
 -- Test-only: reproduce Supabase existing inherited administrative role.
-GRANT pg_read_all_data TO postgres;
+GRANT pg_read_all_data TO postgres WITH ADMIN TRUE, INHERIT TRUE, SET TRUE GRANTED BY supabase_admin;
 GRANT SELECT ON world_v2.runtime_admission_publication_permit,world_v2.runtime_admission_publication_revocation TO postgres;
 INSERT INTO world_v2.runtime_admission_publication_permit VALUES ('${w}','${s}','${fp}','model','replay','AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F','fixture_exact_permit','DUAL_ADMIN_NATIVE','2026-01-01T00:00Z','2026-01-01T00:05Z');
 SET SESSION AUTHORIZATION postgres;
@@ -83,14 +83,14 @@ const independent=(await db.query(${JSON.stringify(p.readback)})).rows;
 assert.equal(independent.length,1);assert.ok(Object.values(independent[0]).every(x=>x===true));
 assert.equal(Object.keys(independent[0]).length,5);
 // Existing effective admin SELECT is true with no explicit table or column ACL.
-assert.equal((await db.query("select pg_has_role('postgres','pg_read_all_data','USAGE') as inherited, has_table_privilege('postgres','world_v2.postwar_beneficial_rent_source','SELECT') as effective")).rows[0].inherited,true);
-assert.equal((await db.query("select has_table_privilege('postgres','world_v2.postwar_beneficial_rent_source','SELECT') as effective")).rows[0].effective,true);
+assert.equal((await db.query("select pg_has_role('postgres','pg_read_all_data','USAGE') as inherited, has_table_privilege('postgres','world_v2.postwar_beneficial_rent_source','SELECT') as effective")).rows[0].inherited,true,"fixture admin must inherit pg_read_all_data");
+assert.equal((await db.query("select has_table_privilege('postgres','world_v2.postwar_beneficial_rent_source','SELECT') as effective")).rows[0].effective,true,"fixture inherited effective SELECT must be true");
 for (const grant of ["GRANT SELECT ON world_v2.postwar_beneficial_rent_source TO postgres", "GRANT SELECT(world_id) ON world_v2.postwar_beneficial_rent_source TO postgres"]) {
   await db.exec("BEGIN;SET SESSION AUTHORIZATION supabase_admin;"+grant+";SET SESSION AUTHORIZATION postgres;");
   const leaked=(await db.query(${JSON.stringify(p.readback)})).rows[0];
-  assert.equal(leaked.original_private_acl,false);
+  assert.equal(leaked.original_private_acl,false,"explicit table/column grant must fail independently");
   await db.exec('ROLLBACK;SET SESSION AUTHORIZATION postgres;');
-  assert.equal((await db.query(${JSON.stringify(p.readback)})).rows[0].original_private_acl,true);
+  assert.equal((await db.query(${JSON.stringify(p.readback)})).rows[0].original_private_acl,true,"rollback must restore owner-only ACL");
 }
 console.log('RENT_EXISTING_ADMIN_INHERITANCE_DIRECT_TABLE_AND_COLUMN_NEGATIVES_PASS');
 console.log('RENT_NATIVE_PROTECTED_SCHEMA_DISPOSABLE_PASS',JSON.stringify(independent[0]));
