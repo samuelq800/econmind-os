@@ -31,6 +31,7 @@ test('measured owner candidate is the fixed World Git blob, preserves exact byte
   const worldCommit=git(worldRoot,'rev-parse','HEAD'),intent={osCommit,worldCommit,expectedCandidateSqlSha256};
   const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'samuelq800/econmind-os',GITHUB_REF:'refs/heads/main',GITHUB_JOB:'season1-native-epoch-protected',GITHUB_SHA:osCommit,GITHUB_WORKFLOW_SHA:osCommit,GITHUB_WORKSPACE:osRoot,RUNNER_TEMP:temp};
   const p=measureFirstEpochNativeCheckouts(env,intent);assert.equal(readMeasuredFirstEpochOwnerCandidate(p,intent),raw);
+  writeFileSync(path.join(osRoot,'source.txt'),'changed after initial measurement');assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(p,intent),/DIRTY_OR_WRONG_HEAD/);git(osRoot,'checkout','--','source.txt');
   assert.throws(()=>readMeasuredFirstEpochOwnerCandidate({...p},intent),/OWNER_CANDIDATE_BINDING/);
   assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(p,{...intent,expectedCandidateSqlSha256:'a'.repeat(64)}),/OWNER_CANDIDATE_BINDING/);
   writeFileSync(file,raw+'\n');assert.throws(()=>readMeasuredFirstEpochOwnerCandidate(p,intent),/DIRTY_OR_WRONG_HEAD/);
