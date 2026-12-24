@@ -16,6 +16,7 @@ const PINS = Object.freeze({
     "40dc52fb6aacf71791ed9a6671264a98f43def5016239b4bf3d5ad3cd0675be4",
   canonicalHelper:
     "860c859541b65732ddb42cebb4c77259ec7c125355acfe9e1a46d8a520edbfa1",
+  target: "f19109e34a8f2683159d903443bc840c739d6b5d2cbd582debb4e16b72100da7",
   originalDue:
     "a856efdb0b7fa0f7d709b6de80df4fa67e1247c4ec03551fd600ecb7297410fb",
   os: "b2d0033f2249b61e898a3d614339e5099e2d9fe9",
@@ -85,6 +86,57 @@ export function review(bundleBytes, manifestBytes) {
   assert.equal(leases, 244);
   assert.equal(groups, 488);
   assert.equal(subaccounts, 488);
+  const fixedRoles = [
+    "world_v2_beneficial_rent_source_owner",
+    "world_v2_beneficial_rent_source_publisher",
+    "world_v2_beneficial_rent_source_reader",
+  ];
+  const roleList = fixedRoles.map((r) => "'" + r + "'::regrole").join(",");
+  const graph =
+    "SELECT roleid,member,grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid IN (" +
+    roleList +
+    ") OR member IN (" +
+    roleList +
+    ") ORDER BY roleid,member,grantor";
+  const roleShape =
+    "SELECT oid,rolname,rolcanlogin,rolinherit,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_roles WHERE oid IN (" +
+    roleList +
+    ") ORDER BY oid";
+  const postBEmpty = [
+    "preopen_ticket",
+    "preopen_registration",
+    "preopen_lease_fact",
+    "preopen_epoch_ticket",
+    "preopen_epoch_registration",
+    "preopen_epoch_revocation",
+    "preopen_epoch_lease_fact",
+    "world_writer_lease",
+  ]
+    .map((t) => "NOT EXISTS(SELECT FROM world_v2." + t + ")")
+    .join(" AND ");
+  const runtimeEmpty = [
+    "command_submission",
+    "authoritative_event",
+    "runtime_read_seat",
+    "world_command_execution_registration",
+  ]
+    .map((t) => "NOT EXISTS(SELECT FROM world_v2." + t + ")")
+    .join(" AND ");
+  const gate =
+    "current_user='postgres' AND session_user='postgres' AND current_setting('role')='none' AS installer, EXISTS(SELECT FROM pg_control_system() WHERE NOT pg_is_in_recovery() AND inet_server_addr() IS NOT NULL AND encode(sha256(convert_to(jsonb_build_array(system_identifier::text,current_database(),(SELECT oid::text FROM pg_database WHERE datname=current_database()))::text,'UTF8')),'hex')='" +
+    PINS.target +
+    "') AS target, EXISTS(SELECT FROM world_v2.world_head WHERE world_id=$1 AND world_version=0 AND event_sequence=0) AS h0, (" +
+    postBEmpty +
+    ") AS post_b_history_empty, (" +
+    runtimeEmpty +
+    ") AS runtime_empty";
+  const readOnlyGate =
+    "SELECT current_setting('transaction_read_only')='on' AS read_only, " +
+    gate;
+  const lockedGate =
+    "SELECT current_setting('transaction_read_only')='off' AND current_setting('transaction_isolation')='serializable' AS locked_transaction, " +
+    gate;
+
   // First/later due exact count is proven by separate native fixture, not guessed from a source field.
   return {
     classification: "SOURCE_REVIEW_ONLY_ABORT_BEFORE_EXECUTION",
@@ -93,14 +145,21 @@ export function review(bundleBytes, manifestBytes) {
     executionDisabled: true,
     pins: PINS,
     counts: { countries: 70, leases, groups, subaccounts },
+    reviewQueries: {
+      readOnlyGate,
+      lockedGate,
+      graph,
+      roleShape,
+      params: ["worldId"],
+    },
     checklist: [
       "Verify native workflow, exact source, actor and unexpired approval; no token in preflight or render.",
-      "Fresh read-only preflight: exact target, H0, original admission, manifest and all 70 scope tuples; empty 4 rent original/publication/revocation tables; fixed owner/publisher/reader roles and exact registrar/compactor/helper source.",
+      "Fresh read-only preflight: require readOnlyGate all true including transaction_read_only and V1/V2 zero history; exact target, H0, original admission, manifest and all 70 scope tuples; empty 4 rent original/publication/revocation tables; fixed owner/publisher/reader roles and exact registrar/compactor/helper source.",
       "Do not repeat compact publication or change existing owner-only helper EXEC; compare function ACL and role graph before/after.",
-      "One bounded serializable transaction; lock H0 and recheck; native parameterized registrar once using exact 645032-byte bundle. No DDL, new login, role activation, change to runtime authorization or TEST_ONLY publication.",
-      "Existing admin-only fixed NOLOGIN role edge: temporarily use SET-only non-INHERIT non-ADMIN publisher, reset and remove only that exact temporary edge. Read under temporary owner if required, then restore exact original role graph.",
+      "One bounded serializable transaction; lock world_head and repeat lockedGate, exact bidirectional role graph/attributes, ACL and empty original tables under the lock; native parameterized registrar once using exact 645032-byte bundle. No persistent DDL, new login, role activation, change to runtime authorization or TEST_ONLY publication.",
+      "Existing admin-only fixed NOLOGIN role edge: temporarily use SET-only non-INHERIT non-ADMIN publisher, reset and remove only that exact temporary edge. Read under temporary owner if required, then restore exact original role graph in both directions and role attributes.",
       "Compare all 70 originals receipt bytes, fingerprints and 244 lease/488 group/488 account identities; ensure zero opening rent, original tables and revocations intact; any mismatch rolls back.",
-      "Fresh post-commit read-only reconciliation, exact source counts, no new permit or start; never blind retry on unknown commit. Due/runtime binding remains separate protected scope.",
+      "Fresh post-commit read-only reconciliation with readOnlyGate all true, exact source counts, no new permit or start; never blind retry on unknown commit. Due/runtime binding remains separate protected scope.",
     ],
   };
 }
