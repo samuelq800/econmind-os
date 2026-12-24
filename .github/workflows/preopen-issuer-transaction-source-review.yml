@@ -1,0 +1,27 @@
+name: PREOPEN issuer transaction source review
+on:
+  pull_request:
+    paths:
+      - "scripts/preopen-ticket-issuer-transaction-review.mjs"
+      - "scripts/test-preopen-ticket-issuer-transaction-review.mjs"
+      - ".github/workflows/preopen-issuer-transaction-source-review.yml"
+permissions:
+  contents: read
+jobs:
+  issuer-transaction-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch immutable reviewed World owner source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 'https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/5e09ebae6351ce33840bf76e885c370aaea272a3/database/proposals/preopen-owner/registered-preopen.sql' -o "$RUNNER_TEMP/preopen-owner.sql"
+          echo "b7af2d0822516242e8f0b252725172fffc3a8dd50e83274a7115040fd958a594  $RUNNER_TEMP/preopen-owner.sql" | sha256sum -c
+      - name: Exact original locks, restored owner graph, rollback-only ticket candidate
+        shell: bash
+        run: PREOPEN_ORIGINAL_OWNER_SQL="$RUNNER_TEMP/preopen-owner.sql" node --test scripts/test-preopen-ticket-issuer-transaction-review.mjs
