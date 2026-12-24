@@ -83,29 +83,90 @@ assert.equal(
   H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+// #288 adds a separately scoped owner-EXEC release. Require its exact
+// two-job block and three exact input/title edits; then restore the
+// byte-identical predecessor and run every existing PREOPEN check.
+const compactMarker = "\n  season1-native-compact-owner-exec-preflight:\n";
+const compactEnd = "\n  season1-native-industry-compact-preflight:\n";
+assert.equal(actual.split(compactMarker).length, 2);
+assert.equal(actual.split(compactEnd).length, 2);
+const ci = actual.indexOf(compactMarker);
+const ce = actual.indexOf(compactEnd, ci);
+assert.ok(ci > 0 && ce > ci);
+assert.equal(
+  H(actual.slice(ci, ce)),
+  "822724561205dc8922322eb4eb18013f1bc10913714c721d31a955405050a23f",
+);
+actual = actual.slice(0, ci) + actual.slice(ce);
+const restoreExact = (from, to) => {
+  assert.equal(actual.split(from).length, 2);
+  actual = actual.replace(from, () => to);
+};
+restoreExact(
+  "inputs.confirmation == 'GRANT_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT_OWNER_EXEC' && format('Season 1 native Industry compact owner EXEC grant {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'GRANT_WORLD_SEASON1_NATIVE_RENT_COMPACT_OWNER_EXEC' && format('Season 1 native beneficial rent compact owner EXEC grant {0}', inputs.season1_manifest_sha256) || ",
+  "",
+);
+restoreExact(
+  "INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT, GRANT_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT_OWNER_EXEC, or GRANT_WORLD_SEASON1_NATIVE_RENT_COMPACT_OWNER_EXEC\n",
+  "INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT\n",
+);
+restoreExact(
+  "Canonical non-secret exact Office custody or compact owner EXEC manifest",
+  "Canonical non-secret exact Office schema-only custody installation manifest",
+);
+assert.equal(
+  H(actual),
+  "f61ec1d298a03a8527b39a9814a05a773387715c76d52367698aa59b183e3b32",
+);
 // The independently reviewed rent routes append only their fixed suffix and
 // run-name/help additions. Strip exactly that pinned extension, then retain the
 // original byte-for-byte PREOPEN/Industry regression below.
-const rentMarker = '\n  season1-native-rent-preflight:\n';
+const rentMarker = "\n  season1-native-rent-preflight:\n";
 assert.equal(actual.split(rentMarker).length, 2);
 const rentSuffix = actual.slice(actual.indexOf(rentMarker));
-assert.equal(H(rentSuffix), "5128b85e6ac6735cc0cbe52b72a8b62f23025db811e9510a8a25c69af1fb6c50");
+assert.equal(
+  H(rentSuffix),
+  "5128b85e6ac6735cc0cbe52b72a8b62f23025db811e9510a8a25c69af1fb6c50",
+);
 actual = actual.slice(0, actual.indexOf(rentMarker));
-const rentLead = "inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA' && format('Season 1 native beneficial rent schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT' && format('Season 1 native beneficial rent compact publication {0}', inputs.season1_manifest_sha256) || ";
-const rentHelp = 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT, INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT\n';
+const rentLead =
+  "inputs.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA' && format('Season 1 native beneficial rent schema installation {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT' && format('Season 1 native beneficial rent compact publication {0}', inputs.season1_manifest_sha256) || ";
+const rentHelp =
+  "INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT, INSTALL_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_BENEFICIAL_RENT_COMPACT\n";
 assert.equal(actual.split(rentLead).length, 2);
 assert.equal(actual.split(rentHelp).length, 2);
-actual = actual.replace(rentLead, "").replace(rentHelp, 'INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n');
-assert.equal(H(actual), "7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09");
+actual = actual
+  .replace(rentLead, "")
+  .replace(
+    rentHelp,
+    "INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n",
+  );
+assert.equal(
+  H(actual),
+  "7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09",
+);
 const industryMarker = "\n  season1-native-industry-compact-preflight:\n";
 assert.equal(actual.split(industryMarker).length, 2);
-const industrySuffix=actual.slice(actual.indexOf(industryMarker));
-assert.equal(H(industrySuffix), "dee1254e3b1ccf9c78e50ec04e69305ea6820d12c19c15f0d1860a6ac7ddd5b4");
-exact(lead,lead+"inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT' && format('Season 1 native Industry compact publication {0}', inputs.season1_manifest_sha256) || ");
-exact("or INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA\n","INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n");
-expected+=industrySuffix;
+const industrySuffix = actual.slice(actual.indexOf(industryMarker));
+assert.equal(
+  H(industrySuffix),
+  "dee1254e3b1ccf9c78e50ec04e69305ea6820d12c19c15f0d1860a6ac7ddd5b4",
+);
+exact(
+  lead,
+  lead +
+    "inputs.confirmation == 'PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT' && format('Season 1 native Industry compact publication {0}', inputs.season1_manifest_sha256) || ",
+);
+exact(
+  "or INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA\n",
+  "INSTALL_WORLD_SEASON1_NATIVE_INDUSTRY_SCHEMA, or PUBLISH_WORLD_SEASON1_NATIVE_INDUSTRY_COMPACT\n",
+);
+expected += industrySuffix;
 assert.equal(actual, expected);
-assert.equal(H(actual),"7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09");
+assert.equal(
+  H(actual),
+  "7f43654e1931b565e3059ee47e2b9ba21a00915ed69c01008935a79a74d36c09",
+);
 assert.equal(block.split(verifiers).length, 2);
 assert.ok(
   block.indexOf(verifiers) >
