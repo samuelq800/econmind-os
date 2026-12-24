@@ -60,7 +60,7 @@ export function renderRentNativeReview(original) {
     .map((t) =>
       "EXISTS(SELECT FROM pg_class c WHERE c.oid='world_v2." +
       t +
-      "'::regclass AND c.relowner='world_v2_beneficial_rent_source_owner'::regrole AND NOT EXISTS(SELECT FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner) AND NOT EXISTS(SELECT FROM pg_attribute a CROSS JOIN LATERAL aclexplode(coalesce(a.attacl,'{}'::aclitem[])) acl WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND (acl.grantee<>c.relowner OR acl.grantor<>c.relowner)))",
+      "'::regclass AND c.relowner='world_v2_beneficial_rent_source_owner'::regrole AND NOT EXISTS(SELECT FROM aclexplode(CASE WHEN c.relacl IS NULL THEN acldefault('r',c.relowner) WHEN cardinality(c.relacl)>0 THEN c.relacl ELSE NULL END) acl WHERE acl.grantee<>c.relowner OR acl.grantor<>c.relowner) AND NOT EXISTS(SELECT FROM pg_attribute a CROSS JOIN LATERAL aclexplode(CASE WHEN cardinality(a.attacl)>0 THEN a.attacl ELSE NULL END) acl WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND (acl.grantee<>c.relowner OR acl.grantor<>c.relowner)))",
     )
     .join(" AND ");
   const readback = `SELECT (${secure[1]}) AS secure_catalog,(${empty}) AS empty_compact,(${noPrivateRead}) AS original_private_acl,(${source}) AS exact_source,(${h0}) AS h0_no_start;`;

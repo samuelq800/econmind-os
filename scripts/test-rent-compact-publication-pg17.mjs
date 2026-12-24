@@ -61,11 +61,11 @@ const publication = renderRentCompactPublicationReview(
 );
 assert.equal(
   publication.sha256,
-  "246e7505fedc713bcbfc31961e58b91a19a9525896908c35ef97202ec502710f",
+  "6f95352deb99972b22d3c492e9d20de6375c83f654d3fea18f977aef5d381539",
 );
 assert.equal(
   publication.readbackSha256,
-  "b89e842b009d6b7d6ee668111d57d4ce0f98733337b2bcf40250badd1fe08e6f",
+  "01b1822d8d5c34297fec8887910133258a190d42e29362bd28c804440bd04465",
 );
 assert.throws(
   () => renderRentCompactPublicationReview(original, manifest + " ", bundle),

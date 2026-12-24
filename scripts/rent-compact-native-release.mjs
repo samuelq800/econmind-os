@@ -65,7 +65,7 @@ export async function sealRentCompactNativePlan(
   need(
     !sql.includes("BENEFICIAL_RENT_COMPACT_PUBLICATION_REVIEW_ONLY_UNBOUND") &&
       sha(sql) === m.compactBoundSqlSha256 &&
-      Buffer.byteLength(sql) === 64379 &&
+      Buffer.byteLength(sql) === 65155 &&
       sha(p.readback) === m.compactReadbackSha256,
     "EXACT_BOUND_SQL",
   );

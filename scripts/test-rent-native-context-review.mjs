@@ -20,7 +20,7 @@ import {
 } from "./rent-native-context-review.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
 const review =
-  "e49fad6f67f65e3874181a245d98b694e7e2a6e1eb084c6e7eaebc58e280fbab";
+  "307f1bb8319def52081b399056cf4a51f2f0508faee2e8042e24b866d3bb2cfe";
 const m = {
   schemaVersion: "season1-native-beneficial-rent-schema-v1",
   purpose,
@@ -37,9 +37,9 @@ const m = {
   worldReviewHeads: rentHeads,
   planSqlSha256: review,
   boundSqlSha256:
-    "a0f22a606f12d1291aefb7e3abebbbe10d0885a62f4b9815f80f40ceebb3f3a9",
+    "4e8cce11579c9b4dd9e0d35c8f9a0971e7d862011c59fe26a4220eab0f1ba25d",
   readbackSha256:
-    "7b71744c1989b5d8919b4de77937e5d65b372f0de96c56dcf7c59e207ea42652",
+    "3b35b9b2ba3137261e06c02ee8d5e687159604e4adda9b5e13f6a97979ef70a9",
   protection: "e".repeat(64),
   expiresAt: new Date(Date.now() + 300000).toISOString(),
 };
@@ -51,11 +51,11 @@ const compactManifest = (base) => ({
   schemaInstallNativeRunId: "105",
   schemaInstallManifestSha256: "a".repeat(64),
   compactReviewSqlSha256:
-    "246e7505fedc713bcbfc31961e58b91a19a9525896908c35ef97202ec502710f",
+    "6f95352deb99972b22d3c492e9d20de6375c83f654d3fea18f977aef5d381539",
   compactBoundSqlSha256:
-    "cc2aa6ad6bdbbb912aa626c7454c6852c2900f1c732d655ca471c87da2a757fc",
+    "1d10d905d9a6bee2d1a7f600c3bc2532a67984d99f789179d204e8d752365ca8",
   compactReadbackSha256:
-    "b89e842b009d6b7d6ee668111d57d4ce0f98733337b2bcf40250badd1fe08e6f",
+    "01b1822d8d5c34297fec8887910133258a190d42e29362bd28c804440bd04465",
   packetManifestBytesSha256:
     "bfd94ee0041a0a5af16a028b0abe8d8ee9f61e108b678718a69c68cff81a27ba",
   packetBundleSha256:
@@ -88,7 +88,7 @@ test("exact compact preparation binds the real 70-country archive, not a simulat
     bundle,
     { requireGit: false },
   );
-  assert.equal(Buffer.byteLength(p.sql), 64379);
+  assert.equal(Buffer.byteLength(p.sql), 65155);
   assert.equal(H(p.sql), cm.compactBoundSqlSha256);
   assert.equal(H(p.readback), cm.compactReadbackSha256);
   assert.ok(!p.sql.includes("REVIEW_ONLY_UNBOUND"));
