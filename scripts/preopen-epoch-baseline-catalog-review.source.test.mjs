@@ -1,0 +1,5 @@
+import{readFileSync}from'node:fs';import test from'node:test';import assert from'node:assert/strict';import{reviewEpochInstallBaseline}from'./preopen-epoch-baseline-catalog-review.mjs';
+import{resolve}from'node:path';const root=process.env.PREOPEN_BASELINE_FIXTURE_DIR;if(!root)throw Error('EXACT_BASELINE_FIXTURE_DIR_REQUIRED');const legacy=readFileSync(resolve(root,'registered-preopen.sql'),'utf8'),candidate=readFileSync(resolve(root,'preopen-epoch-owner-review-candidate.sql'),'utf8');
+test('exact reviewed V1/V2 source pins and no installer authority',()=>{
+ const p=reviewEpochInstallBaseline({legacy,candidate});assert.equal(p.functions.length,12);assert.equal(p.targetTables.length,4);assert.equal(p.targetFunctions.length,16);assert.equal(p.canInstall,false);assert.equal(p.canIssue,false);assert.match(p.readOnlySql,/READ ONLY/);assert.doesNotMatch(p.readOnlySql,/CREATE TABLE|CREATE ROLE|INSERT INTO/i);assert.throws(()=>reviewEpochInstallBaseline({legacy:legacy+' ',candidate}),/EXACT_EPOCH/);assert.throws(()=>reviewEpochInstallBaseline({legacy,candidate:candidate+' '}),/EXACT_EPOCH/);
+});
