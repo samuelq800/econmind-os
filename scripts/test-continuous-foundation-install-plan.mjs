@@ -50,3 +50,21 @@ test('readback exact 17/27 and empty, target B and H0 required; no replay/start'
  assert.equal(classifyFoundationReadback(p,[r,r]).exactInstalledH0,false);
  assert.throws(()=>classifyFoundationReadback({...p,readback:p.readback+' '},[r]),/PLAN/);
 });
+
+test('C transport consumes plan before first await, one write max, ambiguity only readback',async()=>{
+ const {foundationPlanDigest,sealFreshFoundationPlan,runSealedFreshFoundationOnce}=await import('./continuous-foundation-install-plan.mjs');
+ const p0=renderFreshFoundationNativeCandidate(args,now),e={manifest,planSha256:foundationPlanDigest(p0)};
+ const source={foundationReviewSql,preflight:catalog.preflight,postflight:catalog.postflight,bOwnerSql};
+ const seal=()=>sealFreshFoundationPlan(e,h(canonical(e)),source,now);
+ const pre={read_only:true,target:true,baseline:true,exact_b:true,fresh_core_preflight:{read_only:true,h0:true,tables_absent:true,functions_absent:true,epoch_bridge_present:true}};
+ const post={read_only:true,target:true,baseline:true,exact_b:true,fresh_core_postflight:{read_only:true,h0:true,tables_count:17,function_bodies_count:27,function_acl_owner_and_definer_count:27,tables_rls_and_raw_acl:true,all_empty:true}};
+ const p=seal();let release;const gate=new Promise(r=>release=r);const trace=[];
+ const mock=async(sql,ro)=>{trace.push([sql,ro]);if(sql===p.precheck){await gate;return [pre]}if(sql===p.sql)throw Error('ambiguous');return [post]};
+ const all=Promise.allSettled([runSealedFreshFoundationOnce(p,mock),runSealedFreshFoundationOnce(p,mock)]);release();const results=await all;
+ assert.deepEqual(trace,[[p.precheck,true],[p.sql,false],[p.readback,true]]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ const result=results.find(r=>r.status==='fulfilled').value;assert.equal(result.exactInstalledH0,true);assert.equal(result.writeOutcome,'TRANSPORT_UNKNOWN_OR_REJECTED');assert.equal(result.canStart,false);
+ const q=seal();let calls=0;const fail=async()=>{calls++;return [{...pre,baseline:false}]};
+ await assert.rejects(runSealedFreshFoundationOnce(q,fail));await assert.rejects(runSealedFreshFoundationOnce(q,fail));assert.equal(calls,1);
+ assert.throws(()=>sealFreshFoundationPlan({...e,planSha256:'0'.repeat(64)},h(canonical({...e,planSha256:'0'.repeat(64)})),source,now),/PLAN_DIGEST/);
+});

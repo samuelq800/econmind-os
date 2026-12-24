@@ -67,3 +67,29 @@ export function classifyFoundationReadback(p,rows){
  const ok=Boolean(exact(row,['fresh_core_postflight','read_only','target','baseline','exact_b'])&&row.read_only===true&&row.target===true&&row.baseline===true&&row.exact_b===true&&exact(r,['read_only',...Object.keys(expected)])&&r.read_only===true&&Object.entries(expected).every(([k,v])=>r[k]===v));
  return Object.freeze({exactInstalledH0:ok,neverReplay:true,canInstall:false,canStart:false});
 }
+
+// Production authority is intentionally outside this module. A later protected
+// runner must verify native run and approval before calling this pure transport.
+const sealed=new WeakSet(),consumed=new WeakSet();
+export const foundationPlanDigest=p=>hash(canonical({sqlSha256:p.sqlSha256,precheckSha256:p.precheckSha256,readbackSha256:p.readbackSha256}));
+export function sealFreshFoundationPlan(envelope,claimed,sources,now=Date.now()){
+ need(exact(envelope,['manifest','planSha256'])&&h.test(envelope.planSha256)&&hash(canonical(envelope))===claimed,'ENVELOPE');
+ const plan=renderFreshFoundationNativeCandidate({...sources,manifest:envelope.manifest,manifestSha256:hash(canonical(envelope.manifest))},now);
+ need(foundationPlanDigest(plan)===envelope.planSha256,'PLAN_DIGEST');
+ sealed.add(plan);return plan;
+}
+function exactFoundationPrecheck(rows){
+ const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ const r=row?.fresh_core_preflight;
+ return exact(row,['fresh_core_preflight','read_only','target','baseline','exact_b'])&&['read_only','target','baseline','exact_b'].every(k=>row[k]===true)&&exact(r,['read_only','h0','tables_absent','functions_absent','epoch_bridge_present'])&&Object.values(r).every(v=>v===true);
+}
+export async function runSealedFreshFoundationOnce(plan,transport){
+ need(sealed.has(plan)&&!consumed.has(plan)&&plan.canInstall===false&&plan.neverReplay===true&&typeof transport==='function'&&hash(plan.sql)===plan.sqlSha256&&hash(plan.precheck)===plan.precheckSha256&&hash(plan.readback)===plan.readbackSha256,'ONE_SHOT_PLAN');
+ // Reserve synchronously before the first await; even failed preflight or
+ // ambiguous write burns this in-process attempt. No write retry.
+ consumed.add(plan);
+ const pre=await transport(plan.precheck,true);need(exactFoundationPrecheck(pre),'BASELINE');
+ let writeOutcome='HTTP_OK';try{await transport(plan.sql,false)}catch{writeOutcome='TRANSPORT_UNKNOWN_OR_REJECTED'}
+ let rows;try{rows=await transport(plan.readback,true)}catch{rows=null}
+ return Object.freeze({...classifyFoundationReadback(plan,rows),writeOutcome});
+}
