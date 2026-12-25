@@ -22,7 +22,7 @@ const prior=(type,ref,receipt)=>{const start=type==='B'?at(-300000):at(-180000),
 const evidence={B:prior('B',B,bReceipt),C:prior('C',C,cReceipt),ancestry:{BToIssuerOs:edge(B.osCommit,binding.issuerOsCommit),CToIssuerOs:edge(C.osCommit,binding.issuerOsCommit),BToIssuerWorld:edge(B.worldCommit,binding.issuerWorldCommit),CToIssuerWorld:edge(C.worldCommit,binding.issuerWorldCommit)}};
 const args={binding,cEnvelope:envelope,cClaimed:claim,cSources:source,cRunCreatedAt:at(-180000)};
 const row={observed_at:at(-1000),read_only:true,target:true,baseline:true,exact_b:true,fresh_core_postflight:{read_only:true,h0:true,tables_count:17,function_bodies_count:27,function_acl_owner_and_definer_count:27,tables_rls_and_raw_acl:true,all_empty:true}};
-import {collectFirstEpochReadOnly,isCollectedFirstEpochReadOnlyReview} from './preopen-first-epoch-readonly-native-evidence.mjs';
+import {collectFirstEpochReadOnly,isCollectedFirstEpochReadOnlyReview,collectFirstEpochPriorEvidence,isCollectedFirstEpochPriorEvidence} from './preopen-first-epoch-readonly-native-evidence.mjs';
 const os='/repos/samuelq800/econmind-os',world='/repos/samuelq800/econmind-os-world-simulation';
 const finishArgs={binding,cEnvelope:envelope,cClaimed:claim,cSources:source};
 function fixture(fail=null){
@@ -41,4 +41,16 @@ test('fixed native GETs, complete jobs/approval/log/compare and exactly one read
  const f=fixture(),x=await collectFirstEpochReadOnly(finishArgs,f.transport,()=>now);assert.equal(x.canIssue,false);assert.equal(x.chain.B.runId,'10');assert.equal(isCollectedFirstEpochReadOnlyReview(x),true);assert.equal(isCollectedFirstEpochReadOnlyReview({...x}),false);
  assert.equal(f.seen.filter(v=>v[0]==='GET').length,10);assert.equal(f.seen.filter(v=>v[0]==='LOG').length,2);assert.equal(f.seen.filter(v=>v[0]==='READ_ONLY').length,1);
  for(const cause of ['wrongapproval','partialjob','partialcompare','duplicatelog','catalogfalse']){const f=fixture(cause);await assert.rejects(collectFirstEpochReadOnly(finishArgs,f.transport,()=>now));assert.equal(f.seen.filter(v=>v[0]==='READ_ONLY').length,cause==='catalogfalse'?1:0);}
+});
+
+test('preapproval history collector has no database route and cannot masquerade as full live catalog',async()=>{
+ const f=fixture(),{get,getJobLog}=f.transport,x=await collectFirstEpochPriorEvidence(binding,{get,getJobLog},()=>now);
+ assert.equal(x.freshCatalogVerified,false);assert.equal(x.canIssue,false);assert.equal(x.canStart,false);
+ assert(isCollectedFirstEpochPriorEvidence(x));assert(!isCollectedFirstEpochReadOnlyReview(x));assert(!isCollectedFirstEpochPriorEvidence({...x}));
+ assert(Object.isFrozen(x.evidence.B.approvals[0].user));assert.equal(f.seen.filter(v=>v[0]==='READ_ONLY').length,0);
+ assert.equal(f.seen.filter(v=>v[0]==='GET').length,10);assert.equal(f.seen.filter(v=>v[0]==='LOG').length,2);
+ await assert.rejects(collectFirstEpochPriorEvidence(binding,f.transport,()=>now),/HISTORICAL_READ_ONLY_TRANSPORT/);
+ for(const cause of ['wrongapproval','partialjob','partialcompare','duplicatelog']){
+  const a=fixture(cause);await assert.rejects(collectFirstEpochPriorEvidence(binding,{get:a.transport.get,getJobLog:a.transport.getJobLog},()=>now));assert.equal(a.seen.filter(v=>v[0]==='READ_ONLY').length,0);
+ }
 });

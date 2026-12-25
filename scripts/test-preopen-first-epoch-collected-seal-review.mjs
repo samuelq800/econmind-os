@@ -67,3 +67,13 @@ test('collected exact proof, native signed handoff and rollback-only plan seal t
  const o=sealCollectedFirstEpochReview(args,now);assert.equal(o.canIssue,false);assert.equal(o.binding.catalogReceiptSha256,c.firstEpochInstallBinding.catalogReceiptSha256);assert.equal(o.binding.reviewPlanSha256,o.plan.bindingSha256);assert.equal(o.plan.canIssue,false);assert.throws(()=>sealCollectedFirstEpochReview(args,now),/PROVENANCE/);
  const c2=await collectFirstEpochReadOnly(finishArgs,fixture().transport,()=>now),i2=issuer();assert.throws(()=>sealCollectedFirstEpochReview({...i2,collection:c2},now+91000));assert.throws(()=>sealCollectedFirstEpochReview({...i2,collection:c2},now),/PROVENANCE/);
 });
+
+test('virgin collected seal cannot accept a hand-entered time or prior; derives expected checkpoint from actual fresh catalog',async()=>{
+ const c=await collectFirstEpochReadOnly(finishArgs,fixture().transport,()=>now),i=issuer();
+ assert.throws(()=>sealCollectedFirstEpochReview({...i,collection:c,snapshot:{...i.snapshot,observedAt:at(-2000)}},now),/SNAPSHOT_NOT_COLLECTED/);
+ assert.throws(()=>sealCollectedFirstEpochReview({...i,collection:c},now),/PROVENANCE/);
+ const c2=await collectFirstEpochReadOnly(finishArgs,fixture().transport,()=>now),i2=issuer();
+ const {snapshot,...args}=i2;
+ const result=sealCollectedFirstEpochReview({...args,collection:c2},now);
+ assert.equal(result.canIssue,false);assert.equal(result.canStart,false);assert.equal(result.binding.catalogReceiptSha256,c2.firstEpochInstallBinding.catalogReceiptSha256);
+});
