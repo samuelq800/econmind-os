@@ -8,14 +8,14 @@ import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-sea
 import {validateEpochEnvelope} from './preopen-epoch-native-issuer-review.mjs';
 import {measureFirstEpochNativeCheckouts,isMeasuredFirstEpochNativeCheckout,readMeasuredFirstEpochOwnerCandidate} from './preopen-first-epoch-native-checkout-review.mjs';
 import {normalizeExactCompare} from './preopen-first-epoch-native-collector-review.mjs';
-import {sealCollectedFirstEpochReview} from './preopen-first-epoch-collected-seal-review.mjs';
+import {sealCollectedFirstEpochReview,consumeCollectedFirstEpochRollbackSql} from './preopen-first-epoch-collected-seal-review.mjs';
 import {reviewFirstEpochNativePreflight} from './preopen-first-epoch-native-preflight-review.mjs';
 import {collectFirstEpochReadOnly,collectFirstEpochPriorEvidence,isCollectedFirstEpochPriorEvidence} from './preopen-first-epoch-readonly-native-evidence.mjs';
 const R='samuelq800/econmind-os',OS='/repos/'+R,WORLD='/repos/samuelq800/econmind-os-world-simulation',WF='.github/workflows/release-world-v2-schema.yml',RUN=/^[1-9][0-9]{0,15}$/,H=/^[a-f0-9]{64}$/;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const need=(x,c)=>{if(!x)throw Error('FIRST_EPOCH_HTTP_'+c)};
 const exact=(x,ks)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join(',')===ks.slice().sort().join(',');
-const active=new Set(),preflightActive=new Set(),contextBrand=new WeakSet(),sealUsed=new WeakSet(),measuredContextBrand=new WeakMap();
+const active=new Set(),preflightActive=new Set(),contextBrand=new WeakSet(),sealUsed=new WeakSet(),measuredContextBrand=new WeakMap(),measuredSignedSeals=new WeakSet();
 function immutable(x){if(x&&typeof x==='object'){Object.values(x).forEach(immutable);Object.freeze(x)}return x;}
 const headers=token=>({Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token});
 const routeAllowed=route=>typeof route==='string'&&(
@@ -109,7 +109,8 @@ export function sealMeasuredAuthenticatedFirstEpochContext(args,now=Date.now()){
  const source=measuredContextBrand.get(args.nativeContext);measuredContextBrand.delete(args.nativeContext);
  const candidate=readMeasuredFirstEpochOwnerCandidate(source.checkouts,args.envelope?.intent);
  need(candidate===source.candidate&&(args.candidateSql===undefined||args.candidateSql===candidate),'MEASURED_OWNER_CANDIDATE');
- return sealAuthenticatedFirstEpochContext({...args,candidateSql:candidate},now);
+ const seal=sealAuthenticatedFirstEpochContext({...args,candidateSql:candidate},now);
+ measuredSignedSeals.add(seal);return seal;
 }
 
 // Candidate for the future native preflight, deliberately before production
@@ -126,4 +127,11 @@ export async function collectFirstEpochNativePreapprovalReadOnly({envelope,claim
  const prior=await collectFirstEpochPriorEvidence(input.binding,{get,getJobLog:route=>getJobLog(route,context.GITHUB_TOKEN,request)},clock);
  need(isCollectedFirstEpochPriorEvidence(prior)&&prior.freshCatalogVerified===false,'PREFLIGHT_PRIOR_PROVENANCE');
  return reviewFirstEpochNativePreflight({...input,claimed,context,evidence:{run:run.body,osMain:main.body.commit.sha,worldMain:world.body.commit.sha,environment:environment.body,branchPolicies:branchPolicies.body,priorLogin:priorLogin.body,priorLoginApprovals:priorLoginApprovals.body,priorLoginJobs:priorLoginJobs.body,priorLoginCompare:priorLoginCompare.body,priorLoginCompareComplete:!priorLoginCompare.hasNext,priorEvidence:prior.evidence}},clock());
+}
+
+// A measured native seal, not a hand-built review object, may yield the exact
+// original rollback-only SQL once. The read-only adapter never executes SQL.
+export function consumeMeasuredFirstEpochRollbackSql(seal){
+ need(measuredSignedSeals.has(seal),'MEASURED_SIGNED_SEAL_PROVENANCE');
+ measuredSignedSeals.delete(seal);return consumeCollectedFirstEpochRollbackSql(seal);
 }

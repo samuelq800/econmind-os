@@ -42,7 +42,7 @@ import {reviewEpochIntent} from './epoch-issuer-intent-review.mjs';
 import {fixed} from './preopen-ticket-native-review.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {createHandoffChallenge,sealWriterHandoff,hostKeySha256} from './preopen-ticket-encrypted-handoff-review.mjs';
-import {sealCollectedFirstEpochReview} from './preopen-first-epoch-collected-seal-review.mjs';
+import {sealCollectedFirstEpochReview,consumeCollectedFirstEpochRollbackSql} from './preopen-first-epoch-collected-seal-review.mjs';
 const {publicKey,privateKey}=generateKeyPairSync('ed25519'),candidateSql='EXACT SYNTHETIC CANDIDATE';
 function issuer(){
  const intent={purpose:'ISSUE_ONE_PREOPEN_EPOCH_NO_START',worldId:fixed.worldId,registrationRef:'TEST_REG_1',holderId:'TEST_HOLDER_1',osCommit:binding.issuerOsCommit,worldCommit:binding.issuerWorldCommit,imageSha256:h('a'),nodeConfigSha256:h('a'),instanceSha256:h('a'),capacityBindingSha256:h('a'),hostAttestationSha256:h('a'),priorLoginRunId:'1234',priorLoginManifestSha256:h('a'),expiresAt:at(300000),authorityEpoch:'1',authorityUntil:at(3600000),priorRegistrationRef:null,priorAuthoritySha256:null,priorNativeRunId:null,priorFence:null,expectedCandidateSqlSha256:hash(candidateSql),priorUnregisteredAttemptRef:null,priorUnregisteredAttemptSha256:null,priorUnregisteredAttemptRunId:null};
@@ -76,4 +76,13 @@ test('virgin collected seal cannot accept a hand-entered time or prior; derives 
  const {snapshot,...args}=i2;
  const result=sealCollectedFirstEpochReview({...args,collection:c2},now);
  assert.equal(result.canIssue,false);assert.equal(result.canStart,false);assert.equal(result.binding.catalogReceiptSha256,c2.firstEpochInstallBinding.catalogReceiptSha256);
+});
+
+test('only authentic collected seal exposes original rollback-only bytes once',async()=>{
+ const c=await collectFirstEpochReadOnly(finishArgs,fixture().transport,()=>now),i=issuer();
+ const seal=sealCollectedFirstEpochReview({...i,collection:c},now);
+ assert.throws(()=>consumeCollectedFirstEpochRollbackSql({...seal}),/PROVENANCE/);
+ const sql=consumeCollectedFirstEpochRollbackSql(seal);
+ assert.equal(hash(sql),seal.plan.binding.reviewSqlSha256);assert.match(sql,/REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH/);assert.equal(sql.endsWith('rollback;\n'),true);
+ assert.throws(()=>consumeCollectedFirstEpochRollbackSql(seal),/PROVENANCE/);
 });

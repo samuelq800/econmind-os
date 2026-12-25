@@ -4,6 +4,7 @@ on:
     paths:
       - "scripts/epoch-issuer-intent-review.mjs"
       - "scripts/preopen-epoch-*.mjs"
+      - "scripts/preopen-first-epoch-native-issuer.mjs"
       - "scripts/test-preopen-epoch-*.mjs"
       - "scripts/preopen-ticket-native-review.mjs"
       - "scripts/test-preopen-ticket-fixed-batch-review.mjs"
