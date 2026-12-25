@@ -13,7 +13,7 @@ const W = "WORLD_POSTWAR_GCU_OPENING_20261029_V1";
 const P = {
   industry: "814dee6a139bbe1c102e60e35509cf4c0e1da5fdf2746d3be7d9915984ddb867",
   rent: "6ddc350b45b3b56ad515ace9779f3b3e51caa6c92726e1f67352b4f6b227044a",
-  readback: "eb6b51f1542686ce20318e5865a6d58a2f1949705307c581ffc112059dc803cb",
+  readback: "48dc597289e269b162017b4ad0d5e560d2c4a86d62ab3c4b72059e2338245698",
 };
 const literal = (s) => {
   assert.equal(typeof s, "string");
