@@ -167,38 +167,119 @@ await fdb.query(
   [JSON.stringify(rent.receipts), ind.worldId, sha(fs.readFileSync(rentPath))],
 );
 const check = async () => (await fdb.exec(sql))[1].rows[0];
-const {splitCOriginalReadbackReview}=await import('./split-c-registrar-owner-readback-review.mjs');
-const scoped=splitCOriginalReadbackReview(Buffer.from(sql));
-await fdb.exec("CREATE TABLE world_v2.postwar_industry_original_revocation(world_id text);CREATE TABLE world_v2.postwar_beneficial_rent_revocation(world_id text);CREATE ROLE world_v2_industry_source_owner NOLOGIN;CREATE ROLE world_v2_beneficial_rent_source_owner NOLOGIN;GRANT USAGE ON SCHEMA world_v2 TO world_v2_industry_source_owner,world_v2_beneficial_rent_source_owner;");
-for(const [scope,rel,setting] of [
- ['industry','postwar_industry_original','econmind.industry_source_world'],
- ['industry','postwar_industry_deposit_original','econmind.industry_source_world'],
- ['industry','postwar_industry_original_revocation','econmind.industry_source_world'],
- ['beneficial_rent','postwar_beneficial_rent_source','econmind.beneficial_rent_world'],
- ['beneficial_rent','postwar_beneficial_rent_revocation','econmind.beneficial_rent_world']
-]){
- const role='world_v2_'+scope+'_source_owner';
- await fdb.exec("ALTER TABLE world_v2."+rel+" ENABLE ROW LEVEL SECURITY;ALTER TABLE world_v2."+rel+" FORCE ROW LEVEL SECURITY;GRANT SELECT ON world_v2."+rel+" TO "+role+";CREATE POLICY own_world ON world_v2."+rel+" FOR SELECT TO "+role+" USING(current_user='"+role+"' AND world_id=current_setting('"+setting+"',true));");
+const { splitCOriginalReadbackReview } =
+  await import("./split-c-registrar-owner-readback-review.mjs");
+const scoped = splitCOriginalReadbackReview(Buffer.from(sql));
+await fdb.exec(
+  "CREATE TABLE world_v2.postwar_industry_original_revocation(world_id text);CREATE TABLE world_v2.postwar_beneficial_rent_revocation(world_id text);CREATE ROLE world_v2_industry_source_owner NOLOGIN;CREATE ROLE world_v2_beneficial_rent_source_owner NOLOGIN;GRANT USAGE ON SCHEMA world_v2 TO world_v2_industry_source_owner,world_v2_beneficial_rent_source_owner;",
+);
+for (const [scope, rel, setting] of [
+  ["industry", "postwar_industry_original", "econmind.industry_source_world"],
+  [
+    "industry",
+    "postwar_industry_deposit_original",
+    "econmind.industry_source_world",
+  ],
+  [
+    "industry",
+    "postwar_industry_original_revocation",
+    "econmind.industry_source_world",
+  ],
+  [
+    "beneficial_rent",
+    "postwar_beneficial_rent_source",
+    "econmind.beneficial_rent_world",
+  ],
+  [
+    "beneficial_rent",
+    "postwar_beneficial_rent_revocation",
+    "econmind.beneficial_rent_world",
+  ],
+]) {
+  const role = "world_v2_" + scope + "_source_owner";
+  await fdb.exec(
+    "ALTER TABLE world_v2." +
+      rel +
+      " ENABLE ROW LEVEL SECURITY;ALTER TABLE world_v2." +
+      rel +
+      " FORCE ROW LEVEL SECURITY;GRANT SELECT ON world_v2." +
+      rel +
+      " TO " +
+      role +
+      ";CREATE POLICY own_world ON world_v2." +
+      rel +
+      " FOR SELECT TO " +
+      role +
+      " USING(current_user='" +
+      role +
+      "' AND world_id=current_setting('" +
+      setting +
+      "',true));",
+  );
 }
-const runScope=async(scope,role,setting,world)=>{
- await fdb.exec("SET ROLE "+role);
- try {
-  await fdb.query("select set_config($1,$2,false)",[setting,world]);
-  const out=(await fdb.query(scoped[scope].query)).rows[0];
-  return Object.fromEntries(Object.entries(out).map(([k,v])=>[k,k.endsWith('_count')?Number(v):v]))
- }finally{await fdb.exec('RESET ROLE')}
+const runScope = async (scope, role, setting, world) => {
+  await fdb.exec("SET ROLE " + role);
+  try {
+    await fdb.query("select set_config($1,$2,false)", [setting, world]);
+    const out = (await fdb.query(scoped[scope].query)).rows[0];
+    return Object.fromEntries(
+      Object.entries(out).map(([k, v]) => [
+        k,
+        k.endsWith("_count") ? Number(v) : v,
+      ]),
+    );
+  } finally {
+    await fdb.exec("RESET ROLE");
+  }
 };
-const i=await runScope('industry','world_v2_industry_source_owner','econmind.industry_source_world',ind.worldId);
-const r=await runScope('rent','world_v2_beneficial_rent_source_owner','econmind.beneficial_rent_world',ind.worldId);
-assert.deepEqual(i,scoped.industry.expected);assert.deepEqual(r,scoped.rent.expected);
-const wrong=await runScope('industry','world_v2_industry_source_owner','econmind.industry_source_world','WRONG_WORLD');
-assert.equal(wrong.valid_owner_context,false);assert.equal(wrong.facility_count,0);assert.equal(wrong.industry_exact,false);
-await assert.rejects(runScope('rent','world_v2_industry_source_owner','econmind.industry_source_world',ind.worldId),/permission denied/i);
-await fdb.query('INSERT INTO world_v2.postwar_beneficial_rent_revocation VALUES($1)',[ind.worldId]);
-const revoked=await runScope('rent','world_v2_beneficial_rent_source_owner','econmind.beneficial_rent_world',ind.worldId);
-assert.equal(revoked.no_revocations,false);
-await fdb.query('DELETE FROM world_v2.postwar_beneficial_rent_revocation WHERE world_id=$1',[ind.worldId]);
-console.log('SCOPED_RLS_READBACK_5_OF_5_DISPOSABLE_ONLY',i,r);
+const i = await runScope(
+  "industry",
+  "world_v2_industry_source_owner",
+  "econmind.industry_source_world",
+  ind.worldId,
+);
+const r = await runScope(
+  "rent",
+  "world_v2_beneficial_rent_source_owner",
+  "econmind.beneficial_rent_world",
+  ind.worldId,
+);
+assert.deepEqual(i, scoped.industry.expected);
+assert.deepEqual(r, scoped.rent.expected);
+const wrong = await runScope(
+  "industry",
+  "world_v2_industry_source_owner",
+  "econmind.industry_source_world",
+  "WRONG_WORLD",
+);
+assert.equal(wrong.valid_owner_context, false);
+assert.equal(wrong.facility_count, 0);
+assert.equal(wrong.industry_exact, false);
+await assert.rejects(
+  runScope(
+    "rent",
+    "world_v2_industry_source_owner",
+    "econmind.industry_source_world",
+    ind.worldId,
+  ),
+  /permission denied/i,
+);
+await fdb.query(
+  "INSERT INTO world_v2.postwar_beneficial_rent_revocation VALUES($1)",
+  [ind.worldId],
+);
+const revoked = await runScope(
+  "rent",
+  "world_v2_beneficial_rent_source_owner",
+  "econmind.beneficial_rent_world",
+  ind.worldId,
+);
+assert.equal(revoked.no_revocations, false);
+await fdb.query(
+  "DELETE FROM world_v2.postwar_beneficial_rent_revocation WHERE world_id=$1",
+  [ind.worldId],
+);
+console.log("SCOPED_RLS_READBACK_5_OF_5_DISPOSABLE_ONLY", i, r);
 
 const good = await check();
 assert.equal(good.read_only, true);
