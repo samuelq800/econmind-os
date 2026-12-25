@@ -30,3 +30,4 @@ if(mode==='prepare'){
   need(opened.canIssue===false&&opened.canRegister===false&&opened.canStart===false,'AUTHORITY');
   console.log(JSON.stringify({classification:'REAL_GITHUB_ARTIFACT_SEOUL_HANDOFF_REHEARSAL_ONLY',challengeToReadMs:Date.now()-(Date.parse(c.expiresAt)-175000),observationToReadMs:Date.now()-Date.parse(opened.observedAt),remainingMs:Date.parse(c.expiresAt)-Date.now(),signature:true,canIssue:false,canRegister:false,canStart:false}));
 }
+// Second isolated attempt: transfer byte-exact encrypted envelope via a file, not terminal copy.
