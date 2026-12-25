@@ -88,3 +88,27 @@ test('virgin first issuance requires independently collected ordered install evi
  const bad=structuredClone(good);bad.firstEpochInstallEvidence.C.job.steps[1].conclusion='skipped';assert.throws(()=>verify(bad));
  const stale=structuredClone(good);stale.firstEpochInstallEvidence.catalog.observedAt=at(-91000);assert.throws(()=>verify(stale));
 });
+
+// Separate native writer compiler uses the exact reviewed transaction and never
+// grants authority to the review fixture. No HTTP or credentials are used.
+import {compileVirginEpochTransaction,issueVirginEpochOnce} from './preopen-first-epoch-native-issuer.mjs';
+import {consumeMeasuredFirstEpochRollbackSql} from './preopen-first-epoch-protected-readonly-http.mjs';
+test('native virgin compiler preserves every locked guard and exact readback; review stays rollback-only',()=>{
+ const e=envelope(),rendered=render(e),proof={classification:'PROTECTED_RUN_SIGNED_HANDOFF_REVIEW_ONLY',challengeSha256:h,protection:h,rendered,canIssue:false,canRegister:false,canStart:false};
+ const plan=sealEpochExecutionReview(proof,'1235'),bound=compileVirginEpochTransaction(plan,rendered.sql,'1235');
+ assert.equal(bound.transactionSha256,hash(bound.transaction));
+ assert.equal(bound.readback,plan.readback);
+ assert.equal(rendered.sql.endsWith('rollback;\n'),true);
+ const marker="do $review$ begin raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH'; end $review$;";
+ const expected=rendered.sql.replace(marker,'-- measured signed native intent and protected approval verified by executor').replace('\nrollback;\n','\ncommit;\n');
+ assert.equal(bound.transaction,expected);
+ assert.throws(()=>compileVirginEpochTransaction(plan,rendered.sql,'1236'));
+ assert.throws(()=>compileVirginEpochTransaction(plan,rendered.sql.replace('rollback;','commit;'),'1235'));
+ assert.throws(()=>compileVirginEpochTransaction({...plan,canIssue:true},rendered.sql,'1235'));
+ assert.throws(()=>compileVirginEpochTransaction({...plan,readback:{...plan.readback,read_only:false}},rendered.sql,'1235'));
+ assert.throws(()=>consumeMeasuredFirstEpochRollbackSql({plan}),/PROVENANCE/);
+});
+test('direct issuer call outside actual protected native environment is denied before network',async()=>{
+ if(process.env.GITHUB_JOB==='season1-native-epoch-protected')throw Error('source tests must never run in writer job');
+ await assert.rejects(issueVirginEpochOnce({envelope:envelope(),claimed:'a'.repeat(64)}),/PROTECTED_VIRGIN_CONTEXT/);
+});

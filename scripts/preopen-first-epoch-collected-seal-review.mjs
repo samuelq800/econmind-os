@@ -11,6 +11,7 @@ const canonical=x=>JSON.stringify(x,(_k,v)=>v&&Object.getPrototypeOf(v)===Object
 const need=(x,c)=>{if(!x)throw Error('FIRST_EPOCH_COLLECTED_SEAL_'+c)};
 const H=/^[a-f0-9]{64}$/;
 const used=new WeakSet();
+const collectedRollbackSql=new WeakMap();
 export function sealCollectedFirstEpochReview({collection,envelope,claimed,context,currentEvidence,handoff,snapshot,candidateSql,consumed},now=Date.now()){
  need(isCollectedFirstEpochReadOnlyReview(collection)&&!used.has(collection)&&collection.canIssue===false&&collection.canStart===false,'PROVENANCE');
  need(envelope?.intent?.authorityEpoch==='1'&&envelope.intent.priorUnregisteredAttemptRef===null,'VIRGIN_EPOCH_ONLY');
@@ -33,5 +34,13 @@ export function sealCollectedFirstEpochReview({collection,envelope,claimed,conte
  need(signed.firstEpochInstallChain&&canonical(signed.firstEpochInstallChain)===canonical(collection.chain),'CHAIN_DRIFT');
  const plan=sealEpochExecutionReview(signed,context.runId);
  const binding=Object.freeze({intentSha256:claimed,runId:context.runId,installChainSha256:sha(canonical(collection.chain)),catalogQuerySha256:collection.catalogQuerySha256,catalogReceiptSha256:b.catalogReceiptSha256,reviewPlanSha256:plan.bindingSha256,challengeSha256:signed.challengeSha256});
- return Object.freeze({classification:'FIRST_EPOCH_COLLECTED_SIGNED_SEAL_REVIEW_ONLY',binding,bindingSha256:sha(canonical(binding)),plan,canIssue:false,canRegister:false,canStart:false});
+ const result=Object.freeze({classification:'FIRST_EPOCH_COLLECTED_SIGNED_SEAL_REVIEW_ONLY',binding,bindingSha256:sha(canonical(binding)),plan,canIssue:false,canRegister:false,canStart:false});
+ collectedRollbackSql.set(result,signed.rendered.sql);return result;
+}
+
+// Extraction is still a rollback-only review; it grants no authority. One use.
+export function consumeCollectedFirstEpochRollbackSql(seal){
+ need(collectedRollbackSql.has(seal),'ROLLBACK_SQL_PROVENANCE');
+ const sql=collectedRollbackSql.get(seal);collectedRollbackSql.delete(seal);
+ need(sha(sql)===seal.plan.binding.reviewSqlSha256,'ROLLBACK_SQL_DIGEST');return sql;
 }
