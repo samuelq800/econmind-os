@@ -1,11 +1,12 @@
 /** Render the exact source-registration transaction for review only.
  * It never creates, grants, or changes a role. A separately approved existing
  * publisher session is required. The abort sentinel and ROLLBACK are permanent
- * in this source renderer. No DB connection or production execution. */
+ * in this source renderer. Owner-scoped exact readback requires existing approved owner role. No DB connection or production execution. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import {splitCOriginalReadbackReview} from "./split-c-registrar-owner-readback-review.mjs";
 import { prepareNativeRegistrarParameters } from "./c-native-registrar-parameter-plan.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
 const W = "WORLD_POSTWAR_GCU_OPENING_20261029_V1";
@@ -40,11 +41,9 @@ export function renderRegistrarTransactionReview(
   assert.ok(
     read.startsWith("BEGIN READ ONLY;\n") && read.endsWith(";\nROLLBACK;\n"),
   );
-  const body = read.slice(
-    "BEGIN READ ONLY;\n".length,
-    -";\nROLLBACK;\n".length,
-  );
-  assert.ok(body.startsWith("WITH expected_f") && !body.includes(";"));
+  const scoped=splitCOriginalReadbackReview(readbackBytes);
+  const body=scoped[scope].query;
+  assert.ok(body.startsWith("WITH expected_")&&!body.includes(";"));
   const ig = i.reviewSteps.find((x) => x.id === "review-only-native-txn").query,
     rg = r.reviewQueries.lockedGate;
   assert.equal(ig, rg);
@@ -83,9 +82,14 @@ export function renderRegistrarTransactionReview(
   }
   const criteria =
     scope === "industry"
-      ? "x.facility_count=238 AND x.deposit_count=140 AND x.industry_exact AND x.deposit_exact"
-      : "x.rent_count=70 AND x.rent_exact";
+      ? "x.valid_owner_context AND x.facility_count=238 AND x.deposit_count=140 AND x.industry_exact AND x.deposit_exact AND x.no_revocations"
+      : "x.valid_owner_context AND x.rent_count=70 AND x.rent_exact AND x.no_revocations";
   const post = `DO $post$ DECLARE x record; BEGIN SELECT * INTO STRICT x FROM (${body}) proof; IF (${criteria}) IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'C_REGISTRAR_ORIGINAL_READBACK_MISMATCH'; END IF; END $post$;`;
+  const emptyCriteria=scope==="industry"?"x.valid_owner_context AND x.facility_count=0 AND x.deposit_count=0 AND x.no_revocations":"x.valid_owner_context AND x.rent_count=0 AND x.no_revocations";
+  const empty=`DO $empty$ DECLARE x record; BEGIN SELECT * INTO STRICT x FROM (${body}) proof; IF (${emptyCriteria}) IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'C_REGISTRAR_EXISTING_ORIGINAL_OR_INVALID_OWNER_CONTEXT'; END IF; END $empty$;`;
+  const ownerRole=`SET LOCAL ROLE world_v2_${role}_source_owner;`;
+  const ownerWorld=`SELECT set_config('econmind.${scope==="industry"?"industry_source_world":"beneficial_rent_world"}',${literal(W)},true);`;
+
   const sql = [
     "BEGIN ISOLATION LEVEL SERIALIZABLE;",
     stop,
@@ -93,13 +97,20 @@ export function renderRegistrarTransactionReview(
     before,
     `SELECT world_id FROM world_v2.world_head WHERE world_id=${literal(W)} AND world_version=0 AND event_sequence=0 FOR UPDATE;`,
     gates,
+    ownerRole,ownerWorld,empty,"RESET ROLE;",
+    gates,
     `SET LOCAL ROLE world_v2_${role}_source_publisher;`,
     roleGuard(role),
     action,
     "RESET ROLE;",
     gates,
-    after,
+    // Already-authorized owner scope only; without SET permission this fails.
+    `SET LOCAL ROLE world_v2_${role}_source_owner;`,
+    `SELECT set_config('econmind.${scope==="industry"?"industry_source_world":"beneficial_rent_world"}',${literal(W)},true);`,
     post,
+    "RESET ROLE;",
+    gates,
+    after,
     "ROLLBACK;",
     "",
   ].join("\n");
