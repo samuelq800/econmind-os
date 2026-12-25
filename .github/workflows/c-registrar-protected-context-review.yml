@@ -1,0 +1,22 @@
+name: C registrar protected context source review
+on:
+  pull_request:
+    paths:
+      - scripts/c-registrar-protected-context-review.mjs
+      - scripts/test-c-registrar-protected-context-review.mjs
+      - .github/workflows/c-registrar-protected-context-review.yml
+permissions:
+  contents: read
+jobs:
+  context-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Synthetic authenticated context regression only (no credentials or DB)
+        run: node --test scripts/test-c-registrar-protected-context-review.mjs
