@@ -1,0 +1,30 @@
+name: Isolated PREOPEN handoff transport rehearsal
+on:
+  push:
+    branches: [dot/preopen-handoff-rehearsal-20261225]
+    paths:
+      - .github/workflows/preopen-handoff-transport-rehearsal.yml
+      - scripts/preopen-handoff-transport-rehearsal.mjs
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare isolated public challenge
+        run: node scripts/preopen-handoff-transport-rehearsal.mjs prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-epoch-rehearsal-challenge-${{ github.run_id }}
+          path: ${{ runner.temp }}/virgin-handoff-rehearsal/challenge.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Verify actual encrypted rehearsal receipt without production access
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/preopen-handoff-transport-rehearsal.mjs verify
+      - if: always()
+        run: rm -f "${{ runner.temp }}/virgin-handoff-rehearsal/recipient.pem"
