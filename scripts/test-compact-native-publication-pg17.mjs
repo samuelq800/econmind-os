@@ -71,7 +71,7 @@ INSERT INTO world_v2.runtime_opening_admission VALUES ('ADMISSION_AF850F6576EE68
 `;
 const scopedReviewPath=process.env.C_SCOPED_READBACK_REVIEW_JSON;
 const scopedReadback=scopedReviewPath?JSON.parse(readFileSync(scopedReviewPath,"utf8"))["industry"]:null;
-if(scopedReadback){assert.equal(createHash("sha256").update(scopedReadback.query).digest("hex"),"98aa2e637f2e668c560b0133b12fd39ad70f21fbdf21256cbdbae716a21952ee");}
+if(scopedReadback){assert.equal(createHash("sha256").update(scopedReadback.query).digest("hex"),"6ec228bd81d3741d8948eef6d5117b50e0fbfc8c816e067675c9f19b1046021e");}
 const append = `
   await db.exec(${JSON.stringify(setup)});
   await db.exec(readFileSync(${JSON.stringify(canon)},'utf8'));
