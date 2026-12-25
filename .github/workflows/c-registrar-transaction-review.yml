@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - scripts/c-registrar-transaction-review.mjs
+      - scripts/split-c-registrar-owner-readback-review.mjs
       - scripts/derive-c-registrar-exact-readback-review.mjs
       - .github/workflows/c-registrar-transaction-review.yml
 permissions:
@@ -48,8 +49,8 @@ jobs:
           module="$d/pglite/node_modules/@electric-sql/pglite/dist/index.js"
           node scripts/derive-c-registrar-exact-readback-review.mjs "$d/registrar.json" "$d/compact.json" "$d/rent-bundle.json" "$module" "$d/readback.sql"
           node scripts/c-registrar-transaction-review.mjs "$d/registrar.json" "$d/rent-bundle.json" "$d/industry-route.json" "$d/rent-route.json" "$d/readback.sql" "$d/txn-review"
-          echo "93dbc23122e2b412c4891d437395c780f0069f675fedaa067248a32645bcf7ed  $d/txn-review-industry.sql" | sha256sum -c
-          echo "8f667fd3cb1e85e42fa86acebbedf2725fd3c3dfec372ea086a773459f93e0e3  $d/txn-review-rent.sql" | sha256sum -c
+          echo "e08a2f77ae178ac3818408572c4c7c3505e1df1b1c1af2dc482663eddd6c14d4  $d/txn-review-industry.sql" | sha256sum -c
+          echo "76648676c4338e16686cac66a4cdd2a54ba39b85927ba3b9e164c505d1cf9617  $d/txn-review-rent.sql" | sha256sum -c
           MODULE="$module" DIR="$d" node --input-type=module - <<'EOF'
           import {pathToFileURL} from 'node:url';
           import fs from 'node:fs';
