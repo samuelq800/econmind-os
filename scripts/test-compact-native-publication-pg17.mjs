@@ -69,6 +69,9 @@ INSERT INTO world_v2.opening_seed VALUES ('WORLD_POSTWAR_GCU_OPENING_20261029_V1
 INSERT INTO world_v2.opening_seed_payload_manifest VALUES ('WORLD_POSTWAR_GCU_OPENING_20261029_V1','fda043f64940ef8429ac98cc04c5f803fa5e93b84475509e43e8311cf06493f4','sha256:cd6cd0825fd8b15c13dab28f030e2df24b804d5675e132ff77715a20ec67056a',51081383307,'4577973b3cfcaf9b1337a0ff935418d4aaaffbc07707fab71356d40a235c7a0f','175fb405e6c05953dae9859b301db8efa047a179c2660cf005ab5f0a984c05bd',60,125315740);
 INSERT INTO world_v2.runtime_opening_admission VALUES ('ADMISSION_AF850F6576EE68BB0621AB0F40F9C515EA5B88F0B4E28E968E7571EAF3667D7F','WORLD_POSTWAR_GCU_OPENING_20261029_V1','SEED_POSTWAR_GCU_OPENING_20261029_V1','sha256:cd6cd0825fd8b15c13dab28f030e2df24b804d5675e132ff77715a20ec67056a','model','replay','2026-01-01T00:01Z','DUAL_ADMIN_NATIVE');
 `;
+const scopedReviewPath=process.env.C_SCOPED_READBACK_REVIEW_JSON;
+const scopedReadback=scopedReviewPath?JSON.parse(readFileSync(scopedReviewPath,"utf8"))["industry"]:null;
+if(scopedReadback){assert.equal(createHash("sha256").update(scopedReadback.query).digest("hex"),"98aa2e637f2e668c560b0133b12fd39ad70f21fbdf21256cbdbae716a21952ee");}
 const append = `
   await db.exec(${JSON.stringify(setup)});
   await db.exec(readFileSync(${JSON.stringify(canon)},'utf8'));
@@ -129,6 +132,15 @@ const append = `
   assert.equal(expectedDeposits.size,0);
 
   assert.equal(facilities,238);assert.deepEqual(rows.rows[0],{rows:238,countries:70,unique_ids:238,hashes:true});assert.equal(pairs.rows[0].rows,140);
+  if (${JSON.stringify(Boolean(scopedReviewPath))}) {
+    const scoped=${JSON.stringify(scopedReadback)};
+    assert.equal(createHash('sha256').update(scoped.query).digest('hex'),scoped.sha256);
+    const result=(await db.query(scoped.query)).rows[0];
+    const got=Object.fromEntries(Object.entries(result).map(([k,v])=>[k,k.endsWith('_count')?Number(v):v]));
+    assert.deepEqual(got,scoped.expected);
+    console.log('C_EXACT_NATIVE_INDUSTRY_SCOPED_OWNER_READBACK_PASS',JSON.stringify(got));
+  }
+
   await db.exec("RESET ROLE;REVOKE world_v2_industry_source_owner FROM postgres GRANTED BY postgres;COMMIT;");
   assert.equal((await db.query("select to_regclass('pg_temp.industry_registrar_input') as relation")).rows[0].relation,null);
   assert.deepEqual(await fxGraph(),installed);
@@ -216,6 +228,7 @@ try {
     /REAL_70_COUNTRY_238_FACILITY_140_DEPOSIT_COMPACT_PG17_PASS/,
   );
   assert.match(out,/ACTUAL_70_COUNTRY_INDUSTRY_REGISTRAR_DISPOSABLE_PASS/);
+  if (scopedReviewPath) assert.match(out,/C_EXACT_NATIVE_INDUSTRY_SCOPED_OWNER_READBACK_PASS/);
   assert.match(out,/ACTUAL_FIRST_DAY_21_SOURCES_DISPOSABLE_PASS/);
   console.log(out);
 } finally {
