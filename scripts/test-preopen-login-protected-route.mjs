@@ -83,6 +83,21 @@ assert.equal(
   H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+// #312: only the exact separately protected first-epoch route may be added.
+// Restore the previous workflow before running all historical route assertions.
+const firstMarker = "  # Explicit, independently reviewed first V2 permit; never launches the season.\n";
+const firstEnd = "  season1-native-epoch-install-preflight:\n";
+assert.equal(actual.split(firstMarker).length,2);
+assert.equal(actual.split(firstEnd).length,2);
+const firstStart=actual.indexOf(firstMarker),firstLimit=actual.indexOf(firstEnd,firstStart);
+assert.ok(firstStart>0&&firstLimit>firstStart);
+assert.equal(H(actual.slice(firstStart,firstLimit)),"79fb2dba74bcafdc4758ce41d280e030c7b8df112e644920b5b93396fdc37b26");
+actual=actual.slice(0,firstStart)+actual.slice(firstLimit);
+const firstLead="inputs.confirmation == 'ISSUE_ONE_PREOPEN_EPOCH_NO_START' && format('Season 1 native PREOPEN epoch issuance {0}', inputs.season1_manifest_sha256) || ";
+const firstHelp="ISSUE_ONE_PREOPEN_EPOCH_NO_START, RELEASE_WORLD_V2";
+assert.equal(actual.split(firstLead).length,2);
+assert.equal(actual.split(firstHelp).length,2);
+actual=actual.replace(firstLead,"").replace(firstHelp,"RELEASE_WORLD_V2");
 // #298: strip only the pinned C installation addition before historical checks.
 const cMarker = "\n  season1-native-continuous-foundation-preflight:\n";
 const cEnd = "\n  season1-native-epoch-install-preflight:\n";
