@@ -173,7 +173,8 @@ for(const r of rr){const original=originals.get(r.country_id);assert.ok(original
 assert.equal(originals.size,0);assert.equal(leases,244);assert.equal(groups,488);assert.equal(subaccounts,488);
   if (${JSON.stringify(Boolean(scopedReviewPath))}) {
     const scoped=${JSON.stringify(scopedReadback)};
-    assert.equal(createHash('sha256').update(scoped.query).digest('hex'),scoped.sha256);
+    const {createHash:scopedCreateHash}=await import('node:crypto');
+    assert.equal(scopedCreateHash('sha256').update(scoped.query).digest('hex'),scoped.sha256);
     const result=(await db.query(scoped.query)).rows[0];
     const got=Object.fromEntries(Object.entries(result).map(([k,v])=>[k,k.endsWith('_count')?Number(v):v]));
     assert.deepEqual(got,scoped.expected);
