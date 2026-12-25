@@ -88,7 +88,45 @@ const hashes = async (rows, exp) => {
   );
   return r.rows;
 };
-const fac = await hashes(expected, "v->'value'");
+// Preserve the exact original JSON numeric lexical representation. JS parse/stringify
+// normalizes 0.000 to 0; jsonb equality is unchanged but jsonb::text digest differs.
+const rawIndustry = (
+  await db.query(
+    `
+WITH source AS (SELECT $1::jsonb AS o),
+caps AS (SELECT v->>'country_id' AS country,(v->>'capsule_text')::jsonb c FROM jsonb_array_elements($2::jsonb) v),
+input AS (SELECT country,c,m FROM caps CROSS JOIN LATERAL jsonb_array_elements(c->'facilityMappings') m),
+v AS (SELECT i.country,m->>'facilityId' AS id,
+ jsonb_build_array(
+ f,recipe,plans,technology,license,(o->>'commodity-catalog')::jsonb,
+ m->>'normalizedRegionId',c->'roster'->>'operator',c->'roster'->>'bank',
+ 'PINNED_SOURCE_ORIGINALS_NOT_OPERATION_APPROVAL') AS body
+ FROM input i CROSS JOIN source
+ CROSS JOIN LATERAL (SELECT x f FROM jsonb_array_elements((o->>'facilities')::jsonb) x WHERE x->>'id'=m->>'facilityId') a
+ CROSS JOIN LATERAL (SELECT x recipe FROM jsonb_array_elements((o->>'recipes')::jsonb) x WHERE x->>'id'=m->>'recipeId') b
+ CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(x ORDER BY ord),'[]') plans FROM jsonb_array_elements((o->>'production-plans')::jsonb) WITH ORDINALITY z(x,ord) WHERE x->>'countryId'=c->>'sourceCountryId' AND x->>'commodityId'=m->>'commodityId') p
+ CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(x ORDER BY ord),'[]') technology FROM jsonb_array_elements((o->>'technology-proposals')::jsonb) WITH ORDINALITY z(x,ord) WHERE x->>'countryId'=c->>'sourceCountryId' AND x->>'scope'=m->>'commodityId') t
+ CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(x ORDER BY ord),'[]') license FROM jsonb_array_elements((o->>'license-proposals')::jsonb) WITH ORDINALITY z(x,ord) WHERE x->>'countryId'=c->>'sourceCountryId' AND x->>'id'=f->>'licenseIdProposal') l
+)
+SELECT country,id,encode(sha256(convert_to(body::text,'UTF8')),'hex') digest,
+ jsonb_build_object('sourceFacility',body->0,'recipe',body->1,'productionPlans',body->2,'technologyProposals',body->3,'licenseProposals',body->4,'commodityCatalog',body->5,'locationId',body->6,'operatorId',body->7,'bankId',body->8,'dataNature',body->9)::text document_text
+FROM v ORDER BY country COLLATE "C",id COLLATE "C"
+`,
+    [JSON.stringify(ind.originals), JSON.stringify(comp.rows)],
+  )
+).rows;
+assert.equal(rawIndustry.length, 238);
+const priorFac = await hashes(expected, "v->'value'");
+const oldById = new Map(priorFac.map((x) => [x.id, x.digest]));
+assert.ok(
+  rawIndustry.some((x) => oldById.get(x.id) !== x.digest),
+  "RAW_LEXICAL_PRECISION_MUST_BE_PRESERVED",
+);
+const fac = rawIndustry.map(({ country, id, digest }) => ({
+  country,
+  id,
+  digest,
+}));
 const dep = await hashes(
   deposits,
   "jsonb_build_array(v->'value'->'asset',v->'value'->'liability',(v->'value'->>'amount')::numeric)",
@@ -133,7 +171,7 @@ ROLLBACK;
 `;
 assert.equal(
   sha(sql),
-  "eb6b51f1542686ce20318e5865a6d58a2f1949705307c581ffc112059dc803cb",
+  "48dc597289e269b162017b4ad0d5e560d2c4a86d62ab3c4b72059e2338245698",
 );
 fs.writeFileSync(outPath, sql, { flag: "wx" });
 console.log({
@@ -148,12 +186,12 @@ const fdb = new PGlite();
 await fdb.exec(
   `CREATE SCHEMA world_v2; CREATE TABLE world_v2.postwar_industry_original(world_id text,country_id text,facility_id text,document_text text,document_sha256 text); CREATE TABLE world_v2.postwar_industry_deposit_original(world_id text,country_id text,kind text,asset_account jsonb,liability_account jsonb,opening_amount numeric); CREATE TABLE world_v2.postwar_beneficial_rent_source(world_id text,country_id text,receipt_fingerprint text,receipt_bytes text,bundle_sha256 text);`,
 );
-const docs = expected.map((x) => {
-  const text = JSON.stringify(
-    Object.fromEntries(fields.map((k, j) => [k, x.value[j]])),
-  );
-  return { ...x, text, hash: sha(text) };
-});
+const docs = rawIndustry.map((x) => ({
+  country: x.country,
+  id: x.id,
+  text: x.document_text,
+  hash: sha(x.document_text),
+}));
 await fdb.query(
   "INSERT INTO world_v2.postwar_industry_original SELECT $2,v->>'country',v->>'id',v->>'text',v->>'hash' FROM jsonb_array_elements($1::jsonb) v",
   [JSON.stringify(docs), ind.worldId],
