@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - scripts/c-registrar-transaction-review.mjs
+      - scripts/split-c-registrar-owner-readback-review.mjs
       - scripts/derive-c-registrar-exact-readback-review.mjs
       - .github/workflows/c-registrar-transaction-review.yml
 permissions:
@@ -10,7 +11,7 @@ permissions:
 jobs:
   isolated-source-review:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,8 +49,8 @@ jobs:
           module="$d/pglite/node_modules/@electric-sql/pglite/dist/index.js"
           node scripts/derive-c-registrar-exact-readback-review.mjs "$d/registrar.json" "$d/compact.json" "$d/rent-bundle.json" "$module" "$d/readback.sql"
           node scripts/c-registrar-transaction-review.mjs "$d/registrar.json" "$d/rent-bundle.json" "$d/industry-route.json" "$d/rent-route.json" "$d/readback.sql" "$d/txn-review"
-          echo "93dbc23122e2b412c4891d437395c780f0069f675fedaa067248a32645bcf7ed  $d/txn-review-industry.sql" | sha256sum -c
-          echo "8f667fd3cb1e85e42fa86acebbedf2725fd3c3dfec372ea086a773459f93e0e3  $d/txn-review-rent.sql" | sha256sum -c
+          echo "0b1679f75747ba3c96fa9a13a3533014e357fefc77e3f424798eaac92c649518  $d/txn-review-industry.sql" | sha256sum -c
+          echo "76648676c4338e16686cac66a4cdd2a54ba39b85927ba3b9e164c505d1cf9617  $d/txn-review-rent.sql" | sha256sum -c
           MODULE="$module" DIR="$d" node --input-type=module - <<'EOF'
           import {pathToFileURL} from 'node:url';
           import fs from 'node:fs';
@@ -64,3 +65,49 @@ jobs:
           }
           await db.close(); console.log('DIRECT_REVIEW_EXECUTION_REJECTED_BOTH_2_OF_2');
           EOF
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: 0980c86329d74878d0f241834d2634dcc9ea70ef
+          path: world-compact-fixture
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: samuelq800/econmind-os-world-simulation
+          ref: d128a8758885c2d6c2a8eb5ea9a1c5952be240b1
+          path: world-rent-schema-review
+          persist-credentials: false
+      - name: Exact scoped readback after original registrar in isolated native PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/c-source-pair"
+          node scripts/split-c-registrar-owner-readback-review.mjs "$d/readback.sql" "$d/scoped-readback.json"
+          echo "9b959e274d4481633370408541f1d19a452af76c882fb5153327eeba016df0b4  $d/scoped-readback.json" | sha256sum -c
+          curl --fail --silent --show-error --location --retry 2 'https://github.com/samuelq800/econmind-os-world-simulation/releases/download/archive-season1-opening-20261204/EconMind-World-Season1-490-Production-Import.zip' -o "$d/actual490.zip"
+          echo "8487d82da2ac02099e6e4c7d639bb9bce2d8e1d42b61a96afdd1dd3764aaefed  $d/actual490.zip" | sha256sum -c
+          unzip -p "$d/actual490.zip" season1-production-simulation.jsonl > "$d/actual490.jsonl"
+          echo "8c2e002caeab7a59c866e653f29be039bbbd78e2b6f9911658db82c9c39c86ee  $d/actual490.jsonl" | sha256sum -c
+          curl --fail --silent --show-error --location --retry 2 'https://raw.githubusercontent.com/samuelq800/econmind-os-world-simulation/b414160a647017bccbabf6d417d0c305b3547d86/database/proposals/continuous-owner/continuous-beneficial-rent-due-original-review.sql' -o "$d/rent-due-original.sql"
+          echo "a856efdb0b7fa0f7d709b6de80df4fa67e1247c4ec03551fd600ecb7297410fb  $d/rent-due-original.sql" | sha256sum -c
+          npm install --prefix "$d/native-deps" --no-save --ignore-scripts pg@8.16.3 @electric-sql/pglite@0.5.8
+          ln -s "$d/native-deps/node_modules" world-rent-schema-review/node_modules
+          export C_SCOPED_READBACK_REVIEW_JSON="$d/scoped-readback.json"
+          c="c-scoped-industry-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker stop "$c" >/dev/null 2>&1 || true' EXIT
+          docker run --rm -d --name "$c" --network host -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=disposable-industry-compact-fixture-password -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 -c cluster_name=econmind_industry_compact_disposable_fixture -c listen_addresses=127.0.0.1 -p 55489
+          for i in $(seq 1 60); do
+            if docker exec "$c" pg_isready -h 127.0.0.1 -p 55489 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          ECONMIND_COMPACT_PG17_TEST=1 FIXTURE_PORT=55489 node scripts/test-compact-native-publication-pg17.mjs world-compact-fixture "$d/compact.json" "$d/actual490.jsonl" "$d/native-deps/node_modules/pg/lib/index.js" "$d/registrar.json" "$d/domestic.json" "$d/scope.json"
+          docker stop "$c" >/dev/null
+          c="c-scoped-rent-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --rm -d --name "$c" --network host -e POSTGRES_USER=supabase_admin -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=disposable-rent-fresh-fixture-password -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust' postgres:17 -c cluster_name=econmind_rent_fresh_disposable_fixture -c listen_addresses=127.0.0.1 -p 55488
+          for i in $(seq 1 60); do
+            if docker exec "$c" pg_isready -h 127.0.0.1 -p 55488 -U supabase_admin; then break; fi
+            sleep 1
+          done
+          ECONMIND_RENT_EXISTING_HELPERS_FIXTURE=1 ECONMIND_RENT_FRESH_PG17_TEST=1 FIXTURE_PORT=55488 node scripts/test-rent-compact-publication-pg17.mjs world-rent-schema-review "$d/actual490.jsonl" "$d/rent-manifest.json" "$d/rent-bundle.json" "$d/rent-due-original.sql"
+          docker stop "$c" >/dev/null
