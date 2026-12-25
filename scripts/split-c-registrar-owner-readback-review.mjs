@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const sha = (x) => createHash("sha256").update(x).digest("hex");
 const sourceSha =
-  "eb6b51f1542686ce20318e5865a6d58a2f1949705307c581ffc112059dc803cb";
+  "48dc597289e269b162017b4ad0d5e560d2c4a86d62ab3c4b72059e2338245698";
 const world = "WORLD_POSTWAR_GCU_OPENING_20261029_V1";
 export function splitCOriginalReadbackReview(bytes) {
   assert.equal(sha(bytes), sourceSha, "EXACT_COMBINED_SOURCE_PROOF");
