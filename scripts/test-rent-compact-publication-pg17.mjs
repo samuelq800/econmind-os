@@ -10,7 +10,8 @@ import { pathToFileURL } from "node:url";
 import { renderRentNativeReview } from "./rent-native-protected-review.mjs";
 import { renderRentCompactPublicationReview } from "./rent-compact-publication-review.mjs";
 const H = (x) => createHash("sha256").update(x).digest("hex");
-const [rootArg, rowsPath, manifestPath, bundlePath, dueSqlPath] = process.argv.slice(2);
+const [rootArg, rowsPath, manifestPath, bundlePath, dueSqlPath] =
+  process.argv.slice(2);
 assert.ok(!process.env.SUPABASE_ACCESS_TOKEN);
 const root = realpathSync(rootArg),
   dir = path.join(root, "database/proposals");
@@ -142,6 +143,46 @@ console.log('RENT_COMPACT_PUBLICATION_70_SCOPE_DISPOSABLE_PASS',JSON.stringify(p
 const rbundle=${JSON.stringify(bundle)}, bsha='2bb1999d9c2f67277d0252237887a73227fc60909d2883d2eb642e6811c7bf02';
 const regQ='select world_v2.register_postwar_beneficial_rent_source($1,$2,$3) as n';
 const args=['${w}',rbundle,bsha];
+let preExistingHelpersRead;
+if (${process.env.ECONMIND_RENT_EXISTING_HELPERS_FIXTURE === "1"}) {
+await db.exec('GRANT EXECUTE ON FUNCTION world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer),world_v2.beneficial_rent_compact_canonical_json(jsonb) TO world_v2_beneficial_rent_source_owner;');
+const grantGraph="SELECT roleid::regrole::text AS role,member::regrole::text AS member,grantor::regrole::text AS grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid IN ('world_v2_beneficial_rent_source_owner'::regrole,'world_v2_beneficial_rent_source_publisher'::regrole,'world_v2_beneficial_rent_source_reader'::regrole) OR member IN ('world_v2_beneficial_rent_source_owner'::regrole,'world_v2_beneficial_rent_source_publisher'::regrole,'world_v2_beneficial_rent_source_reader'::regrole) ORDER BY roleid,member,grantor";
+const graphBefore=(await db.query(grantGraph)).rows;
+const roleShape="SELECT oid,rolname,rolcanlogin,rolinherit,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_roles WHERE rolname IN ('world_v2_beneficial_rent_source_owner','world_v2_beneficial_rent_source_publisher','world_v2_beneficial_rent_source_reader') ORDER BY oid";
+const roleBefore=(await db.query(roleShape)).rows;assert.equal(roleBefore.length,3);assert.ok(roleBefore.every(x=>!x.rolcanlogin&&!x.rolsuper&&!x.rolcreaterole&&!x.rolcreatedb&&!x.rolreplication&&!x.rolbypassrls));
+preExistingHelpersRead=(await db.query(${JSON.stringify(publication.readback)})).rows; assert.equal(preExistingHelpersRead.length,1); assert.equal(preExistingHelpersRead[0].exact_compact,true); assert.equal(preExistingHelpersRead[0].original_private_acl,true); assert.equal(preExistingHelpersRead[0].exact_source,true); assert.equal(preExistingHelpersRead[0].h0_no_start,true);
+const ownerHelpers="SELECT has_function_privilege('world_v2_beneficial_rent_source_owner','world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer)','EXECUTE') AND has_function_privilege('world_v2_beneficial_rent_source_owner','world_v2.beneficial_rent_compact_canonical_json(jsonb)','EXECUTE') AS owner_ok";
+const helperAcl="SELECT p.oid::regprocedure::text AS routine,p.proowner::regrole::text AS owner,COALESCE(array_agg(acl.grantee::text||':'||acl.grantor::text||':'||acl.privilege_type||':'||acl.is_grantable::text ORDER BY acl.grantee,acl.grantor,acl.privilege_type) FILTER(WHERE acl.privilege_type IS NOT NULL),ARRAY[]::text[]) AS grants,bool_or(acl.grantee=0) AS public_exec,bool_or(acl.grantee='world_v2_beneficial_rent_source_publisher'::regrole OR acl.grantee='world_v2_beneficial_rent_source_reader'::regrole) AS other_source_exec FROM pg_proc p CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl WHERE p.oid IN ('world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer)'::regprocedure,'world_v2.beneficial_rent_compact_canonical_json(jsonb)'::regprocedure) GROUP BY p.oid,p.proowner ORDER BY p.oid";
+const aclBefore=(await db.query(helperAcl)).rows;assert.equal(aclBefore.length,2);assert.ok(aclBefore.every(x=>x.public_exec===false&&x.other_source_exec===false));
+
+assert.equal((await db.query(ownerHelpers)).rows[0].owner_ok,true);
+await db.exec('BEGIN ISOLATION LEVEL SERIALIZABLE;LOCK TABLE world_v2.world_head IN SHARE ROW EXCLUSIVE MODE;GRANT world_v2_beneficial_rent_source_publisher TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_beneficial_rent_source_publisher;SAVEPOINT bad_bundle;');
+await assert.rejects(db.query(regQ,['${w}',rbundle+' ',bsha]),/BENEFICIAL_RENT_EXACT_BUNDLE_REQUIRED/);
+await db.exec('ROLLBACK TO SAVEPOINT bad_bundle;RELEASE SAVEPOINT bad_bundle;');
+assert.equal(Number((await db.query(regQ,args)).rows[0].n),70);
+assert.equal(Number((await db.query(regQ,args)).rows[0].n),70);
+await db.exec('RESET ROLE;REVOKE world_v2_beneficial_rent_source_publisher FROM postgres GRANTED BY postgres;GRANT world_v2_beneficial_rent_source_owner TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_beneficial_rent_source_owner;');
+await db.query("select set_config('econmind.beneficial_rent_world',$1,true)",['${w}']);
+const rr=(await db.query("select country_id,receipt_bytes,receipt_fingerprint,bundle_sha256 from world_v2.postwar_beneficial_rent_source where world_id=$1",['${w}'])).rows;
+const originals=new Map(JSON.parse(rbundle).receipts.map(x=>[x.countryId,x]));
+assert.equal(rr.length,70);let leases=0,groups=0,subaccounts=0;
+for(const r of rr){const original=originals.get(r.country_id);assert.ok(original);const read=JSON.parse(r.receipt_bytes);assert.deepEqual(read,original);assert.equal(r.receipt_fingerprint,original.fingerprint);assert.equal(r.bundle_sha256,bsha);assert.equal(read.rentPaidAtOpening,'0');assert.equal(read.rentAccruedAtOpening,'0');leases+=read.leases.length;groups+=read.groups.length;subaccounts+=read.subaccounts.length;originals.delete(r.country_id);}
+assert.equal(originals.size,0);assert.equal(leases,244);assert.equal(groups,488);assert.equal(subaccounts,488);
+await db.exec('RESET ROLE;REVOKE world_v2_beneficial_rent_source_owner FROM postgres GRANTED BY postgres;');
+assert.deepEqual((await db.query(grantGraph)).rows,graphBefore);
+assert.deepEqual((await db.query(roleShape)).rows,roleBefore);
+assert.deepEqual((await db.query(helperAcl)).rows,aclBefore);
+assert.equal((await db.query(ownerHelpers)).rows[0].owner_ok,true);
+await db.exec('COMMIT;');
+assert.deepEqual((await db.query(grantGraph)).rows,graphBefore);
+assert.deepEqual((await db.query(roleShape)).rows,roleBefore);
+assert.deepEqual((await db.query(helperAcl)).rows,aclBefore);
+assert.equal((await db.query(ownerHelpers)).rows[0].owner_ok,true);
+console.log('RENT_PRODUCTION_SHAPE_ATOMIC_ROLE_RESTORE_PASS',{ownerHelpersPreserved:true,graphRestored:true,noNewLogin:true});
+
+console.log('ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS',JSON.stringify({countries:rr.length,leases,groups,subaccounts,exactOriginals:true,productionShapeOwnerHelpersPreserved:true,noOpeningRentPayment:true,duplicateNoNewRows:true}));
+
+} else {
 await db.exec('SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION world_v2_beneficial_rent_source_publisher;BEGIN;');
 await assert.rejects(db.query(regQ,args),/permission denied for function read_beneficial_rent_compact_scope/);
 await db.exec('ROLLBACK;SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION postgres;');
@@ -169,8 +210,9 @@ const acl=(await db.query("select count(*)::int as leaks from (values ('world_v2
 assert.equal(Number(acl.leaks),0);
 console.log('ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS',JSON.stringify({countries:rr.length,leases,groups,subaccounts,exactOriginals:true,bothHelperDenyProof:true,noOpeningRentPayment:true,duplicateNoNewRows:true}));
 
+}
 // Exact existing review-only due function: bind only in this disposable fixture.
-const dueSource=${JSON.stringify(readFileSync(dueSqlPath,'utf8'))};
+const dueSource=${JSON.stringify(readFileSync(dueSqlPath, "utf8"))};
 await db.exec("SET SESSION AUTHORIZATION supabase_admin;CREATE SCHEMA IF NOT EXISTS private;REVOKE ALL ON SCHEMA private FROM PUBLIC;SET SESSION AUTHORIZATION postgres;");
 await assert.rejects(db.exec(dueSource),/CONTINUOUS_RENT_DUE_ORIGINAL_REVIEW_ONLY_UNBOUND/);await db.exec('ROLLBACK');
 assert.equal(${JSON.stringify(H(readFileSync(dueSqlPath)))},'a856efdb0b7fa0f7d709b6de80df4fa67e1247c4ec03551fd600ecb7297410fb');
@@ -200,10 +242,11 @@ const sample=JSON.parse(rbundle).receipts.find(x=>x.leases.length>0);
 await assert.rejects(db.query(qDue,['${w}',sample.countryId,sample.leases[0].leaseId,'0','1','0']),/CONTINUOUS_RENT_DUE_HEAD_CHANGED/);
 await db.exec('ROLLBACK TO SAVEPOINT stale_head;RELEASE SAVEPOINT stale_head;ROLLBACK;SET SESSION AUTHORIZATION supabase_admin;SET SESSION AUTHORIZATION postgres;');
 const finalDueCheck=(await db.query(${JSON.stringify(publication.readback)})).rows;
-assert.equal(finalDueCheck.length,1);assert.ok(Object.values(finalDueCheck[0]).every(x=>x===true));
+assert.equal(finalDueCheck.length,1);if(preExistingHelpersRead){assert.deepEqual(finalDueCheck,preExistingHelpersRead);console.log("RENT_PRODUCTION_SHAPE_CATALOG_UNCHANGED",JSON.stringify(finalDueCheck[0]));}else{assert.ok(Object.values(finalDueCheck[0]).every(x=>x===true));}
 // Remove only the disposable review function; no runtime or production activation.
 await db.exec('SET SESSION AUTHORIZATION supabase_admin;DROP FUNCTION world_v2.read_continuous_beneficial_rent_due_original(text,text,text,bigint,bigint,bigint);SET SESSION AUTHORIZATION postgres;');
 console.log('ACTUAL_RENT_DUE_244_ORIGINAL_BOUNDARIES_DISPOSABLE_PASS',JSON.stringify({leases:total,h0NotDue:h0,exactBoundary:boundary,firstDay:122,later:122,staleHeadRejected:true,noCommands:true}));
+if(preExistingHelpersRead){await db.exec('REVOKE EXECUTE ON FUNCTION world_v2.read_beneficial_rent_compact_scope(text,text,text,text,text,integer),world_v2.beneficial_rent_compact_canonical_json(jsonb) FROM world_v2_beneficial_rent_source_owner;');}
 await db.exec('SET SESSION AUTHORIZATION supabase_admin;REVOKE pg_read_all_data FROM postgres;SET SESSION AUTHORIZATION postgres;');
 
 `;
