@@ -104,6 +104,9 @@ INSERT INTO world_v2.runtime_opening_admission VALUES ('${w}','${s}','${fp}','mo
 `;
 const anchor = "await db.exec(unbound);";
 assert.equal(fixture.split(anchor).length, 2);
+const scopedReviewPath=process.env.C_SCOPED_READBACK_REVIEW_JSON;
+const scopedReadback=scopedReviewPath?JSON.parse(readFileSync(scopedReviewPath,"utf8"))["rent"]:null;
+if(scopedReadback){assert.equal(createHash("sha256").update(scopedReadback.query).digest("hex"),"36bf5a4561950d0d8e0eb533ebfc4268d0a6791956914430d553d87ddd872702");}
 const injected = `
 await db.exec(${JSON.stringify(setup)});
 const actual490=await load(${JSON.stringify(realpathSync(rowsPath))});
@@ -168,6 +171,15 @@ const originals=new Map(JSON.parse(rbundle).receipts.map(x=>[x.countryId,x]));
 assert.equal(rr.length,70);let leases=0,groups=0,subaccounts=0;
 for(const r of rr){const original=originals.get(r.country_id);assert.ok(original);const read=JSON.parse(r.receipt_bytes);assert.deepEqual(read,original);assert.equal(r.receipt_fingerprint,original.fingerprint);assert.equal(r.bundle_sha256,bsha);assert.equal(read.rentPaidAtOpening,'0');assert.equal(read.rentAccruedAtOpening,'0');leases+=read.leases.length;groups+=read.groups.length;subaccounts+=read.subaccounts.length;originals.delete(r.country_id);}
 assert.equal(originals.size,0);assert.equal(leases,244);assert.equal(groups,488);assert.equal(subaccounts,488);
+  if (${JSON.stringify(Boolean(scopedReviewPath))}) {
+    const scoped=${JSON.stringify(scopedReadback)};
+    assert.equal(createHash('sha256').update(scoped.query).digest('hex'),scoped.sha256);
+    const result=(await db.query(scoped.query)).rows[0];
+    const got=Object.fromEntries(Object.entries(result).map(([k,v])=>[k,k.endsWith('_count')?Number(v):v]));
+    assert.deepEqual(got,scoped.expected);
+    console.log('C_EXACT_NATIVE_RENT_SCOPED_OWNER_READBACK_PASS',JSON.stringify(got));
+  }
+
 await db.exec('RESET ROLE;REVOKE world_v2_beneficial_rent_source_owner FROM postgres GRANTED BY postgres;');
 assert.deepEqual((await db.query(grantGraph)).rows,graphBefore);
 assert.deepEqual((await db.query(roleShape)).rows,roleBefore);
@@ -273,6 +285,7 @@ try {
   assert.match(out, /RENT_NATIVE_PROTECTED_SCHEMA_DISPOSABLE_PASS/);
   assert.match(out, /RENT_COMPACT_PUBLICATION_70_SCOPE_DISPOSABLE_PASS/);
   assert.match(out, /ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS/);
+  if (scopedReviewPath) assert.match(out,/C_EXACT_NATIVE_RENT_SCOPED_OWNER_READBACK_PASS/);
   assert.match(out, /ACTUAL_RENT_DUE_244_ORIGINAL_BOUNDARIES_DISPOSABLE_PASS/);
   console.log(out);
 } finally {
