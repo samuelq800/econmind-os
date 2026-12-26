@@ -83,6 +83,20 @@ assert.equal(
   H(expected),
   "5af6b3c3a8664eb1b5dbd26ab9198b22dd048d473f55b8152ff56d8840376a63",
 );
+// C original registrar adds only its exact two-job suffix and two input/title
+// additions. Preserve the byte-identical predecessor and all old assertions.
+const originalMarker = "\n\n  # Original C registration only:";
+assert.equal(actual.split(originalMarker).length, 2);
+const originalAt = actual.indexOf(originalMarker);
+assert.equal(H(actual.slice(originalAt)), "b1410696593bec1d9985dbf7837028a1991150737afa82f11114e5da766f18ae");
+actual = actual.slice(0, originalAt) + "\n";
+const originalLead = "inputs.confirmation == 'REGISTER_WORLD_SEASON1_NATIVE_C_INDUSTRY_ORIGINAL_NO_START' && format('Season 1 native C industry original registration {0}', inputs.season1_manifest_sha256) || inputs.confirmation == 'REGISTER_WORLD_SEASON1_NATIVE_C_RENT_ORIGINAL_NO_START' && format('Season 1 native C rent original registration {0}', inputs.season1_manifest_sha256) || ";
+const originalHelp = "GRANT_WORLD_SEASON1_NATIVE_RENT_COMPACT_OWNER_EXEC, REGISTER_WORLD_SEASON1_NATIVE_C_INDUSTRY_ORIGINAL_NO_START, or REGISTER_WORLD_SEASON1_NATIVE_C_RENT_ORIGINAL_NO_START";
+assert.equal(actual.split(originalLead).length, 2);
+assert.equal(actual.split(originalHelp).length, 2);
+actual = actual.replace(originalLead, "").replace(originalHelp, "or GRANT_WORLD_SEASON1_NATIVE_RENT_COMPACT_OWNER_EXEC");
+assert.equal(H(actual), "2e7a9230f5bcfc87ef7a9ac182f7d842ef9bb947b1397d469dc8d9203ad0d373");
+
 // #298: strip only the pinned C installation addition before historical checks.
 const cMarker = "\n  season1-native-continuous-foundation-preflight:\n";
 const cEnd = "\n  season1-native-epoch-install-preflight:\n";
