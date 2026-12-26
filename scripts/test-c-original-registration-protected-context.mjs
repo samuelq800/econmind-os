@@ -199,3 +199,20 @@ test("mock exact protected workflow and historic approvals; only protected stage
       }),
     );
 });
+
+import { readonlyCOriginalPreflight, verifyReadonlyCOriginalGate } from "./c-original-registration-protected-release.mjs";
+test("C native read-only API requires its own exact observer identity, not the write installer",()=>{
+ const gate="SELECT current_setting('transaction_read_only')='on' AS read_only, current_user='postgres' AND session_user='postgres' AND current_setting('role')='none' AS installer, world_id=$1 AS h0";
+ const converted=readonlyCOriginalPreflight(gate);
+ assert.equal(converted,"SELECT current_setting('transaction_read_only')='on' AS read_only, current_user='supabase_read_only_user' AND session_user='supabase_read_only_user' AND current_setting('role')='none' AS observer, world_id='"+FIXED.worldId+"' AS h0");
+ assert.throws(()=>readonlyCOriginalPreflight(gate.replace("session_user='postgres'","session_user='other'")),/EXACT_READONLY_IDENTITY/);
+ assert.throws(()=>readonlyCOriginalPreflight(gate+" AND other=$1"),/EXACT_READONLY_WORLD_BINDING/);
+ const checks={read_only:true,observer:true,target:true,h0:true,post_b_history_empty:true,runtime_empty:true};
+ assert.deepEqual(verifyReadonlyCOriginalGate([checks]),checks);
+ for(const k of Object.keys(checks)){
+  assert.throws(()=>verifyReadonlyCOriginalGate([{...checks,[k]:false}]),/FRESH_PRODUCTION_READONLY_GATE_FAILED/);
+  assert.throws(()=>verifyReadonlyCOriginalGate([{...checks,[k]:"true"}]),/FRESH_PRODUCTION_READONLY_GATE_FAILED/);
+ }
+ assert.throws(()=>verifyReadonlyCOriginalGate([{...checks,observer:false,installer:true}]),/FRESH_PRODUCTION_READONLY_GATE_FAILED/);
+ for(const malformed of [null,checks,[],[checks,checks],[null],[true]]) assert.throws(()=>verifyReadonlyCOriginalGate(malformed),/FRESH_PRODUCTION_READONLY_GATE_FAILED/);
+});
