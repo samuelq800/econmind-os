@@ -325,6 +325,7 @@ export default function ChristmasRoad({
   const [state, setState] = useState(initial);
   const delivered = useEffectEvent(onDelivered);
   const [zh] = useState(() => navigator.language.startsWith("zh"));
+  const zhDelivery = gift && zh;
   const walking =
     state.mode === "playing" ||
     state.mode === "paused" ||
@@ -526,16 +527,19 @@ export default function ChristmasRoad({
         data-walking={walking}
         role="dialog"
         aria-modal="true"
+        lang={zhDelivery ? "zh-CN" : undefined}
         aria-label={
           gift
-            ? "Christmas delivery"
+            ? zhDelivery
+              ? "圣诞送礼"
+              : "Christmas delivery"
             : "Christmas Eve on a snowy highway in Utah"
         }
       >
         <canvas ref={front} aria-hidden="true" />
         {phase !== "story" && phase !== "delivery" && !walking && (
           <button className="road-return" onClick={close}>
-            <ArrowLeft size={17} /> Back to tree
+            <ArrowLeft size={17} /> {zhDelivery ? "返回圣诞树" : "Back to tree"}
           </button>
         )}
         {gift &&
@@ -551,12 +555,12 @@ export default function ChristmasRoad({
                 onDelivered();
               }}
             >
-              Meet the driver
+              {zh ? "去见司机" : "Meet the driver"}
             </button>
           )}
         {phase === "loading" && (
           <span className="road-loading" role="status">
-            Tuning…
+            {zhDelivery ? "正在调台…" : "Tuning…"}
           </span>
         )}
         {!gift && phase === "loading" && slow && state.mode === "ready" && (
@@ -582,7 +586,9 @@ export default function ChristmasRoad({
           >
             {!gift && state.mode === "ready"
               ? "Snowy road · Press W or tap the footprints"
-              : "Scene unavailable · Return"}
+              : zhDelivery
+                ? "场景无法加载，返回圣诞树"
+                : "Scene unavailable · Return"}
           </button>
         )}
 

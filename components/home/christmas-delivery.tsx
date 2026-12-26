@@ -17,7 +17,7 @@ import {
 import { PetDownloads } from "@/components/medals/pet-downloads";
 import { createDelivery } from "./delivery-world";
 
-const lines = [
+const englishLines = [
   ["Hey, could you give me a hand with the last box?", "Follow the driver"],
   [
     "The green one with the red ribbon. Easy now, there’s glass inside.",
@@ -27,7 +27,22 @@ const lines = [
   ["Go on. Open it.", "Lift the lid"],
   ["Merry Christmas!", ""],
 ];
-function Scene({ step, next }: { step: number; next: () => void }) {
+const chineseLines = [
+  ["能搭把手吗？车上还剩最后一个包裹。", "跟上司机"],
+  ["绿色盒子，系着红缎带。里面有玻璃，轻拿轻放。", "搬下包裹"],
+  ["看看标签，是送给你的！", "解开缎带"],
+  ["打开看看吧。", "掀开盒盖"],
+  ["圣诞快乐！", ""],
+];
+function Scene({
+  step,
+  next,
+  zh = false,
+}: {
+  step: number;
+  next: () => void;
+  zh?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<ReturnType<typeof createDelivery> | null>(null);
   const pointer = useRef<{
@@ -59,7 +74,9 @@ function Scene({ step, next }: { step: number; next: () => void }) {
       aria-label={
         card
           ? "Rotate the snow globe"
-          : "Snowy Utah highway. Drag to look around."
+          : zh
+            ? "犹他州的雪夜公路。拖动环顾四周。"
+            : "Snowy Utah highway. Drag to look around."
       }
       onPointerDown={(e) => {
         if (!e.isPrimary) return;
@@ -117,6 +134,8 @@ export default function ChristmasDelivery({
   onErased: () => void;
 }) {
   const { user, openAuth, viewerAccess } = useAuth();
+  const [zh] = useState(() => navigator.language.startsWith("zh"));
+  const lines = zh ? chineseLines : englishLines;
   const [step, setStep] = useState(resumed ? 5 : 0);
   const card = step === 5;
   const [status, setStatus] = useState<"ready" | "saving" | "saved" | "error">(
@@ -287,8 +306,8 @@ export default function ChristmasDelivery({
       data-step={card ? "card" : step}
       role="dialog"
       aria-modal="true"
-      lang="en"
-      aria-label="The last delivery"
+      lang={zh && !card ? "zh-CN" : "en"}
+      aria-label={zh && !card ? "最后一个包裹" : "The last delivery"}
       style={
         card
           ? undefined
@@ -298,12 +317,17 @@ export default function ChristmasDelivery({
             }
       }
     >
-      <button ref={back} className="em-back" onClick={close}>
-        <ArrowLeft size={17} /> Back to tree
+      <button
+        ref={back}
+        className="em-back"
+        onClick={close}
+        lang={zh ? "zh-CN" : "en"}
+      >
+        <ArrowLeft size={17} /> {zh ? "返回圣诞树" : "Back to tree"}
       </button>
       {!card ? (
         <>
-          <Scene step={step} next={next} />
+          <Scene step={step} next={next} zh={zh} />
           <div aria-hidden="true" className="em-flurry" />
           <div className="em-dialogue" key={step}>
             <div className="post-step" aria-hidden="true">
@@ -319,13 +343,10 @@ export default function ChristmasDelivery({
               </button>
             )}
             <small>
-              {step === 0
-                ? "Drag to look around"
-                : step === 3
-                  ? "Swipe up or tap"
-                  : step < 3
-                    ? "Swipe down or tap"
-                    : ""}
+              {step === 0 && (zh ? "拖动环顾四周" : "Drag to look around")}
+              {(step === 1 || step === 2) &&
+                (zh ? "向下滑动或轻点" : "Swipe down or tap")}
+              {step === 3 && (zh ? "向上滑动或轻点" : "Swipe up or tap")}
             </small>
           </div>
         </>
