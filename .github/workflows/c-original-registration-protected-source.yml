@@ -1,0 +1,25 @@
+name: C original protected registration source
+on:
+  pull_request:
+    paths:
+      - scripts/c-original-registration-protected-*.mjs
+      - scripts/test-c-original-registration-protected-*.mjs
+      - scripts/prepare-c-original-registration-inputs.sh
+      - .github/workflows/release-world-v2-schema.yml
+      - .github/workflows/c-original-registration-protected-source.yml
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node --test scripts/test-c-original-registration-protected-context.mjs
+      - run: bash scripts/prepare-c-original-registration-inputs.sh
+      - run: node scripts/test-c-original-registration-protected-plan.mjs "$RUNNER_TEMP/c-source-pair"
