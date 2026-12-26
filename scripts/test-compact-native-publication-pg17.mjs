@@ -98,6 +98,12 @@ const append = `
   await db.exec("BEGIN;GRANT world_v2_industry_source_publisher TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_industry_source_publisher;");
   await assert.rejects(db.query(stmt,[world,first.countryId,packet.checksumsText,raw]),/permission denied.*read_industry_compact_opening_country/i);
   await db.exec("ROLLBACK;");
+  if (process.env.C_ORIGINAL_NATIVE_INPUT_DIR) {
+    // Only disposable fixture: reproduce the installed owner helper ACL.
+    await db.exec("GRANT EXECUTE ON FUNCTION world_v2.read_industry_compact_opening_country(text,text,text,text,text) TO world_v2_industry_source_owner;");
+    const {testOriginalCandidate}=await import(${JSON.stringify(new URL("./test-c-original-native-disposable.mjs",import.meta.url).href)});
+    await testOriginalCandidate(db,"industry",process.env.C_ORIGINAL_NATIVE_INPUT_DIR);
+  }
   await db.exec("BEGIN;CREATE TEMP TABLE industry_registrar_input(world text,checksums text,originals jsonb) ON COMMIT DROP;GRANT SELECT ON pg_temp.industry_registrar_input TO world_v2_industry_source_publisher;GRANT EXECUTE ON FUNCTION world_v2.read_industry_compact_opening_country(text,text,text,text,text) TO world_v2_industry_source_owner;GRANT world_v2_industry_source_publisher TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_industry_source_publisher;");
   await db.exec('RESET ROLE');await db.query('insert into pg_temp.industry_registrar_input values($1,$2,$3::jsonb)',[world,packet.checksumsText,raw]);await db.exec('SET LOCAL ROLE world_v2_industry_source_publisher');
   let facilities=0; const started=Date.now(); const unique=new Set();
@@ -228,6 +234,7 @@ try {
     /REAL_70_COUNTRY_238_FACILITY_140_DEPOSIT_COMPACT_PG17_PASS/,
   );
   assert.match(out,/ACTUAL_70_COUNTRY_INDUSTRY_REGISTRAR_DISPOSABLE_PASS/);
+  if (process.env.C_ORIGINAL_NATIVE_INPUT_DIR) assert.match(out,/C_ORIGINAL_EXACT_NATIVE_PROTECTED_CANDIDATE_PASS industry/);
   if (scopedReviewPath) assert.match(out,/C_EXACT_NATIVE_INDUSTRY_SCOPED_OWNER_READBACK_PASS/);
   assert.match(out,/ACTUAL_FIRST_DAY_21_SOURCES_DISPOSABLE_PASS/);
   console.log(out);

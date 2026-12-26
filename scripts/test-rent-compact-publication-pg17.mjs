@@ -159,6 +159,10 @@ const helperAcl="SELECT p.oid::regprocedure::text AS routine,p.proowner::regrole
 const aclBefore=(await db.query(helperAcl)).rows;assert.equal(aclBefore.length,2);assert.ok(aclBefore.every(x=>x.public_exec===false&&x.other_source_exec===false));
 
 assert.equal((await db.query(ownerHelpers)).rows[0].owner_ok,true);
+if (process.env.C_ORIGINAL_NATIVE_INPUT_DIR) {
+  const {testOriginalCandidate}=await import(${JSON.stringify(new URL("./test-c-original-native-disposable.mjs",import.meta.url).href)});
+  await testOriginalCandidate(db,"rent",process.env.C_ORIGINAL_NATIVE_INPUT_DIR);
+}
 await db.exec('BEGIN ISOLATION LEVEL SERIALIZABLE;LOCK TABLE world_v2.world_head IN SHARE ROW EXCLUSIVE MODE;GRANT world_v2_beneficial_rent_source_publisher TO postgres WITH ADMIN FALSE,INHERIT FALSE,SET TRUE GRANTED BY postgres;SET LOCAL ROLE world_v2_beneficial_rent_source_publisher;SAVEPOINT bad_bundle;');
 await assert.rejects(db.query(regQ,['${w}',rbundle+' ',bsha]),/BENEFICIAL_RENT_EXACT_BUNDLE_REQUIRED/);
 await db.exec('ROLLBACK TO SAVEPOINT bad_bundle;RELEASE SAVEPOINT bad_bundle;');
@@ -286,6 +290,7 @@ try {
   assert.match(out, /RENT_NATIVE_PROTECTED_SCHEMA_DISPOSABLE_PASS/);
   assert.match(out, /RENT_COMPACT_PUBLICATION_70_SCOPE_DISPOSABLE_PASS/);
   assert.match(out, /ACTUAL_RENT_REGISTRAR_70_ORIGINALS_DISPOSABLE_PASS/);
+  if (process.env.C_ORIGINAL_NATIVE_INPUT_DIR) assert.match(out,/C_ORIGINAL_EXACT_NATIVE_PROTECTED_CANDIDATE_PASS rent/);
   if (scopedReviewPath) assert.match(out,/C_EXACT_NATIVE_RENT_SCOPED_OWNER_READBACK_PASS/);
   assert.match(out, /ACTUAL_RENT_DUE_244_ORIGINAL_BOUNDARIES_DISPOSABLE_PASS/);
   console.log(out);
