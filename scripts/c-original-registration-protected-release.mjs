@@ -22,6 +22,24 @@ async function render(dir,scope){
  return renderProtectedCOriginal(scope,Object.fromEntries(entries));
 }
 const sqlFile=()=>path.join(env.RUNNER_TEMP,"c-original-bound.sql");
+const installerPredicate="current_user='postgres' AND session_user='postgres' AND current_setting('role')='none' AS installer";
+const observerPredicate="current_user='supabase_read_only_user' AND session_user='supabase_read_only_user' AND current_setting('role')='none' AS observer";
+const gateKeys=["read_only","observer","target","h0","post_b_history_empty","runtime_empty"];
+// Supabase Management API read_only:true uses a separate, fixed read-only login.
+// The pinned write transaction still requires postgres via its independent locked guard.
+export function readonlyCOriginalPreflight(gate){
+ assert.equal(typeof gate,"string");
+ assert.equal(gate.split(installerPredicate).length,2,"EXACT_READONLY_IDENTITY_PREDICATE_REQUIRED");
+ assert.equal(gate.split("$1").length,2,"EXACT_READONLY_WORLD_BINDING_REQUIRED");
+ return gate.replace(installerPredicate,observerPredicate).replace("$1","'"+FIXED.worldId+"'");
+}
+export function verifyReadonlyCOriginalGate(read){
+ const single=Array.isArray(read)&&read.length===1&&read[0]!==null&&typeof read[0]==="object"&&!Array.isArray(read[0]);
+ const checks=Object.fromEntries(gateKeys.map(k=>[k,single&&read[0][k]===true]));
+ // Report only known boolean flags and shape, never arbitrary response data.
+ assert.ok(single&&Object.values(checks).every(Boolean),"FRESH_PRODUCTION_READONLY_GATE_FAILED "+JSON.stringify({single,checks}));
+ return Object.freeze(checks);
+}
 async function management(sql,readOnly){
  assert.ok(env.SUPABASE_ACCESS_TOKEN,"PROTECTED_PRODUCTION_CREDENTIAL_REQUIRED");
  const r=await fetch("https://api.supabase.com/v1/projects/"+FIXED.projectRef+"/database/query",{method:"POST",redirect:"error",signal:AbortSignal.timeout(180000),headers:{Authorization:"Bearer "+env.SUPABASE_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({query:sql,read_only:readOnly})});
@@ -55,8 +73,8 @@ async function main(){
   const [ip,rp]=await Promise.all([readFile(path.join(d,"industry-route.json")),readFile(path.join(d,"rent-route.json"))]);
   bindCRegistrarSourcePair(ip,rp);
   const gate=JSON.parse(ip).reviewSteps.find(x=>x.id==="read-only-preflight").query;
-  const read=await management(gate.replace("$1","'"+FIXED.worldId+"'"),true);
-  assert.ok(Array.isArray(read)&&read.length===1&&["read_only","installer","target","h0","post_b_history_empty","runtime_empty"].every(k=>read[0][k]===true),"FRESH_PRODUCTION_READONLY_GATE_FAILED");
+  const read=await management(readonlyCOriginalPreflight(gate),true);
+  console.log(JSON.stringify({classification:"C_ORIGINAL_FIXED_READONLY_PREFLIGHT",checks:verifyReadonlyCOriginalGate(read)}));
   // Exactly one write. No implicit retries; SQL includes locked H0, empty/readback
   // assertions, fixed temporary roles and exact graph restoration before COMMIT.
   await management(sql,false);
