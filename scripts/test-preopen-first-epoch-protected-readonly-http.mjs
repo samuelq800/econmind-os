@@ -93,6 +93,41 @@ function httpFixture(runId,fail=null,preflight=false){
  };
  return {args,request,seen,i};
 }
+import {boundedReadback,verifyVirginReadbackPreflight} from './preopen-first-epoch-native-issuer.mjs';
+test('Management query 201 must still verify the one pinned catalog row, without retries',async()=>{
+ for(const [runId,status,fail,reason] of [
+  ['8101',201,null,null],['8102',201,'catalog',/FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG/],
+  ['8103',202,null,/FIRST_EPOCH_HTTP_CATALOG_RESPONSE/],['8104',403,null,/FIRST_EPOCH_HTTP_CATALOG_RESPONSE/],
+ ]){
+  const f=httpFixture(runId,fail);
+  const request=async(url,opts)=>{
+   const response=await f.request(url,opts);
+   return opts.method==='POST'?new Response(response.body,{status}):response;
+  };
+  const read=collectProtectedFirstEpochReadOnly(f.args,request,()=>now);
+  if(reason)await assert.rejects(read,reason);
+  else{const evidence=await read;assert.equal(evidence.canIssue,false);assert.equal(evidence.canStart,false);}
+  assert.equal(f.seen.filter(x=>x[1]==='POST').length,1);
+ }
+});
+test('permit preflight requires exact false on 200 or 201 and rejects incomplete or malformed replies',async()=>{
+ const read=(status,rows)=>boundedReadback(Response.json(rows,{status}));
+ for(const status of [200,201]){
+  assert.equal(verifyVirginReadbackPreflight(await read(status,[{exact_permit:false}])),true);
+  const after=await read(status,[{exact_permit:true}]);
+  assert.deepEqual(after,{outcome:'HTTP_OK',rows:[{exact_permit:true}]});
+  assert.throws(()=>verifyVirginReadbackPreflight(after),/ACTUAL_READBACK_PREFLIGHT/);
+ }
+ for(const status of [202,206,403,429,500])
+  assert.deepEqual(await read(status,[{exact_permit:false}]),{outcome:'HTTP_REJECTED',rows:[]});
+ for(const rows of [[],[{}],[{exact_permit:'false'}],[{exact_permit:false,extra:true}],[{exact_permit:false},{exact_permit:false}]]){
+  const before=await read(201,rows);
+  assert.throws(()=>verifyVirginReadbackPreflight(before),/ACTUAL_READBACK_PREFLIGHT/);
+ }
+ await assert.rejects(boundedReadback(new Response('not JSON',{status:201})),SyntaxError);
+ await assert.rejects(boundedReadback(new Response('x'.repeat(10001),{status:201})),/READBACK_LIMIT/);
+});
+
 test('protected current native scope authenticates only fixed GET and one pinned READ ONLY catalog; no bearer on log storage',async()=>{
  const f=httpFixture('12'),x=await collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now);assert.equal(x.canIssue,false);assert.equal(f.seen.filter(v=>v[1]==='POST').length,1);assert.equal(f.seen.filter(v=>v[0].startsWith('https://test.blob')).length,2);
  await assert.rejects(collectProtectedFirstEpochReadOnly(f.args,f.request,()=>now),/ONE_READ_ATTEMPT/);

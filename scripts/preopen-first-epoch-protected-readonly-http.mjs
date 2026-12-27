@@ -85,7 +85,8 @@ async function collectProtectedContext({envelope,claimed,binding,cEnvelope,cClai
   need(!read&&exact(q,['query','querySha256','readOnly'])&&q.readOnly===true&&typeof q.query==='string'&&sha(q.query)===q.querySha256&&q.query.startsWith('select q.*, to_char(clock_timestamp()')&&!q.query.includes(';'),'ONE_PINNED_READ_ONLY');read=true;
   console.log('FIRST_EPOCH_CATALOG_REQUEST_BEGIN');
   const r=await request('https://api.supabase.com/v1/projects/'+FIXED.projectRef+'/database/query',{method:'POST',redirect:'error',signal:AbortSignal.timeout(120000),headers:{Authorization:'Bearer '+env.SUPABASE_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query:q.query,read_only:true})});
-  need(r.status===200,'CATALOG_RESPONSE');
+  // Supabase documents 201 for POST /database/query. Keep 200 compatibility.
+  need(r.status===200||r.status===201,'CATALOG_RESPONSE');
   const rows=await boundedJson(r,1_000_000);
   console.log('FIRST_EPOCH_CATALOG_VALIDATE_BEGIN');
   return {querySha256:q.querySha256,readOnly:true,rows};
