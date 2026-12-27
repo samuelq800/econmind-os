@@ -24,7 +24,13 @@ export function compileVirginEpochTransaction(plan,sql,runId){
  let transaction=once(sql,marker,'-- measured signed native intent and protected approval verified by executor');
  transaction=once(transaction,'\nrollback;\n','\ncommit;\n');
  need(transaction.endsWith('\ncommit;\n')&&!transaction.includes('REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH')&&transaction.split('commit;').length===2,'COMMIT_SHAPE');
- return Object.freeze({transaction,transactionSha256:hash(transaction),readback:r});
+ const readOnlyTransaction="BEGIN READ ONLY; "+r.sql+"; ROLLBACK;";
+ return Object.freeze({transaction,transactionSha256:hash(transaction),readback:r,readOnlyTransaction,readOnlyTransactionSha256:hash(readOnlyTransaction)});
+}
+export function verifyVirginReadbackPreflight(before){
+ const row=Array.isArray(before?.rows)&&before.rows.length===1?before.rows[0]:null;
+ need(before?.outcome==='HTTP_OK'&&row&&Object.getPrototypeOf(row)===Object.prototype&&Object.keys(row).join(',')==='exact_permit'&&row.exact_permit===false,'ACTUAL_READBACK_PREFLIGHT');
+ return true;
 }
 async function boundedReadback(response){
  if(response.status!==200)return {outcome:'HTTP_REJECTED',rows:[]};
@@ -49,13 +55,27 @@ export async function issueVirginEpochOnce({envelope,claimed,binding,cEnvelope,c
  const plan=seal.plan,compiled=compileVirginEpochTransaction(plan,sql,id);
  const url='https://api.supabase.com/v1/projects/'+FIXED.projectRef+'/database/query';
  const headers={Authorization:'Bearer '+e.SUPABASE_ACCESS_TOKEN,'Content-Type':'application/json'};
+ const readPermit=async(timeout)=>{
+  need(hash(compiled.readOnlyTransaction)===compiled.readOnlyTransactionSha256&&compiled.readOnlyTransaction==="BEGIN READ ONLY; "+compiled.readback.sql+"; ROLLBACK;",'PINNED_READ_ONLY_TRANSACTION');
+  // The Supabase read_only transport uses supabase_read_only_user, which is
+  // intentionally denied this postgres-only verifier. Use the already approved
+  // protected login, in a separate explicit READ ONLY transaction; the original
+  // function itself checks postgres, read_only, isolation, and exact permit.
+  const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),headers,body:JSON.stringify({query:compiled.readOnlyTransaction,read_only:false})});
+  return boundedReadback(r);
+ };
+ // Before attempting the single write, the identical verified readback must
+ // execute successfully and reject the not-yet-issued permit. An inaccessible
+ // function, wrong identity, ambiguous response or existing permit stops here.
+ const before=await readPermit(10000);
+ verifyVirginReadbackPreflight(before);
  let outcome='TRANSPORT_UNKNOWN';
  // Write is attempted exactly once. Never follow redirects or repeat on 403/5xx.
  try{const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),headers,body:JSON.stringify({query:compiled.transaction,read_only:false})});
  outcome=r.ok?'HTTP_OK':'HTTP_REJECTED';await r.body?.cancel().catch(()=>{});}catch{}
  let result={outcome:'TRANSPORT_UNKNOWN',rows:[]};
  // Readback even after rejected/unknown/timeout; never return SQL or secret.
- try{const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers,body:JSON.stringify({query:compiled.readback.sql,read_only:true})});result=await boundedReadback(r)}catch{}
+ try{result=await readPermit(20000)}catch{}
  const reconciliation=classifyEpochReconciliation(plan,{bindingSha256:plan.bindingSha256,writes:1,writeOutcome:outcome,readback:{querySha256:compiled.readback.sha256,readOnly:true,...result}});
  return Object.freeze({classification:reconciliation.classification,exactPermit:reconciliation.exactPermit,neverReplay:true,writes:1,transactionSha256:compiled.transactionSha256,bindingSha256:plan.bindingSha256,canRegister:false,canStart:false});
 }

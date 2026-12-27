@@ -91,13 +91,16 @@ test('virgin first issuance requires independently collected ordered install evi
 
 // Separate native writer compiler uses the exact reviewed transaction and never
 // grants authority to the review fixture. No HTTP or credentials are used.
-import {compileVirginEpochTransaction,issueVirginEpochOnce} from './preopen-first-epoch-native-issuer.mjs';
+import {compileVirginEpochTransaction,issueVirginEpochOnce,verifyVirginReadbackPreflight} from './preopen-first-epoch-native-issuer.mjs';
 import {consumeMeasuredFirstEpochRollbackSql} from './preopen-first-epoch-protected-readonly-http.mjs';
 test('native virgin compiler preserves every locked guard and exact readback; review stays rollback-only',()=>{
  const e=envelope(),rendered=render(e),proof={classification:'PROTECTED_RUN_SIGNED_HANDOFF_REVIEW_ONLY',challengeSha256:h,protection:h,rendered,canIssue:false,canRegister:false,canStart:false};
  const plan=sealEpochExecutionReview(proof,'1235'),bound=compileVirginEpochTransaction(plan,rendered.sql,'1235');
  assert.equal(bound.transactionSha256,hash(bound.transaction));
  assert.equal(bound.readback,plan.readback);
+ assert.equal(bound.readOnlyTransaction,"BEGIN READ ONLY; "+plan.readback.sql+"; ROLLBACK;");
+ assert.equal(bound.readOnlyTransactionSha256,hash(bound.readOnlyTransaction));
+ assert.doesNotMatch(bound.readOnlyTransaction,/\b(insert|update|delete|commit|grant)\b/i);
  assert.equal(rendered.sql.endsWith('rollback;\n'),true);
  const marker="do $review$ begin raise exception 'REVIEW_ONLY_UNBOUND_PREOPEN_EPOCH'; end $review$;";
  const expected=rendered.sql.replace(marker,'-- measured signed native intent and protected approval verified by executor').replace('\nrollback;\n','\ncommit;\n');
@@ -111,4 +114,10 @@ test('native virgin compiler preserves every locked guard and exact readback; re
 test('direct issuer call outside actual protected native environment is denied before network',async()=>{
  if(process.env.GITHUB_JOB==='season1-native-epoch-protected')throw Error('source tests must never run in writer job');
  await assert.rejects(issueVirginEpochOnce({envelope:envelope(),claimed:'a'.repeat(64)}),/PROTECTED_VIRGIN_CONTEXT/);
+});
+
+test('actual B readback preflight rejects a previously issued permit, nonboolean, malformed and transport failure before any write',()=>{
+ const good={outcome:'HTTP_OK',rows:[{exact_permit:false}]};
+ assert.equal(verifyVirginReadbackPreflight(good),true);
+ for(const bad of [null,{...good,outcome:'HTTP_REJECTED'},{...good,rows:[]},{...good,rows:[null]},{...good,rows:[{exact_permit:true}]},{...good,rows:[{exact_permit:'false'}]},{...good,rows:[{exact_permit:false,other:true}]},{...good,rows:[...good.rows,...good.rows]}]) assert.throws(()=>verifyVirginReadbackPreflight(bad),/ACTUAL_READBACK_PREFLIGHT/);
 });

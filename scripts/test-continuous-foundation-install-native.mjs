@@ -29,7 +29,7 @@ assert.throws(()=>validateNativeFoundationEnvelope(e,'0'.repeat(64),now));
 });
 test('C workflow is main-only, exact World reviewed checkout, native protected secret only',()=>{
 const yaml=readFileSync(new URL('../.github/workflows/release-world-v2-schema.yml',import.meta.url),'utf8');
-const block=yaml.slice(yaml.indexOf('  season1-native-continuous-foundation-preflight:'),yaml.indexOf('  season1-native-epoch-install-preflight:'));
+const block=yaml.slice(yaml.indexOf('  season1-native-continuous-foundation-preflight:'),yaml.indexOf('  # Explicit, independently reviewed first V2 permit;'));
 assert.match(block,/github\.repository == 'samuelq800\/econmind-os'.*github\.ref == 'refs\/heads\/main'.*inputs\.confirmation == 'INSTALL_WORLD_SEASON1_NATIVE_CONTINUOUS_FOUNDATION'/);
 assert.match(block,/x\.manifest\.worldReviewHead/);
 assert.equal((block.match(/SUPABASE_ACCESS_TOKEN:/g)||[]).length,1);

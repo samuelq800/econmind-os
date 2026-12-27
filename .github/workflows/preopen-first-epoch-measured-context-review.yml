@@ -6,6 +6,9 @@ on:
       - "scripts/test-preopen-first-epoch-protected-readonly-http.mjs"
       - "scripts/preopen-first-epoch-native-checkout-review.mjs"
       - "scripts/test-preopen-first-epoch-native-checkout-review.mjs"
+      - "scripts/preopen-first-epoch-native-controller.mjs"
+      - "scripts/test-preopen-first-epoch-native-controller.mjs"
+      - ".github/workflows/release-world-v2-schema.yml"
       - ".github/workflows/preopen-first-epoch-measured-context-review.yml"
 permissions:
   contents: read
@@ -32,4 +35,4 @@ jobs:
       - name: Test pinned read-only source and native metadata only
         env:
           WORLD_EPOCH_REVIEW_ROOT: ${{ runner.temp }}/review-world-first-epoch
-        run: node --test scripts/test-preopen-first-epoch-protected-readonly-http.mjs scripts/test-preopen-first-epoch-native-checkout-review.mjs
+        run: node --test scripts/test-preopen-first-epoch-protected-readonly-http.mjs scripts/test-preopen-first-epoch-native-checkout-review.mjs scripts/test-preopen-first-epoch-native-controller.mjs
