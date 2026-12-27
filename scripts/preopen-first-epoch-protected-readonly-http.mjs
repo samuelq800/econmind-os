@@ -56,6 +56,7 @@ async function collectProtectedContext({envelope,claimed,binding,cEnvelope,cClai
  if(withContext)need(exact(checkouts,['osCheckout','worldCheckout'])&&checkouts.osCheckout===i.osCommit&&checkouts.worldCheckout===i.worldCommit&&env.GITHUB_WORKFLOW_SHA===i.osCommit,'ACTUAL_CHECKOUT_BOUNDARY');
  const key=env.GITHUB_RUN_ID+':'+claimed;need(!active.has(key),'ONE_READ_ATTEMPT');active.add(key);
  const get=route=>jsonGet(route,env.GITHUB_TOKEN,request),runRoute=OS+'/actions/runs/'+env.GITHUB_RUN_ID;
+ console.log('FIRST_EPOCH_CURRENT_GITHUB_BEGIN');
  const [run,approval,main,world,protection,policies]=await Promise.all([runRoute,runRoute+'/approvals',OS+'/branches/main',WORLD+'/branches/main',OS+'/environments/supabase-production',OS+'/environments/supabase-production/deployment-branch-policies?per_page=100'].map(get));
  need(String(run.body.id)===env.GITHUB_RUN_ID&&main.body.commit?.sha===i.osCommit&&world.body.commit?.sha===i.worldCommit,'CURRENT_HEAD');
  const guard=validateProtection(protection.body,policies.body,{environmentId:29683682828});
@@ -65,6 +66,7 @@ async function collectProtectedContext({envelope,claimed,binding,cEnvelope,cClai
  let currentEvidence=null,ctx=null;
  if(withContext){
   need(typeof i.priorLoginRunId==='string'&&RUN.test(i.priorLoginRunId)&&![env.GITHUB_RUN_ID,binding.B.runId,binding.C.runId].includes(i.priorLoginRunId),'PRIOR_LOGIN_ID');
+  console.log('FIRST_EPOCH_PRIOR_LOGIN_BEGIN');
   const route=OS+'/actions/runs/'+i.priorLoginRunId;
   const [prior,approved,jobs]=await Promise.all([get(route),get(route+'/approvals'),get(route+'/jobs?per_page=100')]);
   const p=prior.body,l=jobs.body;
@@ -81,10 +83,14 @@ async function collectProtectedContext({envelope,claimed,binding,cEnvelope,cClai
  let read=false;
  const readCatalog=async q=>{
   need(!read&&exact(q,['query','querySha256','readOnly'])&&q.readOnly===true&&typeof q.query==='string'&&sha(q.query)===q.querySha256&&q.query.startsWith('select q.*, to_char(clock_timestamp()')&&!q.query.includes(';'),'ONE_PINNED_READ_ONLY');read=true;
+  console.log('FIRST_EPOCH_CATALOG_REQUEST_BEGIN');
   const r=await request('https://api.supabase.com/v1/projects/'+FIXED.projectRef+'/database/query',{method:'POST',redirect:'error',signal:AbortSignal.timeout(120000),headers:{Authorization:'Bearer '+env.SUPABASE_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query:q.query,read_only:true})});
   need(r.status===200,'CATALOG_RESPONSE');
-  return {querySha256:q.querySha256,readOnly:true,rows:await boundedJson(r,1_000_000)};
+  const rows=await boundedJson(r,1_000_000);
+  console.log('FIRST_EPOCH_CATALOG_VALIDATE_BEGIN');
+  return {querySha256:q.querySha256,readOnly:true,rows};
  };
+ console.log('FIRST_EPOCH_INSTALL_HISTORY_BEGIN');
  const collection=await collectFirstEpochReadOnly({binding,cEnvelope,cClaimed,cSources},{get,getJobLog:route=>getJobLog(route,env.GITHUB_TOKEN,request),readCatalog},clock);
  if(!withContext)return collection;
  const out=Object.freeze({classification:'AUTHENTICATED_FIRST_EPOCH_READONLY_CONTEXT_REVIEW_ONLY',collection,context:ctx,currentEvidence,canIssue:false,canStart:false});contextBrand.add(out);return out;
@@ -98,8 +104,10 @@ export function sealAuthenticatedFirstEpochContext({nativeContext,envelope,claim
 
 // Actual native caller must use the measured route, never supply its own head assertions.
 export async function collectMeasuredProtectedFirstEpochNativeContext(args,request=fetch,clock=Date.now){
+ console.log('FIRST_EPOCH_CHECKOUT_BEGIN');
  const checkouts=measureFirstEpochNativeCheckouts(args.env??process.env,args.envelope?.intent);
  need(isMeasuredFirstEpochNativeCheckout(checkouts),'MEASURED_CHECKOUT_PROVENANCE');
+ console.log('FIRST_EPOCH_OWNER_SOURCE_BEGIN');
  const candidate=readMeasuredFirstEpochOwnerCandidate(checkouts,args.envelope?.intent);
  const context=await collectProtectedFirstEpochNativeContext({...args,checkouts},request,clock);
  measuredContextBrand.set(context,Object.freeze({checkouts,candidate}));return context;
@@ -107,8 +115,10 @@ export async function collectMeasuredProtectedFirstEpochNativeContext(args,reque
 export function sealMeasuredAuthenticatedFirstEpochContext(args,now=Date.now()){
  need(measuredContextBrand.has(args.nativeContext),'MEASURED_CONTEXT_PROVENANCE');
  const source=measuredContextBrand.get(args.nativeContext);measuredContextBrand.delete(args.nativeContext);
+ console.log('FIRST_EPOCH_OWNER_RECHECK_BEGIN');
  const candidate=readMeasuredFirstEpochOwnerCandidate(source.checkouts,args.envelope?.intent);
  need(candidate===source.candidate&&(args.candidateSql===undefined||args.candidateSql===candidate),'MEASURED_OWNER_CANDIDATE');
+ console.log('FIRST_EPOCH_SIGNED_HANDOFF_BEGIN');
  const seal=sealAuthenticatedFirstEpochContext({...args,candidateSql:candidate},now);
  measuredSignedSeals.add(seal);return seal;
 }

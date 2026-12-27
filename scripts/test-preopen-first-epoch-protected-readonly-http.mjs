@@ -121,3 +121,40 @@ test('native preapproval HTTP reads only GitHub history and no DB or production 
   const x=httpFixture(id,cause,true);await assert.rejects(collectFirstEpochNativePreapprovalReadOnly(x.args,x.request,()=>now));assert.equal(x.seen.filter(v=>v[1]==='POST').length,0);
  }
 });
+
+import {nativeEpochFailureCode} from './preopen-first-epoch-native-controller.mjs';
+import {collectMeasuredProtectedFirstEpochNativeContext} from './preopen-first-epoch-protected-readonly-http.mjs';
+test('fixed failure stages expose no response, route, token or SQL and never retry catalog',async t=>{
+ const lines=[];
+ t.mock.method(console,'log',(...args)=>lines.push(args));
+ const stages=['CURRENT_GITHUB','PRIOR_LOGIN','INSTALL_HISTORY','CATALOG_REQUEST','CATALOG_VALIDATE'];
+ const secret='Bearer FAKE_TOKEN\nselect FAKE_SQL';
+ const bad=httpFixture('710');
+ await assert.rejects(collectMeasuredProtectedFirstEpochNativeContext(bad.args,bad.request,()=>now),/CHECKOUT_ABSOLUTE_ROOT/);
+ assert.deepEqual(lines.splice(0),[['FIRST_EPOCH_CHECKOUT_BEGIN']]);
+ assert.equal(bad.seen.length,0);
+ for(const [idx,[fail,last,code]] of [
+  ['network',0,'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED'],
+  ['priorstep',1,'FIRST_EPOCH_HTTP_PRIOR_LOGIN_STEPS'],
+  ['redirect',2,'FIRST_EPOCH_HTTP_LOG_REDIRECT'],
+  ['denied',3,'FIRST_EPOCH_HTTP_CATALOG_RESPONSE'],
+  ['broken',3,'FIRST_EPOCH_HTTP_BODY_JSON'],
+  ['catalog',4,'FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG']
+ ].entries()){
+  const f=httpFixture(String(711+idx),fail);
+  let posts=0;
+  const request=async(url,opts)=>{
+   if(fail==='network')throw Error(secret);
+   if(opts.method==='POST'){
+    posts++;
+    assert.equal(JSON.parse(opts.body).read_only,true);
+    if(['denied','broken'].includes(fail))return new Response(secret,{status:fail==='denied'?403:200});
+   }
+   return f.request(url,opts);
+  };
+  await assert.rejects(collectProtectedFirstEpochNativeContext(f.args,request,()=>now),e=>nativeEpochFailureCode(e)===code);
+  assert.equal(posts,last>=3?1:0);
+  assert.deepEqual(lines.splice(0),stages.slice(0,last+1).map(s=>['FIRST_EPOCH_'+s+'_BEGIN']));
+  assert.equal(nativeEpochFailureCode(Error(code+secret)),'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED');
+ }
+});
