@@ -57,8 +57,46 @@ async function handoffGet(route,token,allow404=false){
  try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>60000){await reader.cancel().catch(()=>{});throw Error('NATIVE_EPOCH_CONTROLLER_HANDOFF_LIMIT')}chunks.push(value)}}finally{reader.releaseLock()}
  return JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks,size)));
 }
+// The challenge is opened only after fetching and validating the fresh evidence.
+// Leave 45 s for that work and preserve the original 90 s floor before intent expiry.
+// Neither this polling deadline nor the existence of a ref authorizes issuance.
+export async function waitForHandoffRef({branch,challengeExpiresAt,intentExpiresAt},readRef,clock=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ const stop=Math.min(Date.parse(challengeExpiresAt)-45_000,Date.parse(intentExpiresAt)-90_000);
+ need(Number.isSafeInteger(stop),'HANDOFF_WINDOW');
+ while(clock()<stop){
+  const ref=await readRef();
+  const remaining=stop-clock();
+  if(remaining<=0)break;
+  if(ref!==null){
+   need(ref?.ref==='refs/heads/'+branch&&G.test(ref.object?.sha??''),'HANDOFF_REF');
+   return ref;
+  }
+  await sleep(Math.min(1500,remaining));
+ }
+ throw Error('NATIVE_EPOCH_CONTROLLER_HANDOFF_TIMEOUT');
+}
+
+// Return only fixed review codes. Never log error text, response bodies or handoff values.
+const publicCodes=new Set([
+ 'INPUT','CANONICAL','VIRGIN','PRIOR_REF','HISTORY','CHALLENGE_CONTEXT','CHALLENGE_PROTECTION',
+ 'HISTORIC_CHECKOUT','HANDOFF_HTTP','HANDOFF_STREAM','HANDOFF_LIMIT','PREFLIGHT','EXECUTION_CONTEXT',
+ 'HANDOFF_REF','HANDOFF_FILE','HANDOFF_BYTES','RECONCILE_NEVER_REPLAY','HANDOFF_TIMEOUT',
+ 'HANDOFF_WINDOW','FIRST_ATTEMPT_REQUIRED',
+].map(code=>'NATIVE_EPOCH_CONTROLLER_'+code).concat([
+ 'FIRST_EPOCH_HTTP_CATALOG_RESPONSE','FIRST_EPOCH_HTTP_CURRENT_HEAD','FIRST_EPOCH_HTTP_PROTECTION_DRIFT',
+ 'FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG','FIRST_EPOCH_COLLECTOR_EXACT_RESPONSE','FIRST_EPOCH_COLLECTOR_ROW_TIME',
+ 'FIRST_EPOCH_COLLECTED_SEAL_VIRGIN_CATALOG','PREOPEN_HANDOFF_EXPIRY','PREOPEN_HANDOFF_PAYLOAD_BINDING',
+ 'PREOPEN_NATIVE_EPOCH_REVIEW_STALE_OBSERVATION','PREOPEN_NATIVE_EPOCH_REVIEW_STALE_SNAPSHOT',
+ 'PREOPEN_WRITER_OBSERVATION_INVALID','NATIVE_VIRGIN_EPOCH_ACTUAL_READBACK_PREFLIGHT',
+]));
+export function nativeEpochFailureCode(error){
+ const code=error?.message;
+ return publicCodes.has(code)?code:'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED';
+}
 async function main(mode){
- const e=process.env,args=parseNativeEpochInputs(e.SEASON1_NATIVE_EPOCH_ISSUANCE,e.SEASON1_MANIFEST_SHA256,e.GITHUB_RUN_ID);
+ const e=process.env;
+ need(e.GITHUB_RUN_ATTEMPT==='1','FIRST_ATTEMPT_REQUIRED');
+ const args=parseNativeEpochInputs(e.SEASON1_NATIVE_EPOCH_ISSUANCE,e.SEASON1_MANIFEST_SHA256,e.GITHUB_RUN_ID);
  const dir=path.resolve(e.RUNNER_TEMP,'first-epoch-handoff');
  if(mode==='preflight'){
   const r=await collectFirstEpochNativePreapprovalReadOnly(args);
@@ -77,14 +115,16 @@ async function main(mode){
  // Remove the only on-disk recipient private key before any network write.
  await unlink(path.join(dir,'recipient.pem'));
  const branch='preopen-handoff/'+args.claimed+'/'+e.GITHUB_RUN_ID;
- let ref;
- while(Date.now()<Date.parse(c.expiresAt)-60000){ref=await handoffGet(base+'/git/ref/heads/'+branch,e.GITHUB_TOKEN,true);if(ref)break;await new Promise(r=>setTimeout(r,1500))}
- need(ref?.ref==='refs/heads/'+branch&&G.test(ref.object?.sha??''),'HANDOFF_REF');
+ const ref=await waitForHandoffRef({branch,challengeExpiresAt:c.expiresAt,intentExpiresAt:args.envelope.intent.expiresAt},
+  ()=>handoffGet(base+'/git/ref/heads/'+branch,e.GITHUB_TOKEN,true));
+ console.log('FIRST_EPOCH_HANDOFF_REF_FOUND');
  const file=await handoffGet(base+'/contents/preopen-handoff.json?ref='+ref.object.sha,e.GITHUB_TOKEN);
  need(file.type==='file'&&file.encoding==='base64'&&Number.isInteger(file.size)&&file.size>0&&file.size<=20000,'HANDOFF_FILE');
  const raw=Buffer.from(file.content,'base64');need(raw.length===file.size,'HANDOFF_BYTES');
+ console.log('FIRST_EPOCH_HANDOFF_BYTES_RECEIVED');
  const cSources=await historicalSources(e);
+ console.log('FIRST_EPOCH_HISTORICAL_SOURCES_READY');
  const result=await issueVirginEpochOnce({...args,cSources,handoff:{raw,challenge:c,recipientPrivateKey:key}});
  console.log(JSON.stringify(result));need(result.exactPermit===true,'RECONCILE_NEVER_REPLAY');
 }
-if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url)main(process.argv[2]).catch(e=>{console.error(/^NATIVE_EPOCH_CONTROLLER_[A-Z_]+$/.test(e.message)?e.message:'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED');process.exitCode=1});
+if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url)main(process.argv[2]).catch(e=>{console.error(nativeEpochFailureCode(e));process.exitCode=1});

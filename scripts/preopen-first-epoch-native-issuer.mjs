@@ -50,7 +50,9 @@ export async function issueVirginEpochOnce({envelope,claimed,binding,cEnvelope,c
  need(e.GITHUB_ACTIONS==='true'&&e.GITHUB_JOB==='season1-native-epoch-protected'&&e.GITHUB_RUN_ATTEMPT==='1'&&i?.authorityEpoch==='1'&&i.priorUnregisteredAttemptRef===null&&typeof e.SUPABASE_ACCESS_TOKEN==='string'&&e.SUPABASE_ACCESS_TOKEN.length>0&&typeof e.GITHUB_TOKEN==='string'&&e.GITHUB_TOKEN.length>0,'PROTECTED_VIRGIN_CONTEXT');
  const attempt=id+':'+claimed;need(!active.has(attempt),'ATTEMPT_ALREADY_USED');active.add(attempt);
  const nativeContext=await collectMeasuredProtectedFirstEpochNativeContext({envelope,claimed,binding,cEnvelope,cClaimed,cSources},globalThis.fetch,Date.now);
+ console.log('FIRST_EPOCH_CURRENT_EVIDENCE_VERIFIED');
  const seal=sealMeasuredAuthenticatedFirstEpochContext({nativeContext,envelope,claimed,handoff,consumed:new Set()},Date.now());
+ console.log('FIRST_EPOCH_SIGNED_CONTEXT_SEALED');
  const sql=consumeMeasuredFirstEpochRollbackSql(seal);
  const plan=seal.plan,compiled=compileVirginEpochTransaction(plan,sql,id);
  const url='https://api.supabase.com/v1/projects/'+FIXED.projectRef+'/database/query';
@@ -67,8 +69,10 @@ export async function issueVirginEpochOnce({envelope,claimed,binding,cEnvelope,c
  // Before attempting the single write, the identical verified readback must
  // execute successfully and reject the not-yet-issued permit. An inaccessible
  // function, wrong identity, ambiguous response or existing permit stops here.
+ console.log('FIRST_EPOCH_READ_ONLY_PREFLIGHT_BEGIN');
  const before=await readPermit(10000);
  verifyVirginReadbackPreflight(before);
+ console.log('FIRST_EPOCH_SINGLE_ATTEMPT_BOUNDARY');
  let outcome='TRANSPORT_UNKNOWN';
  // Write is attempted exactly once. Never follow redirects or repeat on 403/5xx.
  try{const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),headers,body:JSON.stringify({query:compiled.transaction,read_only:false})});
