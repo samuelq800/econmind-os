@@ -4,7 +4,8 @@ import {createHash,generateKeyPairSync} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {canonical} from './season1-dual-admin-atomic-import.mjs';
 import {reviewEpochIntent} from './epoch-issuer-intent-review.mjs';
-import {parseNativeEpochInputs} from './preopen-first-epoch-native-controller.mjs';
+import {spawnSync} from 'node:child_process';
+import {parseNativeEpochInputs,waitForHandoffRef,nativeEpochFailureCode} from './preopen-first-epoch-native-controller.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex'),now=Date.parse('2026-12-25T13:00:00Z'),at=n=>new Date(now+n).toISOString(),h='a'.repeat(64),g='b'.repeat(40);
 function fixture(){
  const {publicKey}=generateKeyPairSync('ed25519');
@@ -38,4 +39,66 @@ test('workflow carries exactly one protected write step; no secret before protec
  assert.equal((block.match(/native-controller\.mjs execute/g)||[]).length,1);
  assert.match(s,/Season 1 native PREOPEN epoch issuance \{0\}/);
  assert.doesNotMatch(block,/launch\/start|contents: write|continue-on-error:/);
+});
+
+const windowForRef={branch:'test-handoff',challengeExpiresAt:at(175000),intentExpiresAt:at(300000)};
+const matchingRef={ref:'refs/heads/test-handoff',object:{sha:g}};
+function simulatedWait(read,window=windowForRef){
+ let elapsed=0,reads=0;
+ const tick=ms=>{elapsed+=ms;};
+ const start=()=>waitForHandoffRef(window,async()=>{reads++;return read(elapsed,tick);},()=>now+elapsed,tick);
+ return {start,stats:()=>({elapsed,reads})};
+}
+test('a matching ref after 119s is read before the signed challenge expires',async()=>{
+ const w=simulatedWait(t=>t>=119093?matchingRef:null);
+ assert.equal(await w.start(),matchingRef);
+ assert.deepEqual(w.stats(),{elapsed:120000,reads:81});
+});
+test('a missing ref stops at the challenge reserve or the original intent reserve, whichever comes first',async()=>{
+ for(const [intentMs,deadline] of [[300000,130000],[150000,60000],[90000,0]]){
+  const w=simulatedWait(()=>null,{...windowForRef,intentExpiresAt:at(intentMs)});
+  await assert.rejects(w.start(),/NATIVE_EPOCH_CONTROLLER_HANDOFF_TIMEOUT/);
+  assert.deepEqual(w.stats(),{elapsed:deadline,reads:Math.ceil(deadline/1500)});
+ }
+});
+test('an in-flight match crossing the cutoff and an invalid deadline cannot bind a ref',async()=>{
+ const late=simulatedWait((t,tick)=>{tick(130000);return matchingRef;});
+ await assert.rejects(late.start(),/HANDOFF_TIMEOUT/);
+ assert.equal(late.stats().reads,1);
+ const invalid=simulatedWait(()=>matchingRef,{...windowForRef,challengeExpiresAt:'invalid'});
+ await assert.rejects(invalid.start(),/HANDOFF_WINDOW/);
+ assert.equal(invalid.stats().reads,0);
+});
+test('only an absent ref can be polled again',async()=>{
+ for(const read of [()=>({...matchingRef,ref:'refs/heads/other'}),()=>({...matchingRef,object:{sha:'bad'}}),()=>{throw Error('NATIVE_EPOCH_CONTROLLER_HANDOFF_HTTP');}]){
+  const w=simulatedWait(read);
+  await assert.rejects(w.start(),/NATIVE_EPOCH_CONTROLLER_HANDOFF_(REF|HTTP)/);
+  assert.deepEqual(w.stats(),{elapsed:0,reads:1});
+ }
+});
+test('CLI rejects a rerun explicitly before inputs or any remote operation',()=>{
+ for(const mode of ['preflight','challenge','execute']){
+  const r=spawnSync(process.execPath,['scripts/preopen-first-epoch-native-controller.mjs',mode],{encoding:'utf8',env:{GITHUB_RUN_ATTEMPT:'2'}});
+  assert.equal(r.status,1);assert.equal(r.stdout,'');
+  assert.equal(r.stderr.trim(),'NATIVE_EPOCH_CONTROLLER_FIRST_ATTEMPT_REQUIRED');
+ }
+});
+test('only fixed failure codes reach logs, never raw errors or unexpected suffixes',()=>{
+ for(const code of ['NATIVE_EPOCH_CONTROLLER_HANDOFF_REF','FIRST_EPOCH_HTTP_CATALOG_RESPONSE','FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG','PREOPEN_HANDOFF_EXPIRY','NATIVE_VIRGIN_EPOCH_ACTUAL_READBACK_PREFLIGHT','NATIVE_EPOCH_CONTROLLER_RECONCILE_NEVER_REPLAY']){
+  assert.equal(nativeEpochFailureCode(Error(code)),code);
+ }
+ for(const e of [null,Error('unstructured response'),Error('NATIVE_EPOCH_CONTROLLER_UNEXPECTED_TEXT'),Error('FIRST_EPOCH_HTTP_CATALOG_RESPONSE extra'),Error('PREOPEN_HANDOFF_EXPIRY\nextra')]){
+  assert.equal(nativeEpochFailureCode(e),'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED');
+ }
+});
+test('fixed stage markers separate source checks, read-only preflight and the single attempt',()=>{
+ const s=readFileSync('scripts/preopen-first-epoch-native-issuer.mjs','utf8');
+ const steps=['await collectMeasuredProtectedFirstEpochNativeContext(', 'FIRST_EPOCH_CURRENT_EVIDENCE_VERIFIED',
+  'sealMeasuredAuthenticatedFirstEpochContext({','FIRST_EPOCH_SIGNED_CONTEXT_SEALED','FIRST_EPOCH_READ_ONLY_PREFLIGHT_BEGIN',
+  'await readPermit(10000)','verifyVirginReadbackPreflight(before);','FIRST_EPOCH_SINGLE_ATTEMPT_BOUNDARY',
+  'query:compiled.transaction,','await readPermit(20000)','const reconciliation=classifyEpochReconciliation('];
+ let prev=-1;
+ for(const token of steps){
+  const offset=s.indexOf(token);assert(offset>prev,token);assert.equal(s.lastIndexOf(token),offset,token);prev=offset;
+ }
 });
