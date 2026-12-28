@@ -147,7 +147,9 @@ test('fixed failure stages expose no response, route, token or SQL and never ret
   ['redirect',2,'FIRST_EPOCH_HTTP_LOG_REDIRECT'],
   ['denied',3,'FIRST_EPOCH_HTTP_CATALOG_RESPONSE'],
   ['broken',3,'FIRST_EPOCH_HTTP_BODY_JSON'],
-  ['catalog',4,'FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG']
+  ['catalog',4,'FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG'],
+  ['future',4,'EPOCH_INSTALL_CHAIN_FRESH_CATALOG'],
+  ['stale',4,'EPOCH_INSTALL_CHAIN_FRESH_CATALOG']
  ].entries()){
   const f=httpFixture(String(711+idx),fail);
   let posts=0;
@@ -156,6 +158,7 @@ test('fixed failure stages expose no response, route, token or SQL and never ret
    if(opts.method==='POST'){
     posts++;
     assert.equal(JSON.parse(opts.body).read_only,true);
+    if(fail==='future'||fail==='stale')return Response.json([{...row,observed_at:at(fail==='future'?1:-90001)}]);
     if(['denied','broken'].includes(fail))return new Response(secret,{status:fail==='denied'?403:200});
    }
    return f.request(url,opts);
