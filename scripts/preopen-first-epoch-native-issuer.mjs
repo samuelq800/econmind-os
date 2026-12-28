@@ -32,8 +32,9 @@ export function verifyVirginReadbackPreflight(before){
  need(before?.outcome==='HTTP_OK'&&row&&Object.getPrototypeOf(row)===Object.prototype&&Object.keys(row).join(',')==='exact_permit'&&row.exact_permit===false,'ACTUAL_READBACK_PREFLIGHT');
  return true;
 }
-async function boundedReadback(response){
- if(response.status!==200)return {outcome:'HTTP_REJECTED',rows:[]};
+export async function boundedReadback(response){
+ // Both completed query statuses still require the exact permit row.
+ if(response.status!==200&&response.status!==201)return {outcome:'HTTP_REJECTED',rows:[]};
  const len=response.headers.get('content-length');
  if(len!==null&&(!/^\d+$/.test(len)||Number(len)>10000))throw Error('READBACK_LIMIT');
  const reader=response.body?.getReader();need(reader,'READBACK_STREAM');
