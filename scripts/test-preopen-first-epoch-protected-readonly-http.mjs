@@ -204,3 +204,44 @@ test('fixed failure stages expose no response, route, token or SQL and never ret
   assert.equal(nativeEpochFailureCode(Error(code+secret)),'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED');
  }
 });
+
+// Regression: the 2026-12-28 World history has 101 immutable commits.
+import {jsonGet} from './preopen-first-epoch-protected-readonly-http.mjs';
+const pageFrom=g('a'),pageTo=g('d'),pageRoute=world+'/compare/'+pageFrom+'...'+pageTo+'?per_page=100';
+const pagedCommits=Array.from({length:101},(_,i)=>({sha:i===100?pageTo:(i+1).toString(16).padStart(40,'0')}));
+function pageFixture(fault){
+ const seen=[];
+ const request=async(url,opts)=>{
+  seen.push(url);assert.equal(opts.method,'GET');assert.equal(opts.redirect,'error');assert.equal(opts.headers.Authorization,'Bearer SYNTHETIC_GITHUB');
+  const second=url.endsWith('&page=2');assert.equal(url,'https://api.github.com'+pageRoute+(second?'&page=2':''));
+  const result={...compare(pageFrom,pageTo),ahead_by:101,total_commits:101,commits:second?pagedCommits.slice(100):pagedCommits.slice(0,100)};
+  let next=!second;
+  if(fault==='missing-next'&&!second)next=false;
+  if(fault==='extra-next'&&second)next=true;
+  if(fault==='short-page'&&second)result.commits=[];
+  if(fault==='duplicate'&&second)result.commits=[pagedCommits[0]];
+  if(fault==='wrong-head'&&second)result.commits=[{sha:g('f')}];
+  if(fault==='drift'&&second)result.base_commit={sha:g('e')};
+  if(fault==='total-drift'&&second)result.total_commits=102;
+  if(fault==='cap')result.total_commits=1001;
+  if(fault==='http'&&second)return new Response('{}',{status:403});
+  return new Response(JSON.stringify(result),{status:200,headers:next?{link:'<https://untrusted.invalid/ignored>; rel="next"'}:{}});
+ };
+ return {request,seen};
+}
+test('immutable 101-commit compare reads page 2 from fixed API and verifies exact complete ancestry',async()=>{
+ const f=pageFixture(),r=await jsonGet(pageRoute,'SYNTHETIC_GITHUB',f.request);
+ assert.equal(r.hasNext,false);assert.equal(r.body.commits.length,101);assert.equal(r.body.commits.at(-1).sha,pageTo);
+ assert.equal(normalizeExactCompare(pageFrom,pageTo,r.body,true).complete,true);
+ assert.deepEqual(f.seen,['https://api.github.com'+pageRoute,'https://api.github.com'+pageRoute+'&page=2']);
+});
+for(const fault of ['missing-next','extra-next','short-page','duplicate','wrong-head','drift','total-drift','cap','http']){
+ test('immutable compare fails closed on '+fault,async()=>{
+  const f=pageFixture(fault);await assert.rejects(()=>jsonGet(pageRoute,'SYNTHETIC_GITHUB',f.request),/FIRST_EPOCH_/);assert.ok(f.seen.length<=2);
+ });
+}
+test('non-compare GET still rejects pagination and cannot request arbitrary page',async()=>{
+ const request=async()=>new Response('{}',{status:200,headers:{link:'<https://api.github.com/page/2>; rel="next"'}});
+ await assert.rejects(()=>jsonGet(os+'/branches/main','SYNTHETIC_GITHUB',request),/GET_RESPONSE/);
+ await assert.rejects(()=>jsonGet(pageRoute+'&page=2','SYNTHETIC_GITHUB',request),/GET_ROUTE/);
+});
