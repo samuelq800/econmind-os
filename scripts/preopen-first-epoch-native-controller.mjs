@@ -40,7 +40,7 @@ async function protectedChallengeCheck(args,e){
 }
 async function historicalSources(e){
  const root=path.resolve(e.RUNNER_TEMP,'world-native-preopen-c-history');
- need(await realpath(root)===root&&execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===reviewHead&&!execFileSync('git',['-C',root,'status','--porcelain=v1','--untracked-files=all'],{encoding:'utf8'}).trim(),'HISTORIC_CHECKOUT');
+ need(await realpath(root)===root&&execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:10000}).trim()===reviewHead&&!execFileSync('git',['-C',root,'status','--porcelain=v1','--untracked-files=all'],{encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:10000}).trim(),'HISTORIC_CHECKOUT');
  const dir=path.join(root,'docs/reviews/preopen-recovery-20261224');
  const {readFoundationSources,renderContinuousEpochFoundationReview}=await import(pathToFileURL(path.join(dir,'continuous-epoch-foundation-renderer.mjs')));
  const {reviewFreshContinuousFoundationCatalog}=await import(pathToFileURL(path.join(dir,'continuous-fresh-core-catalog-review.mjs')));
@@ -83,6 +83,13 @@ const publicCodes=new Set([
  'HANDOFF_REF','HANDOFF_FILE','HANDOFF_BYTES','RECONCILE_NEVER_REPLAY','HANDOFF_TIMEOUT',
  'HANDOFF_WINDOW','FIRST_ATTEMPT_REQUIRED',
 ].map(code=>'NATIVE_EPOCH_CONTROLLER_'+code).concat([
+ 'FIRST_EPOCH_CHECKOUT_GIT_ROOT','FIRST_EPOCH_CHECKOUT_GIT','FIRST_EPOCH_CHECKOUT_DIRTY_OR_WRONG_HEAD',
+ 'FIRST_EPOCH_CHECKOUT_EXACT_REAL_ROOT','FIRST_EPOCH_CHECKOUT_OWNER_CANDIDATE_SHA256',
+ 'FIRST_EPOCH_HTTP_GET_RESPONSE','FIRST_EPOCH_HTTP_LOG_REDIRECT','FIRST_EPOCH_HTTP_LOG_RESPONSE',
+ 'FIRST_EPOCH_HTTP_BODY_JSON','FIRST_EPOCH_HTTP_BODY_LIMIT','FIRST_EPOCH_HTTP_PRIOR_LOGIN_STEPS',
+ 'FIRST_EPOCH_NATIVE_READ_ONLY_RECEIPT_HASH','FIRST_EPOCH_COLLECTOR_READBACK_PIN',
+ 'PREOPEN_TICKET_REVIEW_WINDOW','PREOPEN_EPOCH_NATIVE_GATE_HANDOFF_BINDING',
+ 'NATIVE_VIRGIN_EPOCH_SEALED_PLAN','NATIVE_VIRGIN_EPOCH_READBACK','NATIVE_VIRGIN_EPOCH_GUARD_ORDER',
  'FIRST_EPOCH_HTTP_CATALOG_RESPONSE','FIRST_EPOCH_HTTP_CURRENT_HEAD','FIRST_EPOCH_HTTP_PROTECTION_DRIFT',
  'FIRST_EPOCH_COLLECTOR_ACTUAL_CATALOG','FIRST_EPOCH_COLLECTOR_EXACT_RESPONSE','FIRST_EPOCH_COLLECTOR_ROW_TIME',
  'FIRST_EPOCH_COLLECTED_SEAL_VIRGIN_CATALOG','PREOPEN_HANDOFF_EXPIRY','PREOPEN_HANDOFF_PAYLOAD_BINDING',

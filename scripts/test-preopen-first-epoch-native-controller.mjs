@@ -102,3 +102,24 @@ test('fixed stage markers separate source checks, read-only preflight and the si
   const offset=s.indexOf(token);assert(offset>prev,token);assert.equal(s.lastIndexOf(token),offset,token);prev=offset;
  }
 });
+
+test('measured source and recheck boundaries log fixed literals only',()=>{
+ const s=readFileSync('scripts/preopen-first-epoch-protected-readonly-http.mjs','utf8');
+ const labels=['CURRENT_GITHUB','PRIOR_LOGIN','CATALOG_REQUEST','CATALOG_VALIDATE','INSTALL_HISTORY',
+  'CHECKOUT','OWNER_SOURCE','OWNER_RECHECK','SIGNED_HANDOFF'];
+ assert.deepEqual(s.split('\n').filter(line=>line.includes('console.')).map(line=>line.trim()),
+  labels.map(label=>"console.log('FIRST_EPOCH_"+label+"_BEGIN');"));
+ let pos=-1;
+ for(const token of ['FIRST_EPOCH_CHECKOUT_BEGIN','const checkouts=measureFirstEpochNativeCheckouts(',
+  'FIRST_EPOCH_OWNER_SOURCE_BEGIN','const candidate=readMeasuredFirstEpochOwnerCandidate(checkouts',
+  'await collectProtectedFirstEpochNativeContext(','FIRST_EPOCH_OWNER_RECHECK_BEGIN',
+  'const candidate=readMeasuredFirstEpochOwnerCandidate(source','FIRST_EPOCH_SIGNED_HANDOFF_BEGIN',
+  'const seal=sealAuthenticatedFirstEpochContext(']){
+  assert(s.indexOf(token)>pos,token);pos=s.indexOf(token);
+ }
+ for(const code of ['FIRST_EPOCH_CHECKOUT_GIT_ROOT','FIRST_EPOCH_CHECKOUT_OWNER_CANDIDATE_SHA256',
+  'FIRST_EPOCH_CHECKOUT_DIRTY_OR_WRONG_HEAD','PREOPEN_EPOCH_NATIVE_GATE_HANDOFF_BINDING']){
+  assert.equal(nativeEpochFailureCode(Error(code)),code);
+  assert.equal(nativeEpochFailureCode(Error(code+'\nsecret')),'NATIVE_EPOCH_CONTROLLER_FAILED_CLOSED');
+ }
+});
