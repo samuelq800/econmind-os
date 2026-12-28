@@ -32,11 +32,35 @@ async function boundedUtf8(r,max){
  try{return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,count));}catch{throw Error('FIRST_EPOCH_HTTP_BODY_ENCODING')}
 }
 async function boundedJson(r,max){const s=await boundedUtf8(r,max);try{return JSON.parse(s)}catch{throw Error('FIRST_EPOCH_HTTP_BODY_JSON')}}
-async function jsonGet(route,token,request){
+// Immutable SHA-to-SHA comparisons may exceed one GitHub page. Follow only
+// locally constructed, bounded page numbers on the existing allowlisted route,
+// never a response-supplied URL. All other GETs still require a complete page.
+export async function jsonGet(route,token,request){
  need(routeAllowed(route),'GET_ROUTE');
- const r=await request('https://api.github.com'+route,{method:'GET',redirect:'error',headers:headers(token),signal:AbortSignal.timeout(10000)});
- need(r.status===200&&!r.headers.get('link')?.includes('rel="next"'),'GET_RESPONSE');
- return {body:await boundedJson(r,8_000_000),hasNext:false};
+ const match=route.match(/\/compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})\?per_page=100$/);
+ const getPage=async suffix=>{
+  const r=await request('https://api.github.com'+route+suffix,{method:'GET',redirect:'error',headers:headers(token),signal:AbortSignal.timeout(10000)});
+  need(r.status===200,'GET_RESPONSE');
+  return {body:await boundedJson(r,8_000_000),next:r.headers.get('link')?.includes('rel="next"')===true};
+ };
+ const first=await getPage('');
+ if(!match){need(!first.next,'GET_RESPONSE');return {body:first.body,hasNext:false}}
+ const [,from,to]=match,body=first.body,total=body?.total_commits;
+ need(Number.isSafeInteger(total)&&total>=0&&total<=1000,'COMPARE_PAGE_LIMIT');
+ const pages=Math.max(1,Math.ceil(total/100)),commits=[];
+ const append=(result,page)=>{
+  const x=result.body;
+  need(x?.base_commit?.sha===from&&x?.merge_base_commit?.sha===from&&x.status===(from===to?'identical':'ahead')&&x.behind_by===0&&x.ahead_by===total&&x.total_commits===total,'COMPARE_PAGE_METADATA');
+  need(Array.isArray(x.commits)&&x.commits.length===Math.min(100,Math.max(0,total-(page-1)*100))&&result.next===(page<pages),'COMPARE_PAGE_INCOMPLETE');
+  commits.push(...x.commits);
+ };
+ append(first,1);
+ for(let page=2;page<=pages;page++)append(await getPage('&page='+page),page);
+ const assembled={...body,commits};
+ // Require exact ancestor, no divergence, full unique commit count and exact
+ // terminating head, using the original complete-response verification.
+ normalizeExactCompare(from,to,assembled,true);
+ return {body:assembled,hasNext:false};
 }
 async function getJobLog(route,token,request){
  need(typeof route==='string'&&new RegExp('^'+OS+'/actions/jobs/[1-9][0-9]{0,15}/logs$').test(route),'LOG_ROUTE');
