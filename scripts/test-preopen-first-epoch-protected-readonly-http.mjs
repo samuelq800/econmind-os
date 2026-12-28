@@ -1,3 +1,5 @@
+import {consumeCollectedFirstEpochRollbackSql} from './preopen-first-epoch-collected-seal-review.mjs';
+import {compileVirginEpochTransaction} from './preopen-first-epoch-native-issuer.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';import path from 'node:path';
 import {canonical} from './season1-dual-admin-atomic-import.mjs';
 import {renderFreshFoundationNativeCandidate,foundationPlanDigest} from './continuous-foundation-install-plan.mjs';
@@ -43,7 +45,7 @@ import {fixed} from './preopen-ticket-native-review.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
 import {createHandoffChallenge,sealWriterHandoff,hostKeySha256} from './preopen-ticket-encrypted-handoff-review.mjs';
 import {sealCollectedFirstEpochReview} from './preopen-first-epoch-collected-seal-review.mjs';
-const {publicKey,privateKey}=generateKeyPairSync('ed25519'),candidateSql='EXACT SYNTHETIC CANDIDATE';
+const {publicKey,privateKey}=generateKeyPairSync('ed25519'),candidateSql=source.bOwnerSql;
 function issuer(candidateSqlOverride=candidateSql){
  const intent={purpose:'ISSUE_ONE_PREOPEN_EPOCH_NO_START',worldId:fixed.worldId,registrationRef:'TEST_REG_1',holderId:'TEST_HOLDER_1',osCommit:binding.issuerOsCommit,worldCommit:binding.issuerWorldCommit,imageSha256:h('a'),nodeConfigSha256:h('a'),instanceSha256:h('a'),capacityBindingSha256:h('a'),hostAttestationSha256:h('a'),priorLoginRunId:'1234',priorLoginManifestSha256:h('a'),expiresAt:at(300000),authorityEpoch:'1',authorityUntil:at(3600000),priorRegistrationRef:null,priorAuthoritySha256:null,priorNativeRunId:null,priorFence:null,expectedCandidateSqlSha256:hash(candidateSqlOverride),priorUnregisteredAttemptRef:null,priorUnregisteredAttemptSha256:null,priorUnregisteredAttemptRunId:null};
  const hostAttestation={schema:'seoul-preopen-host-attestation-v2',hostPublicKey:publicKey.export({format:'der',type:'spki'}).toString('base64')};for(const k of ['worldId','registrationRef','holderId','osCommit','worldCommit','imageSha256','nodeConfigSha256','instanceSha256','authorityEpoch','expectedCandidateSqlSha256'])hostAttestation[k]=intent[k];
@@ -104,9 +106,15 @@ test('actual prior-login protected steps and current native context bind the com
  const f=httpFixture('18'),n=await collectProtectedFirstEpochNativeContext(f.args,f.request,()=>now);assert.equal(n.context.runId,'18');assert.equal(n.currentEvidence.priorLogin.id,1234);assert(Object.isFrozen(n.currentEvidence.priorLoginApprovals[0].user));assert.equal(n.canIssue,false);
  const i=f.i,intent=i.envelope.intent,ch=createHandoffChallenge({runId:'18',intentSha256:i.claimed,hostKeySha256:hostKeySha256(i.envelope.hostAttestation.hostPublicKey),expiresAt:at(120000)},now);
  const journal=Buffer.from(JSON.stringify({event:'PREOPEN_SESSION_AWAITING_REGISTRATION',worldId:intent.worldId,holder:intent.holderId,registrationRef:intent.registrationRef,writerSession:{login:fixed.login,effective_login:fixed.login,auth:'scram-sha-256:'+fixed.login,login_oid:'1234',session_pid:4567,server_start:at(-600000),backend_start:at(-20000),read_only:'off'},clockStarted:false}));
- const handoff={...ch,raw:sealWriterHandoff(ch.challenge,journal,at(-1000),privateKey,now)},a={nativeContext:n,envelope:i.envelope,claimed:i.claimed,handoff,snapshot:i.snapshot,candidateSql:i.candidateSql,consumed:new Set()};
+ const handoff={...ch,raw:sealWriterHandoff(ch.challenge,journal,at(-1000),privateKey,now)},a={nativeContext:n,envelope:i.envelope,claimed:i.claimed,handoff,candidateSql:i.candidateSql,consumed:new Set()};
  assert.throws(()=>sealAuthenticatedFirstEpochContext({...a,nativeContext:{...n}},now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
- const o=sealAuthenticatedFirstEpochContext(a,now);assert.equal(o.binding.runId,'18');assert.equal(o.canIssue,false);assert.throws(()=>sealAuthenticatedFirstEpochContext(a,now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
+ const o=sealAuthenticatedFirstEpochContext(a,now);
+ assert.equal(hash(i.candidateSql),'fdaedd54b74a720d61dc09b3805b067cc5fb7732599b8d8a400a0e87655bbe8a');
+ const sql=consumeCollectedFirstEpochRollbackSql(o);
+ const compiled=compileVirginEpochTransaction(o.plan,sql,'18');
+ assert.equal(compiled.readOnlyTransaction,'BEGIN READ ONLY; '+o.plan.readback.sql+'; ROLLBACK;');
+ assert.throws(()=>consumeCollectedFirstEpochRollbackSql(o));
+ assert.equal(o.binding.runId,'18');assert.equal(o.canIssue,false);assert.throws(()=>sealAuthenticatedFirstEpochContext(a,now),/AUTHENTICATED_CONTEXT_PROVENANCE/);
  const bad=httpFixture('19','priorstep');await assert.rejects(collectProtectedFirstEpochNativeContext(bad.args,bad.request,()=>now),/PRIOR_LOGIN_STEPS/);assert.equal(bad.seen.filter(v=>v[1]==='POST').length,0);
  const drift=httpFixture('20');await assert.rejects(collectProtectedFirstEpochNativeContext({...drift.args,checkouts:{...drift.args.checkouts,worldCheckout:g('f')}},drift.request,()=>now),/ACTUAL_CHECKOUT_BOUNDARY/);assert.equal(drift.seen.length,0);
 });
