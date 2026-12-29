@@ -1,6 +1,6 @@
 import {reviewFirstEpochInstallChain} from './preopen-epoch-install-chain-review.mjs';
 import {validateProtection} from './check-world-v2-season1-install-protection.mjs';
-import {verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
+import {verifyEpochRecoveryNativeRun,verifySeason1NativeRun,verifySeason1NativeApproval} from './world-v2-season1-490-install-review.mjs';
 import {openWriterHandoff} from './preopen-ticket-encrypted-handoff-review.mjs';
 import {validateEpochEnvelope,renderEpochIssueReview} from './preopen-epoch-native-issuer-review.mjs';
 const REPO='samuelq800/econmind-os',REPO_ID=1308370230,DISPATCHER=134145263,ENV=29683682828;
@@ -12,11 +12,22 @@ const same=(a,b)=>a===b;
 // Pure review: evidence must ultimately be collected by the native authenticated runner.
 // A passing result is not a credential, an installed-schema receipt or a write permit.
 export function reviewEpochProtectedRun(envelope,claimed,context,evidence,now=Date.now()){
+ return reviewRun(envelope,claimed,context,evidence,now,null);
+}
+// Recovery approves an outer, canonical B+C+predecessor manifest. The native
+// ticket still carries the original V2 intent digest, never the outer digest.
+export function reviewExpiredEpochProtectedRun(envelope,claimed,context,evidence,manifest,now=Date.now()){
+ if(!/^[a-f0-9]{64}$/.test(manifest??'')||envelope?.intent?.authorityEpoch!=='1'||!envelope.intent.priorUnregisteredAttemptRef)fail('RECOVERY_ONLY');
+ return reviewRun(envelope,claimed,context,evidence,now,manifest);
+}
+function reviewRun(envelope,claimed,context,evidence,now,recovery){
+ const path=recovery?'.github/workflows/recover-preopen-epoch1.yml':WF;
+ const verify=recovery?verifyEpochRecoveryNativeRun:verifySeason1NativeRun;
  const v=validateEpochEnvelope(envelope,claimed,now),i=envelope.intent;
  const {run,priorLogin,priorLoginApprovals,approvals,environment,branchPolicies}=evidence??{};
  if(context?.repository!==REPO||context.ref!=='refs/heads/main'||context.event!=='workflow_dispatch'||
     context.attempt!=='1'||context.sha!==i.osCommit||context.actorId!==String(DISPATCHER)||
-    context.workflowRef!==REPO+'/'+WF+'@refs/heads/main'||
+    context.workflowRef!==REPO+'/'+path+'@refs/heads/main'||
     context.job!=='season1-native-epoch-protected'||!id(context.runId)||
     [i.priorLoginRunId,i.priorNativeRunId,i.priorUnregisteredAttemptRunId].includes(context.runId)||
     context.osCheckout!==i.osCommit||context.worldCheckout!==i.worldCommit||
@@ -25,9 +36,10 @@ export function reviewEpochProtectedRun(envelope,claimed,context,evidence,now=Da
   fail('EXACT_CONTEXT');
  const protection=validateProtection(environment,branchPolicies,{environmentId:ENV});
  if(context.preflightProtection!==protection)fail('PROTECTION_DRIFT');
- verifySeason1NativeRun({osCommit:i.osCommit,dispatcherId:DISPATCHER,workflowPath:WF},
+ verify({osCommit:i.osCommit,dispatcherId:DISPATCHER,workflowPath:path},
    {run,mainCommit:evidence.osMain});
- verifySeason1NativeApproval({authorizedManifestSha256:v.intentSha256},{run,approvals},v.intentSha256,title(v.intentSha256));
+ const digest=recovery??v.intentSha256;
+ verifySeason1NativeApproval({authorizedManifestSha256:digest},{run,approvals},digest,recovery?'Season 1 PREOPEN epoch1 recovery '+digest:title(digest));
  if(String(priorLogin?.id)!==i.priorLoginRunId||priorLogin.status!=='completed'||priorLogin.conclusion!=='success'||
    priorLogin.run_attempt!==1||priorLogin.path!==WF||priorLogin.head_branch!=='main'||priorLogin.event!=='workflow_dispatch'||
    priorLogin.repository?.id!==REPO_ID||priorLogin.head_repository?.id!==REPO_ID||

@@ -120,4 +120,11 @@ test('actual B readback preflight rejects a previously issued permit, nonboolean
  const good={outcome:'HTTP_OK',rows:[{exact_permit:false}]};
  assert.equal(verifyVirginReadbackPreflight(good),true);
  for(const bad of [null,{...good,outcome:'HTTP_REJECTED'},{...good,rows:[]},{...good,rows:[null]},{...good,rows:[{exact_permit:true}]},{...good,rows:[{exact_permit:'false'}]},{...good,rows:[{exact_permit:false,other:true}]},{...good,rows:[...good.rows,...good.rows]}]) assert.throws(()=>verifyVirginReadbackPreflight(bad),/ACTUAL_READBACK_PREFLIGHT/);
+});test('reject an attempt that expired only after its observation',()=>{
+ const e=envelope();
+ Object.assign(e.intent,{priorUnregisteredAttemptRef:'FIXTURE_ONLY_PREDECESSOR',priorUnregisteredAttemptRunId:'8888',priorUnregisteredAttemptSha256:h});
+ const s={...snapshot(e),expiredAttempt:{registrationRef:'FIXTURE_ONLY_PREDECESSOR',nativeRunId:'8888',authoritySha256:h,registered:false,authorityEpoch:'1',validUntil:at(-1)}};
+ assert.throws(()=>renderEpochIssueReview(e,digest(e),event(e),at(-1000),s,'1235',candidate,now),/ATTEMPT_OBSERVED_BEFORE_EXPIRY/);
+ s.observedAt=at(-1);
+ assert.match(renderEpochIssueReview(e,digest(e),event(e),at(-1000),s,'1235',candidate,now).sql,/rollback;/);
 });

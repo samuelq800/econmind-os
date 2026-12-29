@@ -21,6 +21,11 @@ export function reviewFirstEpochNativePreflight({envelope,claimed,context,bindin
  need(String(r?.id)===context.GITHUB_RUN_ID&&r.display_title==='Season 1 native PREOPEN epoch issuance '+v.intentSha256&&evidence.osMain===i.osCommit&&evidence.worldMain===i.worldCommit&&binding?.issuerRunId===context.GITHUB_RUN_ID&&binding.issuerOsCommit===i.osCommit&&binding.issuerWorldCommit===i.worldCommit&&![binding.issuerRunId,binding.B?.runId,binding.C?.runId].includes(i.priorLoginRunId),'CURRENT_BINDING');
  verifySeason1NativeRun({osCommit:i.osCommit,dispatcherId:134145263,workflowPath:workflow},{run:r,mainCommit:evidence.osMain});
  const protection=validateProtection(evidence.environment,evidence.branchPolicies,{environmentId:29683682828});
+ return reviewPriorChain({envelope,claimed,context,binding,cEnvelope,cClaimed,evidence},protection,now);
+}
+// Historical dependencies only. No assertion about the current route, approval or DB.
+export function reviewPriorChain({envelope,claimed,context,binding,cEnvelope,cClaimed,evidence},protection,now){
+ const v=validateEpochEnvelope(envelope,claimed,now),i=envelope.intent;
  const m=cEnvelope?.manifest;
  need(cEnvelope&&Object.getPrototypeOf(cEnvelope)===Object.prototype&&Object.keys(cEnvelope).sort().join(',')==='manifest,planSha256'&&/^[a-f0-9]{64}$/.test(cEnvelope.planSha256??''),'C_ENVELOPE');
  validateFreshFoundationManifest(m,sha(canonical(m)),Date.parse(evidence.priorEvidence?.C?.run?.created_at));

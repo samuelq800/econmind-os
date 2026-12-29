@@ -38,7 +38,7 @@ async function protectedChallengeCheck(args,e){
  verifySeason1NativeRun({osCommit:i.osCommit,dispatcherId:134145263,workflowPath:workflow},{run,mainCommit:main.commit.sha});
  verifySeason1NativeApproval({authorizedManifestSha256:args.claimed},{run,approvals},args.claimed,'Season 1 native PREOPEN epoch issuance '+args.claimed);
 }
-async function historicalSources(e){
+export async function historicalSources(e){
  const root=path.resolve(e.RUNNER_TEMP,'world-native-preopen-c-history');
  need(await realpath(root)===root&&execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:10000}).trim()===reviewHead&&!execFileSync('git',['-C',root,'status','--porcelain=v1','--untracked-files=all'],{encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:10000}).trim(),'HISTORIC_CHECKOUT');
  const dir=path.join(root,'docs/reviews/preopen-recovery-20261224');
@@ -48,7 +48,7 @@ async function historicalSources(e){
  const catalog=reviewFreshContinuousFoundationCatalog({...parts.base,clockHead,...rest});
  return {foundationReviewSql:renderContinuousEpochFoundationReview(parts).sql,preflight:catalog.preflight,postflight:catalog.postflight,bOwnerSql:await readFile(path.join(dir,'preopen-epoch-owner-review-candidate.sql'),'utf8'),bLegacySql:await readFile(path.join(root,'database/proposals/preopen-owner/registered-preopen.sql'),'utf8')};
 }
-async function handoffGet(route,token,allow404=false){
+export async function handoffGet(route,token,allow404=false){
  const r=await fetch('https://api.github.com'+route,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
  if(allow404&&r.status===404)return null;
  need(r.status===200,'HANDOFF_HTTP');

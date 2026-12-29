@@ -42,6 +42,7 @@ export function reviewEpochSnapshot(intent,snapshot,now=Date.now()){
  if(!exact(snapshot,['authorityEpoch','prior','expiredAttempt','observedAt'])||snapshot.authorityEpoch!==intent.authorityEpoch)fail('SNAPSHOT');
  const observed=time(snapshot.observedAt);if(observed>now||now-observed>90000)fail('STALE_SNAPSHOT');
  reviewEpochPrior(intent,snapshot.prior,now);reviewExpiredAttempt(intent,snapshot.expiredAttempt,now);
+ if(snapshot.expiredAttempt!==null&&time(snapshot.expiredAttempt.validUntil)>observed)fail('ATTEMPT_OBSERVED_BEFORE_EXPIRY');
  return Object.freeze({prior:snapshot.prior,expiredAttempt:snapshot.expiredAttempt});
 }
 // SQL review only. Leading abort and terminal rollback are mandatory. Native caller
