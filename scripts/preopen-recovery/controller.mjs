@@ -57,7 +57,7 @@ async function publish(a, arm) {
     file = path.join(dir, 'arm.json');
   await fs.writeFile(file, JSON.stringify(arm), { flag: 'wx', mode: 0o600 });
   // No private recipient key is ever written. The single immutable run
-  // artifact signals that direct sessions and the historical plan are ready.
+  // artifact signals that bound SCRAM sessions and the historical plan are ready.
   const r = await new DefaultArtifactClient().uploadArtifact('preopen-recovery-arm-' + a.runId, [file], dir, {
     retentionDays: 1,
   });
