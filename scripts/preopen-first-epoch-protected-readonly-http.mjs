@@ -62,7 +62,7 @@ export async function jsonGet(route,token,request){
  normalizeExactCompare(from,to,assembled,true);
  return {body:assembled,hasNext:false};
 }
-async function getJobLog(route,token,request){
+export async function getJobLog(route,token,request){
  need(typeof route==='string'&&new RegExp('^'+OS+'/actions/jobs/[1-9][0-9]{0,15}/logs$').test(route),'LOG_ROUTE');
  let r=await request('https://api.github.com'+route,{method:'GET',redirect:'manual',headers:headers(token),signal:AbortSignal.timeout(10000)});
  if(r.status===302){

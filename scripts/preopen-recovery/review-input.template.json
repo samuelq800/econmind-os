@@ -1,0 +1,60 @@
+{
+  "envelope": {
+    "intent": {
+      "worldId": "WORLD_POSTWAR_GCU_OPENING_20261029_V1",
+      "registrationRef": null,
+      "holderId": null,
+      "osCommit": null,
+      "worldCommit": null,
+      "imageSha256": null,
+      "nodeConfigSha256": null,
+      "instanceSha256": null,
+      "authorityEpoch": "1",
+      "expectedCandidateSqlSha256": "fdaedd54b74a720d61dc09b3805b067cc5fb7732599b8d8a400a0e87655bbe8a",
+      "purpose": "ISSUE_ONE_PREOPEN_EPOCH_NO_START",
+      "priorRegistrationRef": null,
+      "priorNativeRunId": null,
+      "priorAuthoritySha256": null,
+      "priorFence": null,
+      "priorUnregisteredAttemptRef": null,
+      "priorUnregisteredAttemptSha256": "40207a5c3285549a08ced0fa277de8386bb013ae57a14fe1f8f8b1e0d382964f",
+      "priorUnregisteredAttemptRunId": "52318077733",
+      "hostAttestationSha256": null,
+      "capacityBindingSha256": null,
+      "priorLoginRunId": null,
+      "priorLoginManifestSha256": null,
+      "expiresAt": null,
+      "authorityUntil": null
+    },
+    "hostAttestation": {
+      "schema": "seoul-preopen-host-attestation-v2",
+      "hostPublicKey": null,
+      "worldId": "WORLD_POSTWAR_GCU_OPENING_20261029_V1",
+      "registrationRef": null,
+      "holderId": null,
+      "osCommit": null,
+      "worldCommit": null,
+      "imageSha256": null,
+      "nodeConfigSha256": null,
+      "instanceSha256": null,
+      "authorityEpoch": "1",
+      "expectedCandidateSqlSha256": "fdaedd54b74a720d61dc09b3805b067cc5fb7732599b8d8a400a0e87655bbe8a"
+    }
+  },
+  "B": {
+    "runId": null,
+    "manifestSha256": null,
+    "receiptSha256": null,
+    "osCommit": null,
+    "worldCommit": null
+  },
+  "C": {
+    "runId": null,
+    "manifestSha256": null,
+    "receiptSha256": null,
+    "osCommit": null,
+    "worldCommit": null
+  },
+  "cEnvelope": null,
+  "protection": null
+}

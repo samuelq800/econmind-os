@@ -271,6 +271,14 @@ export async function reviewSeason1SimulationInstall(sourceRoot) {
 }
 
 export function verifySeason1NativeRun(registration, os) {
+  return verifyRunAt(registration, os, ".github/workflows/release-world-v2-schema.yml");
+}
+
+export function verifyEpochRecoveryNativeRun(registration, os) {
+  return verifyRunAt(registration, os, ".github/workflows/recover-preopen-epoch1.yml");
+}
+
+function verifyRunAt(registration, os, exactPath) {
   const { run } = os ?? {};
   check(
     commit.test(registration.osCommit ?? "") &&
@@ -285,8 +293,7 @@ export function verifySeason1NativeRun(registration, os) {
       run.head_sha === registration.osCommit &&
       run.head_branch === "main" &&
       run.event === "workflow_dispatch" &&
-      registration.workflowPath ===
-        ".github/workflows/release-world-v2-schema.yml" &&
+      registration.workflowPath === exactPath &&
       run.path === registration.workflowPath &&
       run.actor?.id === registration.dispatcherId &&
       run.triggering_actor?.id === registration.dispatcherId,

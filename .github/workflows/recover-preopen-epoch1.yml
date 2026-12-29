@@ -1,0 +1,90 @@
+name: Recover expired PREOPEN epoch1
+run-name: Season 1 PREOPEN epoch1 recovery ${{ inputs.manifest_sha256 }}
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Require RECOVER_EXPIRED_PREOPEN_EPOCH1_REGISTER_NO_START
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA-256 of the exact canonical outer recovery manifest
+        required: true
+        type: string
+      manifest:
+        description: Canonical recovery manifest with B/C and expired permit evidence
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+jobs:
+  epoch1-recovery-preflight:
+    if: github.repository == 'samuelq800/econmind-os' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && github.actor_id == '134145263' && inputs.confirmation == 'RECOVER_EXPIRED_PREOPEN_EPOCH1_REGISTER_NO_START'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      environment: ${{ steps.guard.outputs.environment }}
+      protection: ${{ steps.guard.outputs.protection }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - id: guard
+        env:
+          RECOVERY_SHA256: ${{ inputs.manifest_sha256 }}
+          RECOVERY_MANIFEST: ${{ inputs.manifest }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/preopen-recovery/controller.mjs preflight
+  season1-native-epoch-protected:
+    needs: epoch1-recovery-preflight
+    if: success() && github.run_attempt == 1 && needs.epoch1-recovery-preflight.outputs.environment == 'supabase-production' && needs.epoch1-recovery-preflight.outputs.protection != ''
+    environment: supabase-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Prepare locked dependencies without credentials
+        working-directory: scripts/preopen-recovery
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch current and historical exact World objects
+        env:
+          RECOVERY_MANIFEST: ${{ inputs.manifest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(node -e 'const x=JSON.parse(process.env.RECOVERY_MANIFEST).envelope.intent.worldCommit;if(!/^[0-9a-f]{40}$/.test(x))process.exit(1);process.stdout.write(x)')
+          checkout_world_exact() {
+            git init "$1"
+            git -C "$1" remote add origin https://github.com/samuelq800/econmind-os-world-simulation.git
+            git -C "$1" fetch --depth=1 origin "$2"
+            git -C "$1" checkout --detach FETCH_HEAD
+            test "$(git -C "$1" rev-parse HEAD)" = "$2"
+          }
+          checkout_world_exact "$RUNNER_TEMP/world-native-preopen-epoch" "$current"
+          checkout_world_exact "$RUNNER_TEMP/world-native-preopen-c-history" 30f633014e1babf5ee42fa89c28713f29ab365ad
+      - name: Arm after independent approval and prechecks, issue and register once, verify renewal
+        uses: ./scripts/preopen-recovery
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RECOVERY_SHA256: ${{ inputs.manifest_sha256 }}
+          RECOVERY_MANIFEST: ${{ inputs.manifest }}
+          PREARM_PROTECTION: ${{ needs.epoch1-recovery-preflight.outputs.protection }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          RECOVERY_RELEASE_PASSWORD: ${{ secrets.PREOPEN_RELEASE_PASSWORD }}
+          RECOVERY_FACT_PASSWORD: ${{ secrets.PREOPEN_FACT_PASSWORD }}
+          RECOVERY_STATE_PASSWORD: ${{ secrets.PREOPEN_STATE_PASSWORD }}
