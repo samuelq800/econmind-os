@@ -113,3 +113,47 @@ test('unknown inputs neither create a database nor produce completion', (t) => {
   }
   assert.equal(existsSync(path.join(root, 'offline-review.sqlite')), false);
 });
+
+test('a late edit of an earlier input prevents a completion report', (t) => {
+  const { root, run } = fixture(t);
+  const target = path.join(root, baseline[7]);
+  // Change the earlier stage only inside this test's disposable source copy.
+  appendFileSync(target, [
+    '',
+    "import { appendFileSync as editFixture } from 'node:fs';",
+    "editFixture('scripts/preopen-recovery/bounded-readonly-child-review.mjs', '\\n// next revision\\n');",
+    '',
+  ].join('\n'));
+  const changed = run('--new');
+  assert.equal(changed.status, 1);
+  assert.match(changed.error, /INCOMPLETE FINAL_RECHECK/);
+  assert.ok(!changed.rows.some((row) => row.stages));
+  const resumed = run('--resume', changed.dir);
+  assert.equal(resumed.status, 0, resumed.error);
+  assert.deepEqual(resumed.modes, ['RAN', 'RAN', 'LOCAL_REUSE']);
+});
+
+test('adding or removing optional sampling changes just its owning stage', (t) => {
+  const { root, run } = fixture(t);
+  const first = run('--new');
+  assert.equal(first.status, 0, first.error);
+  const optional = path.join(root, 'tests/support/resident-sampling-review.test.mjs');
+  const helper = path.join(root, 'tests/support/resident-observation-fixture.mjs');
+  appendFileSync(helper, 'export const observed = 1;\n');
+  appendFileSync(optional, [
+    "import { observed } from './resident-observation-fixture.mjs';",
+    "import assert from 'node:assert/strict';",
+    'assert.equal(observed, 1);',
+    '',
+  ].join('\n'));
+  const added = run('--resume', first.dir);
+  assert.equal(added.status, 0, added.error);
+  assert.deepEqual(added.modes, ['LOCAL_REUSE', 'LOCAL_REUSE', 'RAN']);
+  assert.equal(added.rows[3].passed, first.rows[3].passed + 1);
+  rmSync(optional);
+  rmSync(helper);
+  const removed = run('--resume', first.dir);
+  assert.equal(removed.status, 0, removed.error);
+  assert.deepEqual(removed.modes, added.modes);
+  assert.equal(removed.rows[3].passed, first.rows[3].passed);
+});

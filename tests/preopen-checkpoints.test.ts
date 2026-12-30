@@ -11,7 +11,7 @@ it("resumes only immutable offline reviews across process exits", () => {
     ],
     { encoding: "utf8", timeout: 90_000, maxBuffer: 256 * 1024 },
   );
-  expect(result).toContain("# pass 4");
+  expect(result).toContain("# pass 6");
   expect(result).toContain("# fail 0");
   expect(result).toContain("# skipped 0");
 }, 100_000);

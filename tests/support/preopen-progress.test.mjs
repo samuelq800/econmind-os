@@ -48,6 +48,13 @@ for (const phase of ['ISSUE_READBACK', 'REGISTRATION', 'RENEWAL']) {
     assert.equal(lines.length, 3);
     assert.deepEqual(marker.exec(lines[2]).slice(1, 3), ['UNCONFIRMED', phase]);
   });
+  test('a premature return cannot confirm ' + phase, (t) => {
+    const lines = capture(t);
+    const trace = beginRecoveryProgress();
+    trace.enter(phase);
+    trace.finish();
+    assert.deepEqual(marker.exec(lines.at(-1)).slice(1, 3), ['UNCONFIRMED', phase]);
+  });
 }
 
 test('no free text or provider errors enter diagnostics', (t) => {

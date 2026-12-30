@@ -36,6 +36,12 @@ export function beginRecoveryProgress() {
     emit(event);
   }
 
+  function incomplete() {
+    return ['ISSUE_READBACK', 'REGISTRATION', 'RENEWAL'].includes(phase)
+      ? 'UNCONFIRMED'
+      : 'HOLD';
+  }
+
   emit('ENTER');
   return Object.freeze({
     enter(name) {
@@ -45,12 +51,10 @@ export function beginRecoveryProgress() {
     },
     hold() {
       // A failed, interrupted or unacknowledged write cannot be called absent.
-      close(['ISSUE_READBACK', 'REGISTRATION', 'RENEWAL'].includes(phase)
-        ? 'UNCONFIRMED'
-        : 'HOLD');
+      close(incomplete());
     },
     finish() {
-      close(phase === 'CLOSE' ? 'RETURNED' : 'HOLD');
+      close(phase === 'CLOSE' ? 'RETURNED' : incomplete());
     },
   });
 }
