@@ -12,7 +12,7 @@ allowBuilds:
 overrides:
   es-toolkit: 1.53.1
   domutils: 4.1.0
-  "@typescript-eslint/typescript-estree>minimatch": 11.0.10
+  "@typescript-eslint/typescript-estree>minimatch": 11.0.30
 
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
