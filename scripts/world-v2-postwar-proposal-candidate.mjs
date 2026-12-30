@@ -1,7 +1,11 @@
 /** Local immutable Git-byte inventory. No SQL execution or provider access. */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, realpath, lstat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import {
+  createInventoryReader,
+  visitInventory,
+} from "./world-v2-source-inventory.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const policyPath = fileURLToPath(
@@ -746,12 +750,7 @@ export async function loadPostwarExpandedProposalCandidate(
     git(["status", "--porcelain=v1", "--untracked-files=all"])
   )
     throw Error("EXACT_CLEAN_WORLD_CANDIDATE_REQUIRED");
-  const read = async (relative) => {
-    const target = path.join(sourceRoot, relative);
-    if (!(await lstat(target)).isFile() || (await realpath(target)) !== target)
-      throw Error("REGULAR_SOURCE_ARTIFACT_REQUIRED");
-    return readFile(target);
-  };
+  const read = createInventoryReader(sourceRoot, policy.proposals);
   const manifestBytes = await read("database/migrations/manifest.json");
   const manifest = JSON.parse(manifestBytes);
   if (
@@ -760,9 +759,10 @@ export async function loadPostwarExpandedProposalCandidate(
     manifest.production_publisher !== "main-site-release-chain"
   )
     throw Error("REGISTERED_BASELINE_NOT_UNCHANGED");
-  for (const m of manifest.migrations)
+  await visitInventory(manifest.migrations, async (m) => {
     if (sha(await read(m.path)) !== m.sha256)
       throw Error("PINNED_BASELINE_ARTIFACT_BYTES_CHANGED");
+  });
   const proposals = [];
   for (const item of policy.proposals) {
     if (

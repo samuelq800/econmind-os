@@ -1,4 +1,5 @@
 /** Render-only catalog handoff. No network, credential, database driver or DDL execution. */
+import { visitInventory } from "./world-v2-source-inventory.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile, mkdir, lstat, realpath } from "node:fs/promises";
@@ -512,10 +513,13 @@ async function verifySource(sourceRoot, candidateSha) {
     )
   )
     throw Error("REGISTERED_BASELINE_OR_UNREGISTERED_PROPOSAL_CHANGED");
-  await Promise.all([
-    ...pins.proposals.map((p) => exactFile(p.path, p.sha256, p.bytes)),
-    ...manifest.migrations.map((m) => exactFile(m.path, m.sha256)),
-  ]);
+  await visitInventory(
+    [
+      ...pins.proposals,
+      ...manifest.migrations.map(({ path, sha256 }) => ({ path, sha256 })),
+    ],
+    (entry) => exactFile(entry.path, entry.sha256, entry.bytes),
+  );
   return { pins, manifest };
 }
 export async function preparePostwarProductionPreflight({
