@@ -1,5 +1,6 @@
 // Fixed protected entry. No imported executor accepting caller SQL, endpoints,
 // callbacks, preapproved results, a writer password or a replacement clock.
+import { beginRecoveryProgress } from './recovery-progress.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -139,15 +140,18 @@ async function issueAndRead(plan, compiled, transport) {
     canStart: false,
   });
 }
-async function run(a, prior) {
+async function run(a, prior, progress) {
+  progress.enter('SOURCE');
   const proof = measureFirstEpochNativeCheckouts(e, a.i);
   need(isMeasuredFirstEpochNativeCheckout(proof), 'CHECKOUT');
   await current(a, proof, prior);
   const candidate = readMeasuredFirstEpochOwnerCandidate(proof, a.i);
   const c = catalogPlan(a, await historicalSources(e), prior.priorEvidence.C.run.created_at);
+  progress.enter('CONNECT');
   const { sessions, verifyRenewal, pair } = await import('./session.mjs');
   const db = await sessions();
   try {
+    progress.enter('PREFLIGHT');
     await prearm(a, c, db);
     await current(a, proof, prior);
     const armedAt = Date.now();
@@ -162,10 +166,13 @@ async function run(a, prior) {
       armedAt,
     );
     const arm = Object.freeze({ armedAt, challenge: h.challenge });
+    progress.enter('PUBLISH');
     await publish(a, arm);
+    progress.enter('OBSERVE');
     const { raw, claimedAt } = await receive(a, arm);
     budget(a, arm, 65000);
     const observed = signedObservation(a, h, raw, spent);
+    progress.enter('REVALIDATE');
     const [gate, rows] = await Promise.all([current(a, proof, prior), read(c.query), db.probe()]);
     const snapshot = fresh(a, c, rows);
     need(Date.parse(snapshot.observedAt) >= Date.parse(observed.observedAt), 'SNAPSHOT_ORDER');
@@ -179,6 +186,7 @@ async function run(a, prior) {
       armedAt,
       claimedAt,
     );
+    progress.enter('ISSUE_READBACK');
     const receipt = await issueAndRead(plan, compiled, {
       read: () => query(compiled.readOnlyTransaction, 8000),
       check: () => {
@@ -200,12 +208,14 @@ async function run(a, prior) {
     console.log(JSON.stringify(receipt));
     // A lost/rejected ACK enters read-only hold even if the exact row is seen.
     need(receipt.writeOutcome === 'HTTP_OK' && receipt.exactPermit === true, 'ISSUE_HOLD_READ_ONLY');
+    progress.enter('FINAL_CHECK');
     await Promise.all([current(a, proof, prior), db.probe()]);
     const final = await read(compiled.readOnlyTransaction);
     need(
       final.length === 1 && exact(final[0], ['exact_permit']) && final[0].exact_permit === true,
       'PERMIT_DRIFT',
     );
+    progress.enter('REGISTRATION');
     budget(a, arm, 15000, Date.now(), validUntil);
     console.log('RECOVERY_REGISTER_BOUNDARY_NEVER_REPLAY');
     try {
@@ -225,6 +235,7 @@ async function run(a, prior) {
       );
       throw Error('RECOVERY_REGISTER_HOLD');
     }
+    progress.enter('RENEWAL');
     const ordinal = await verifyRenewal(a.i, db);
     console.log(
       JSON.stringify({
@@ -235,6 +246,7 @@ async function run(a, prior) {
         canStart: false,
       }),
     );
+    progress.enter('CLOSE');
   } finally {
     await db.close();
   }
@@ -250,16 +262,24 @@ export async function main(mode) {
   need(!attempts.has(a.runId) && !attempts.has(a.claimed), 'ATTEMPT');
   attempts.add(a.runId);
   attempts.add(a.claimed);
-  const prior = await history(a);
-  if (mode === 'preflight') {
-    await current(a, null, prior);
-    await fs.appendFile(
-      e.GITHUB_OUTPUT,
-      'environment=supabase-production\nprotection=' + a.protection + '\n',
-    );
-    return;
+  const progress = mode === 'execute' ? beginRecoveryProgress() : null;
+  try {
+    const prior = await history(a);
+    if (mode === 'preflight') {
+      await current(a, null, prior);
+      await fs.appendFile(
+        e.GITHUB_OUTPUT,
+        'environment=supabase-production\nprotection=' + a.protection + '\n',
+      );
+      return;
+    }
+    const outcome = await run(a, prior, progress);
+    progress.finish();
+    return outcome;
+  } catch (error) {
+    progress?.hold();
+    throw error;
   }
-  return run(a, prior);
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main(process.argv[2] ?? 'execute').catch((error) => {
