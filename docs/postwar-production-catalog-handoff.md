@@ -488,3 +488,15 @@ separate layers, not invented prerequisites of this RPC. The generic H0 gate is
 unchanged, and recovery of opening data is not genuine current replay, a source
 admission, economic execution or production permission. Current publication
 still needs the actual Core/Node path at the observed global head.
+
+## Trade reader alignment in the 96-proposal candidate
+
+The earlier candidate SQL was pinned to
+`aa47ebbae894c4c9f0dbaff22a18757962a294e5fa18fb0fcea802ae8454cb37`.
+World `15d5a4e9` changed the direct and paged automatic Trade readers.
+`e866e5c1` and `73c0cfd7` carried those guards through the repair. The
+current candidate accepts only the corresponding SQL bytes at
+`49b7f16773479470d4b34533613829c2c1815329e179c7f75e28b1d03f633c92`.
+Only adaptations 10 and 12 change their predecessor and successor body
+hashes. The other eleven body pairs and all thirteen role contracts stay
+fixed. This source check conveys no installation or production approval.
