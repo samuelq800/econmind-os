@@ -95,7 +95,7 @@ export function observerPrerequisiteIntent(
   );
 }
 
-function requireApprovalWindow(createdAt, expiresAt, authorizedAt) {
+export function requireApprovalWindow(createdAt, expiresAt, authorizedAt) {
   // GitHub's review-history response has no approval timestamp. A run-scoped
   // approval observed before expiry is bounded below by native run creation.
   // Refuse runs whose lifetime does not fit inside the signed 15-minute window.

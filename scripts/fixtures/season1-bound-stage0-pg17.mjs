@@ -10,7 +10,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { verifySeason1BoundSession } from "../season1-490-transport.mjs";
 import { stage0BoundTicketServices } from "../season1-stage0-bound-ticket-services.mjs";
 
-export async function boundLedgerFixture(container, driver, dispatch, run) {
+export async function boundLedgerFixture(
+  container,
+  driver,
+  dispatch,
+  run,
+  brokerAllocates = false,
+) {
   assert.match(container, /^stage0-bound-fixture-[0-9]+$/u);
   const [info] = JSON.parse(execFileSync("docker", ["inspect", container]));
   assert.equal(info.HostConfig.NetworkMode, "none");
@@ -63,7 +69,7 @@ export async function boundLedgerFixture(container, driver, dispatch, run) {
     );
     const roles = (
       await setup.query(
-        "select rolname as name, oid::int as oid from pg_roles where rolname in ('h0_ticket_claim','h0_ticket_witness')",
+        "select rolname as name, oid::int as oid from pg_roles where rolname in ('h0_ticket_claim','h0_ticket_witness','h0_ticket_allocate')",
       )
     ).rows;
     const definition = (
@@ -121,7 +127,7 @@ export async function boundLedgerFixture(container, driver, dispatch, run) {
         "insert into season1_h0_ticket.assignment values ($1,$2,$3,$4)",
         [id, runId, dispatch.intentSha256, dispatch.expiresAt],
       );
-    await assign(dispatch.installTicketId, run);
+    if (!brokerAllocates) await assign(dispatch.installTicketId, run);
     await assert.rejects(
       allocator.query(
         "update season1_h0_ticket.assignment set run_digest=$1 where ticket_id=$2",
@@ -177,6 +183,14 @@ export async function boundLedgerFixture(container, driver, dispatch, run) {
     assert.equal(otherReceipt.runSha256, other.runSha256);
     return {
       services,
+      brokerSessions: {
+        allocator: session(allocator),
+        witness,
+        ledger: {
+          allocator: roles.find((r) => r.name === "h0_ticket_allocate"),
+          witness: binding.witness,
+        },
+      },
       close,
       version,
       other,
