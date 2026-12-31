@@ -48,8 +48,9 @@ export async function historicalSources(e){
  const catalog=reviewFreshContinuousFoundationCatalog({...parts.base,clockHead,...rest});
  return {foundationReviewSql:renderContinuousEpochFoundationReview(parts).sql,preflight:catalog.preflight,postflight:catalog.postflight,bOwnerSql:await readFile(path.join(dir,'preopen-epoch-owner-review-candidate.sql'),'utf8'),bLegacySql:await readFile(path.join(root,'database/proposals/preopen-owner/registered-preopen.sql'),'utf8')};
 }
-export async function handoffGet(route,token,allow404=false){
- const r=await fetch('https://api.github.com'+route,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
+export async function handoffGet(route,token,allow404=false,timeoutMs=8000){
+ need(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=8000,'HANDOFF_WINDOW');
+ const r=await fetch('https://api.github.com'+route,{method:'GET',redirect:'error',signal:AbortSignal.timeout(timeoutMs),headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
  if(allow404&&r.status===404)return null;
  need(r.status===200,'HANDOFF_HTTP');
  const reader=r.body?.getReader();need(reader,'HANDOFF_STREAM');
