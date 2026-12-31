@@ -13,6 +13,7 @@ overrides:
   es-toolkit: 1.53.1
   domutils: 4.1.0
   "@typescript-eslint/typescript-estree>minimatch": 11.0.30
+  "@eslint/eslintrc>js-yaml": 4.3.3
 
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
