@@ -6476,8 +6476,8 @@
         {
           "qualifiedSignature": "world_v2.read_postwar_narrow_trade_automatic_source(text,text,text,timestamptz,text)",
           "predecessor": "postwar-narrow-trade-automatic-source",
-          "predecessorProsrcSha256": "1fb35345a77572946bfb27b6f8781d4a925c82c31686b558dc03de0f7b5d5a36",
-          "successorProsrcSha256": "dda90c55fb02af9ef1fb9dfb3c5558714689c063811040ab89ac600260d4729c",
+          "predecessorProsrcSha256": "85460170dc5566bc56df30d171af36132e68e05ec9f97b830cfad97d6552b05c",
+          "successorProsrcSha256": "bee55136cc2ae4071c6802297065883faac4d29ca3a8d32e87db852a176b654b",
           "contract": {
             "qualifiedSignature": "world_v2.read_postwar_narrow_trade_automatic_source(text,text,text,timestamptz,text)",
             "owner": "world_v2_postwar_narrow_trade_current_owner",
@@ -6504,8 +6504,8 @@
         {
           "qualifiedSignature": "world_v2.read_postwar_narrow_trade_automatic_paged_scope(text,text,text,timestamptz,text)",
           "predecessor": "postwar-narrow-trade-paged-source",
-          "predecessorProsrcSha256": "fc88ffc0739f9a0367facc88dbefb201f932f4d35f71dc384c450d5898bf7dd7",
-          "successorProsrcSha256": "5ada845e0009edd1b61bfa842c0519a0c715df1a091f40d8533270e78247edc3",
+          "predecessorProsrcSha256": "0459bcab20191538004c8cbb7b2de0190636e8896fa1a85a677877bbf53fd745",
+          "successorProsrcSha256": "31769643889bcf4c162778ff913b12a907ae75fbe6da55232fa304d937591510",
           "contract": {
             "qualifiedSignature": "world_v2.read_postwar_narrow_trade_automatic_paged_scope(text,text,text,timestamptz,text)",
             "owner": "world_v2_postwar_narrow_trade_current_owner",
@@ -6530,7 +6530,7 @@
           }
         }
       ],
-      "fixedAdaptationSqlSha256": "aa47ebbae894c4c9f0dbaff22a18757962a294e5fa18fb0fcea802ae8454cb37",
+      "fixedAdaptationSqlSha256": "49b7f16773479470d4b34533613829c2c1815329e179c7f75e28b1d03f633c92",
       "renamedFunctions": [],
       "registration": "UNREGISTERED_SOURCE_PROPOSAL",
       "productionApproval": "NOT_GRANTED",

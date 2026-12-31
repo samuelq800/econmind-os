@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
@@ -30,7 +31,7 @@ describe("expanded proposal catalog candidate is explicit, immutable and unappro
     expect(item.definedFunctionSignatures).toHaveLength(2);
     expect(item.fixedFunctionAdaptations).toHaveLength(13);
     expect(item.fixedAdaptationSqlSha256).toBe(
-      "aa47ebbae894c4c9f0dbaff22a18757962a294e5fa18fb0fcea802ae8454cb37",
+      "49b7f16773479470d4b34533613829c2c1815329e179c7f75e28b1d03f633c92",
     );
     expect(item.createdRoles).toEqual([]);
     expect(item.createdRelations).toEqual([]);
@@ -885,6 +886,58 @@ describe("expanded proposal catalog candidate is explicit, immutable and unappro
               ]),
             ),
           ).toThrow("FIXED_COMPLETE_INVENTORY_REPAIR_BYTES_REQUIRED");
+          // Pin both Trade readers to their actual upstream function bodies.
+          // The repair's own embedded digests cannot prove that the input agrees.
+          for (const [name, predecessor] of [
+            [
+              "read_postwar_narrow_trade_automatic_source",
+              "postwar-narrow-trade-automatic-source",
+            ],
+            [
+              "read_postwar_narrow_trade_automatic_paged_scope",
+              "postwar-narrow-trade-paged-source",
+            ],
+          ] as const) {
+            const signature =
+              "world_v2." + name + "(text,text,text,timestamptz,text)";
+            const adaptation = item.fixedFunctionAdaptations.find(
+              (entry: { qualifiedSignature: string }) =>
+                entry.qualifiedSignature === signature,
+            );
+            expect(adaptation.predecessor).toBe(predecessor);
+            const provider = policy.proposals.find(
+              (p: { id: string }) => p.id === predecessor,
+            );
+            const sql = await readFile(
+              process.env.POSTWAR_PROPOSAL_METADATA_SOURCE +
+                "/" +
+                provider.path,
+              "utf8",
+            );
+            const declarations = sql.split(
+              "create function world_v2." + name + "(",
+            );
+            expect(declarations).toHaveLength(2);
+            const body = declarations[1].match(/as \$\$([\s\S]*?)\$\$;/u)?.[1];
+            if (!body) throw Error("AUTOMATIC_TRADE_PROVIDER_BODY_REQUIRED");
+            expect(createHash("sha256").update(body).digest("hex")).toBe(
+              adaptation.predecessorProsrcSha256,
+            );
+            for (const field of [
+              "predecessorProsrcSha256",
+              "successorProsrcSha256",
+            ] as const) {
+              const altered = structuredClone(item);
+              const changed = altered.fixedFunctionAdaptations.find(
+                (entry: { qualifiedSignature: string }) =>
+                  entry.qualifiedSignature === signature,
+              );
+              changed[field] = "0".repeat(64);
+              expect(() =>
+                inspectExpandedProposalBytes(altered, bytes),
+              ).toThrow("FIXED_COMPLETE_INVENTORY_ADAPTATION_CONTRACT_CHANGED");
+            }
+          }
           for (const change of [
             "signature",
             "predecessor",

@@ -13,7 +13,7 @@ const policyPath = fileURLToPath(
 );
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const POLICY_SHA256 =
-  "23486979e682d8fdfe90528f3965d87fe12e145478b0b411c4a22c98247673ee";
+  "4132f312b87d2fd6a75ddbc541a7b1bd3421f3115ebac690f11916395f6d29df";
 export function requireImmutableProposalCandidateSha(candidateSha) {
   if (!/^[a-f0-9]{40}$/u.test(candidateSha ?? "") || /^0+$/u.test(candidateSha))
     throw Error("EXPLICIT_FULL_IMMUTABLE_CANDIDATE_SHA_REQUIRED");
@@ -435,7 +435,7 @@ export function inspectPostwarCaptainAllocationOptions(item, bytes) {
 export const COMPLETE_OPENING_INVENTORY_REPAIR_ID =
   "postwar-complete-opening-inventory-read-repair";
 export const COMPLETE_OPENING_INVENTORY_REPAIR_SHA256 =
-  "aa47ebbae894c4c9f0dbaff22a18757962a294e5fa18fb0fcea802ae8454cb37";
+  "49b7f16773479470d4b34533613829c2c1815329e179c7f75e28b1d03f633c92";
 export const COMPLETE_OPENING_INVENTORY_ADAPTATIONS = Object.freeze(
   [
     [
