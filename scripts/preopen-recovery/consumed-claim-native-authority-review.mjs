@@ -3,7 +3,8 @@
 // host original signature and live DB observations using the existing protected
 // transport, then call this verifier. Caller JSON by itself is not authority.
 import {createHash} from 'node:crypto';
-import {validateDispatch} from './evidence.mjs';
+import {validateDispatch,parse,history} from './evidence.mjs';
+import {fixed} from '../preopen-ticket-native-review.mjs';
 import {canonical} from '../season1-dual-admin-atomic-import.mjs';
 import {verifySeason1NativeApproval} from '../world-v2-season1-490-install-review.mjs';
 import {validateProtection} from '../check-world-v2-season1-install-protection.mjs';
@@ -20,7 +21,7 @@ export function validateSuccessorOuter(raw,approved,now=Date.now()) {
  need(raw===canonical(x)&&exact(x,['purpose','recovery','recoverySha256','failedRun','failedManifest','failedLogSha256','oldArmSha256','oldReadySha256','oldClaimSha256'])&&x.purpose==='RECOVER_CONSUMED_PREOPEN_CLAIM_SUCCESSOR_NO_START'&&id(x.failedRun)&&[x.failedManifest,x.failedLogSha256,x.oldArmSha256,x.oldReadySha256,x.oldClaimSha256].every(h));
  const recovery=canonical(x.recovery), a=validateDispatch(recovery,x.recoverySha256,now);
  need(x.failedRun!==a.i.priorUnregisteredAttemptRunId&&x.failedManifest!==x.recoverySha256&&a.i.authorityEpoch==='1'&&a.i.priorUnregisteredAttemptRef);
- return Object.freeze({outer:x,approved,recovery:a,slotSha256:sha(canonical({schema:'consumed-predecessor-successor-v1',oldRun:a.i.priorUnregisteredAttemptRunId,target:a.i.targetSha256}))});
+ return Object.freeze({outer:x,approved,recovery:a,slotSha256:sha(canonical({schema:'consumed-predecessor-successor-v1',oldRun:a.i.priorUnregisteredAttemptRunId,target:fixed.targetSha256}))});
 }
 export function reviewNativeSuccessorAuthority(raw,approved,context,evidence,now=Date.now()){
  const s=validateSuccessorOuter(raw,approved,now),a=s.recovery,i=a.i;
@@ -33,4 +34,13 @@ export function reviewNativeSuccessorAuthority(raw,approved,context,evidence,now
  need(protection===a.protection&&context.preflightProtection===protection);
  verifySeason1NativeApproval({authorizedManifestSha256:approved},{run,approvals},approved,'Season 1 consumed PREOPEN claim successor '+approved);
  return Object.freeze({classification:'SUCCESSOR_NATIVE_AUTHORITY_REVIEW_ONLY',runId:context.runId,intentSha256:a.claimed,outerSha256:approved,hostKeySha256:a.hostKeySha256,slotSha256:s.slotSha256,protection,canClaim:false,canIssue:false,canRegister:false,canStart:false});
+}
+
+// Existing prior chain collector verifies first issuance and B/C/login native
+// lineage; no old-run impersonation. Use actual new run ID in its binding.
+export async function collectSuccessorPriorChain(raw,approved,newRunId) {
+ const s=validateSuccessorOuter(raw,approved,Date.now());
+ need(id(newRunId)&&newRunId!==s.outer.failedRun);
+ const a=parse(canonical(s.outer.recovery),s.outer.recoverySha256,newRunId,Date.now());
+ return history(a);
 }
