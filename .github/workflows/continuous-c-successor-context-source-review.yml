@@ -1,0 +1,25 @@
+name: Continuous C successor context source review
+on:
+  pull_request:
+    paths:
+      - "scripts/c-continuous-successor-context-review.mjs"
+      - "tests/support/c-continuous-successor-context-review.test.mjs"
+      - ".github/workflows/continuous-c-successor-context-source-review.yml"
+permissions:
+  contents: read
+jobs:
+  source-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Install existing locked PREOPEN review dependencies
+        working-directory: scripts/preopen-recovery
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run pure source-only context tests using actual existing imports
+        run: node tests/support/c-continuous-successor-context-review.test.mjs
