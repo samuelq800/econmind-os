@@ -18,7 +18,7 @@ const repo='samuelq800/econmind-os';
 export function validateSuccessorOuter(raw,approved,now=Date.now()) {
  need(typeof raw==='string'&&raw.length<=30000&&h(approved)&&sha(raw)===approved);
  const x=JSON.parse(raw);
- need(raw===canonical(x)&&exact(x,['purpose','recovery','recoverySha256','failedRun','failedManifest','failedLogSha256','oldArmSha256','oldReadySha256','oldClaimSha256'])&&x.purpose==='RECOVER_CONSUMED_PREOPEN_CLAIM_SUCCESSOR_NO_START'&&id(x.failedRun)&&[x.failedManifest,x.failedLogSha256,x.oldArmSha256,x.oldReadySha256,x.oldClaimSha256].every(h));
+ need(raw===canonical(x)&&exact(x,['purpose','recovery','recoverySha256','failedRun','failedJobId','failedOsCommit','failedManifest','failedLogSha256','oldArmSha256','oldReadySha256','oldClaimSha256'])&&x.purpose==='RECOVER_CONSUMED_PREOPEN_CLAIM_SUCCESSOR_NO_START'&&id(x.failedRun)&&id(x.failedJobId)&&typeof x.failedOsCommit==='string'&&/^[a-f0-9]{40}$/.test(x.failedOsCommit)&&[x.failedManifest,x.failedLogSha256,x.oldArmSha256,x.oldReadySha256,x.oldClaimSha256].every(h));
  const recovery=canonical(x.recovery), a=validateDispatch(recovery,x.recoverySha256,now);
  need(x.failedRun!==a.i.priorUnregisteredAttemptRunId&&x.failedManifest!==x.recoverySha256&&a.i.authorityEpoch==='1'&&a.i.priorUnregisteredAttemptRef);
  return Object.freeze({outer:x,approved,recovery:a,slotSha256:sha(canonical({schema:'consumed-predecessor-successor-v1',oldRun:a.i.priorUnregisteredAttemptRunId,target:fixed.targetSha256}))});

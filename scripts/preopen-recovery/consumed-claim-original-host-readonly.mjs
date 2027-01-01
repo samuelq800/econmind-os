@@ -28,7 +28,7 @@ export function verifyOriginalClaimRecords(pin,arm,records) {
  need(verify(null,proof('claim',Buffer.alloc(0)),key,records.predecessor)&&verify(null,proof('durable',encode(ready.claimedAt)),key,b64(ready.ready)));
  return Object.freeze({classification:'ORIGINAL_CLAIM_SIGNATURE_REVIEW_ONLY',predecessorSha:sha(records.predecessor),runSha:sha(records.run),intentSha:sha(records.intent),readySha:sha(records.ready),claimedAt:ready.claimedAt,canClaim:false,canIssue:false,canRegister:false,canStart:false});
 }
-export function readOriginalClaimRecords(root,pin,arm) {
+export function readOriginalClaimEnvelope(root,pin,arm) {
  need(typeof process.getuid==='function'&&typeof root==='string'&&path.isAbsolute(root)&&fs.realpathSync(root)===root&&isId(pin.oldRun)&&isId(pin.failedRun)&&isHash(pin.claimed));
  const d=fs.lstatSync(root), uid=process.getuid(); need(d.isDirectory()&&d.uid===uid&&(d.mode&0o077)===0);
  const name='predecessor-'+pin.oldRun;
@@ -47,5 +47,7 @@ export function readOriginalClaimRecords(root,pin,arm) {
  need(noSpent());
  const records={predecessor:read(name,64),run:read('run-'+pin.failedRun,64),intent:read('intent-'+pin.claimed,64),ready:read(name+'-ready',1024),spentAbsent:true};
  const checked=verifyOriginalClaimRecords(pin,arm,records);
- need(noSpent());return checked;
+ need(noSpent());return Object.freeze({records,checked});
 }
+
+export function readOriginalClaimRecords(root,pin,arm){return readOriginalClaimEnvelope(root,pin,arm).checked}
