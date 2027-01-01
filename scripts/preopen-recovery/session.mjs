@@ -10,7 +10,8 @@ const rootCa = readFileSync(
   new URL('../fixtures/supabase-release-root-ca.pem', import.meta.url),
   'utf8',
 );
-const roles = ['release', 'fact', 'state'];
+const roles = Object.freeze(['release', 'fact', 'state']);
+const readerRoles = Object.freeze(['fact', 'state']);
 const rpc = {
   release: 'register_preopen_epoch(text,text)',
   fact: 'read_preopen_epoch_fact(text)',
@@ -99,14 +100,14 @@ const bound = (k, x) => [
   x.login,
   k === 'release' ? 'off' : 'on',
 ];
-export async function sessions() {
+async function openSessions(activeRoles) {
   const connections = {},
     identities = {};
   let dead = false,
     used = false;
   const close = () => Promise.allSettled(Object.values(connections).map((c) => c.end()));
   try {
-    for (const k of roles) {
+    for (const k of activeRoles) {
       const client = (connections[k] = new Client({
         host,
         port: 5432,
@@ -131,23 +132,28 @@ export async function sessions() {
       await client.query("select set_config('econmind.preopen_recovery_nonce',$1,false)", [nonce]);
       identities[k] = await identify(client, k, nonce);
     }
-    need(new Set(roles.map((k) => identities[k].pid)).size === 3, 'DISTINCT_SESSIONS');
-    // Prove all three session-bound backend identities on the independently pinned project.
-    const links = roles.map((k) => {
+    need(
+      new Set(activeRoles.map((k) => identities[k].pid)).size === activeRoles.length,
+      'DISTINCT_SESSIONS',
+    );
+    if (activeRoles === readerRoles)
+      need(identities.fact.server === identities.state.server, 'READER_SERVER_DRIFT');
+    // Retain B link evidence; the C public reader never exposes this query.
+    const links = activeRoles.map((k) => {
       const x = identities[k];
       return `exists(select from pg_stat_activity where pid=${x.pid} and usesysid=${x.oid}::oid and usename='${x.login}' and datname=current_database() and backend_start='${x.backend}'::timestamptz and pg_postmaster_start_time()='${x.server}'::timestamptz)`;
     });
     const linkQuery = 'BEGIN READ ONLY; SELECT ' + links.join(' AND ') + ' as linked; ROLLBACK;';
     async function probe() {
       need(!dead, 'SESSION_LOSS');
-      // These are three distinct, already-proven SCRAM sessions.
-      // Probe independently in parallel rather than spending three successive
+      // Independently probe the distinct, already-proven SCRAM sessions.
+      // Probe in parallel rather than spending successive
       // query timeouts inside the short protected issuance/registration budget.
       const observed = await Promise.all(
-        roles.map((k) => identify(connections[k], k, identities[k].nonce)),
+        activeRoles.map((k) => identify(connections[k], k, identities[k].nonce)),
       );
       need(!dead, 'SESSION_LOSS');
-      for (const [index, k] of roles.entries()) {
+      for (const [index, k] of activeRoles.entries()) {
         const x = observed[index];
         need(
           ['pid', 'backend', 'oid', 'server', 'nonce'].every(
@@ -184,7 +190,7 @@ export async function sessions() {
       return [unpack(f), unpack(s)];
     };
     async function register(i) {
-      need(!dead && !used, 'REGISTER_USED');
+      need(activeRoles === roles && !dead && !used, 'REGISTER_USED');
       used = true;
       const r = await connections.release.query(
         guarded + ' select world_v2.register_preopen_epoch($9,$10) as registered from guarded',
@@ -192,12 +198,86 @@ export async function sessions() {
       );
       need(r.command === 'SELECT' && r.rowCount === 1 && r.rows[0].registered === '', 'REGISTER_ACK');
     }
-    return Object.freeze({ read, probe, linkQuery, register, close });
+    return activeRoles === readerRoles
+      ? Object.freeze({ read, probe, close })
+      : Object.freeze({ read, probe, linkQuery, register, close });
   } catch (error) {
     await close();
     throw error;
   }
 }
+/** Existing B entry retains its original three roles and registration API. */
+export async function sessions() {
+  return openSessions(roles);
+}
+
+// Read-only C lease evidence only. The authoritative primary target and
+// wider C context must be independently collected by the protected C job;
+// a dual-reader lease on its own never authorizes registration.
+export async function openCurrentPreopenLeaseReader(intent, executionBudgetMs) {
+  need(
+    exact(intent, ['worldId', 'registrationRef', 'holderId', 'authorityUntil']) &&
+      intent.worldId === 'WORLD_POSTWAR_GCU_OPENING_20261029_V1' &&
+      typeof intent.registrationRef === 'string' &&
+      /^[A-Z][A-Z0-9_-]{0,255}$/u.test(intent.registrationRef) &&
+      typeof intent.holderId === 'string' &&
+      /^[A-Za-z][A-Za-z0-9._:-]{0,255}$/u.test(intent.holderId) &&
+      Number.isSafeInteger(executionBudgetMs) &&
+      executionBudgetMs >= 1000 &&
+      executionBudgetMs <= 27000 &&
+      ms(intent.authorityUntil) > Date.now() + executionBudgetMs + 3000,
+    'READER_INTENT',
+  );
+  // Never permit the B writer or management credential in this separate
+  // read-only step. Only existing fixed fact/state logins are opened.
+  need(
+    !['RECOVERY_RELEASE_PASSWORD', 'PREOPEN_RELEASE_PASSWORD', 'SUPABASE_ACCESS_TOKEN'].some(
+      (key) => process.env[key],
+    ) &&
+      ['RECOVERY_FACT_PASSWORD', 'RECOVERY_STATE_PASSWORD'].every(
+        (key) => typeof process.env[key] === 'string' && process.env[key].length > 0,
+      ),
+    'READER_CREDENTIAL_SCOPE',
+  );
+  const pinned = Object.freeze({ ...intent });
+  const db = await openSessions(readerRoles);
+  let used = false;
+  return Object.freeze({
+    async observe() {
+      need(!used, 'READER_OBSERVATION_USED');
+      used = true;
+      try {
+        await db.probe();
+        const leaseRows = await db.read(pinned.worldId);
+        const now = Date.now();
+        const lease = pair(pinned, leaseRows, now);
+        // C cannot proceed with a first issuance; actual continuous renewal is required.
+        need(lease.ordinal !== '1', 'READER_RENEWAL_REQUIRED');
+        need(ms(lease.expiry) > now + executionBudgetMs + 3000, 'READER_LEASE_BUDGET');
+        for (const rows of leaseRows) {
+          for (const row of rows) Object.freeze(row);
+          Object.freeze(rows);
+        }
+        return Object.freeze({
+          classification: 'CURRENT_PREOPEN_LEASE_READONLY_NOT_C_AUTHORITY',
+          leaseRows: Object.freeze(leaseRows),
+          lease,
+          checkedAt: new Date(now).toISOString(),
+          canRegister: false,
+          canIssue: false,
+          canStart: false,
+        });
+      } finally {
+        await db.close();
+      }
+    },
+    close: async () => {
+      used = true;
+      await db.close();
+    },
+  });
+}
+
 const fields = [
   'registration_ref',
   'revision',
