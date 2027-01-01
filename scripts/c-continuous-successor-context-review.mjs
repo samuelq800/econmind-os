@@ -488,7 +488,10 @@ export function verifyFreshBObservationReview(
     now,
   );
   need(
-    lease?.fencing_token === r.leaseFence &&
+    typeof lease?.ordinal === "string" &&
+      /^[1-9]\d{0,17}$/.test(lease.ordinal) &&
+      lease.ordinal !== "1" &&
+      lease.fencing_token === r.leaseFence &&
       lease.expiry === r.leaseExpiresAt &&
       leaseRows[1]?.[0]?.observed === r.observedAt,
     "EXACT_B_DUAL_READER_BINDING",
