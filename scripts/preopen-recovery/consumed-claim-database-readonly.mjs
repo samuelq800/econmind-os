@@ -1,6 +1,8 @@
 // Read-only query extension of the reviewed fixed discovery. No database
 // transport, ticket issuer, new role, or execution permission.
 import {discovery} from './plan.mjs';
+import { FIXED } from '../season1-dual-admin-atomic-import.mjs';
+import { boundedReadback } from '../preopen-first-epoch-native-issuer.mjs';
 const need=x=>{if(!x)throw Error('SUCCESSOR_DB_ABSENCE_HOLD')};
 const id=x=>typeof x==='string'&&/^[1-9][0-9]{0,15}$/.test(x);
 const tables=['preopen_epoch_registration','preopen_epoch_lease_fact','preopen_epoch_revocation','world_writer_lease','runtime_read_seat','world_command_execution_registration','command_submission','authoritative_event'];
@@ -27,3 +29,17 @@ export function requireFreshSuccessorDiscovery(rows,pin,now=Date.now()) {
 // The predicate above must also be evaluated under original World and
 // ticket-table lock in a separately reviewed protected transaction; this
 // read-only helper does not modify original compile() or supply write SQL.
+
+// Purpose-bound read-only actual provider transport, never called automatically.
+export async function collectActualSuccessorDiscovery(pin,token) {
+ need(pin&&id(pin.failedRun)&&typeof token==='string'&&token.length>0);
+ const sql=renderSuccessorDiscovery(pin.failedRun);
+ const response=await fetch('https://api.supabase.com/v1/projects/'+FIXED.projectRef+'/database/query',{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(11000),
+  headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+  body:JSON.stringify({query:sql,read_only:true})
+ });
+ const result=await boundedReadback(response);
+ need(result.outcome==='HTTP_OK');
+ return requireFreshSuccessorDiscovery(result.rows,pin,Date.now());
+}
