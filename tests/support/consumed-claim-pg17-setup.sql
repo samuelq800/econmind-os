@@ -1,4 +1,4 @@
-do $ begin if current_user<>'fixture_admin' or current_database()<>'postgres' or not (inet_server_addr()='127.0.0.1'::inet or inet_server_addr()<<= '172.16.0.0/12'::inet) or current_setting('server_version_num')::int not between 170000 and 179999 or to_regnamespace('world_v2') is not null then raise exception 'DISPOSABLE_NATIVE_FIXTURE_REQUIRED'; end if; end $;
+do $$ begin if current_user<>'fixture_admin' or current_database()<>'postgres' or not (inet_server_addr()='127.0.0.1'::inet or inet_server_addr()<<= '172.16.0.0/12'::inet) or current_setting('server_version_num')::int not between 170000 and 179999 or to_regnamespace('world_v2') is not null then raise exception 'DISPOSABLE_NATIVE_FIXTURE_REQUIRED'; end if; end $$;
 create role postgres login noinherit nosuperuser nocreaterole password 'fixture-password';
 create role world_v2_preopen_epoch_owner nologin noinherit nosuperuser;
 create schema world_v2 authorization postgres;
