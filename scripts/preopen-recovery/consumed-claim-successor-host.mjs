@@ -9,6 +9,7 @@ import {old,need,validateDispatch} from './evidence.mjs';
 import {successorParse} from './consumed-claim-successor-context.mjs';
 import {verifyOriginalClaimRecords,readOriginalClaimEnvelope} from './consumed-claim-original-host-readonly.mjs';
 import {sealWriterHandoff,openWriterHandoff,hostKeySha256} from '../preopen-ticket-encrypted-handoff-review.mjs';
+import {normalizeWriterJournal} from '../preopen-ticket-writer-observation-review.mjs';
 const enc=x=>Buffer.from(JSON.stringify(x)),sha=x=>createHash('sha256').update(x).digest('hex');
 const exact=(x,k)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join('|')===[...k].sort().join('|');
 const b64=x=>{need(typeof x==='string','SUCCESSOR_B64');const b=Buffer.from(x,'base64');need(b.toString('base64')===x,'SUCCESSOR_B64');return b};
@@ -20,6 +21,21 @@ function historical(a,oldManifest,oldArm){
  need(m.hostKeySha256===a.hostKeySha256&&m.typedTicketSha256===a.typedTicketSha256&&m.i.priorUnregisteredAttemptRunId===old.run&&m.i.osCommit===a.outer.failedOsCommit&&m.claimed!==a.claimed&&m.i.registrationRef!==a.i.registrationRef,'SUCCESSOR_OLD_BINDING');
  const pin={oldRun:old.run,failedRun:a.outer.failedRun,manifest:a.outer.failedManifest,claimed:m.claimed,typedTicket:m.typedTicketSha256,hostKeySha256:m.hostKeySha256,hostPublicKey:m.envelope.hostAttestation.hostPublicKey,intentExpiresAt:m.i.expiresAt};
  return {pin,arm};
+}
+// The exact writer observation schema and approved intent constrain holder/ref
+// to 256 ASCII bytes each. This is a byte bound, not a fabricated journal.
+export function successorBundleBound(oldManifest,oldArm,records){
+ const maxJournalBytes=978;
+ const b64len=n=>4*Math.ceil(n/3);
+ const n=Buffer.byteLength(JSON.stringify({oldManifest:'A'.repeat(b64len(oldManifest.length)),oldArm:'A'.repeat(b64len(oldArm.length)),predecessor:'A'.repeat(b64len(records.predecessor.length)),run:'A'.repeat(b64len(records.run.length)),intent:'A'.repeat(b64len(records.intent.length)),ready:'A'.repeat(b64len(records.ready.length)),journal:'A'.repeat(b64len(maxJournalBytes))}));
+ const gzipBound=n+(n>>>12)+(n>>>14)+(n>>>25)+64;
+ // Existing encrypted payload adds bounded fixed keys, time, signatures,
+ // challenge, sender and IV. Nested base64 expansion leaves this margin.
+ const proofBound=b64len(gzipBound)+1000;
+ const encryptedEnvelopeBound=b64len(proofBound)+1000;
+ const wireBound=b64len(encryptedEnvelopeBound)+1000;
+ need(gzipBound<=8192&&wireBound<=30000,'SUCCESSOR_PRECLAIM_SIZE');
+ return Object.freeze({maxJournalBytes,gzipBound,wireBound});
 }
 function checkedOld(a,oldManifest,oldArm,records){
  const {pin,arm}=historical(a,oldManifest,oldArm);
@@ -46,6 +62,7 @@ export function successorHost(mode,root,key,a,arm,oldManifest,oldArm,journal,now
  const historicalInput=historical(a,oldManifest,oldArm);
  const {records}=readOriginalClaimEnvelope(root,historicalInput.pin,historicalInput.arm);
  checkedOld(a,oldManifest,oldArm,records);
+ const size=successorBundleBound(oldManifest,oldArm,records);
  const name='successor-predecessor-'+old.run;
  const claim=sign(null,proof(a,arm,'claim',Buffer.alloc(0)),key);
  if(mode==='claim'){
@@ -61,7 +78,8 @@ export function successorHost(mode,root,key,a,arm,oldManifest,oldArm,journal,now
  need(verify(null,proof(a,arm,'durable',enc(claimedAt)),createPublicKey(key),b64(ready)),'SUCCESSOR_DURABLE');
  // No old raw signatures are published: they are contained only inside the
  // existing authenticated encrypted writer handoff, gzip bounded on both sides.
- need(Buffer.isBuffer(journal)&&journal.length>0&&journal.length<=8192,'SUCCESSOR_JOURNAL');
+ need(Buffer.isBuffer(journal)&&journal.length>0&&journal.length<=size.maxJournalBytes,'SUCCESSOR_JOURNAL');
+ normalizeWriterJournal(journal,{worldId:a.i.worldId,holderId:a.i.holderId,registrationRef:a.i.registrationRef});
  const bundle=enc({oldManifest:oldManifest.toString('base64'),oldArm:oldArm.toString('base64'),predecessor:records.predecessor.toString('base64'),run:records.run.toString('base64'),intent:records.intent.toString('base64'),ready:records.ready.toString('base64'),journal:journal.toString('base64')});
  need(bundle.length<=40000,'SUCCESSOR_BUNDLE');
  const zipped=gzipSync(bundle);need(zipped.length<=8192,'SUCCESSOR_BUNDLE');

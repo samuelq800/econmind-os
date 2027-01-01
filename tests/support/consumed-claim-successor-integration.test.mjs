@@ -6,7 +6,7 @@ import {fixed} from '../../scripts/preopen-ticket-native-review.mjs';
 import {old} from '../../scripts/preopen-recovery/evidence.mjs';
 import {createHandoffChallenge,hostKeySha256} from '../../scripts/preopen-ticket-encrypted-handoff-review.mjs';
 import {successorParse} from '../../scripts/preopen-recovery/consumed-claim-successor-context.mjs';
-import {successorHost,successorObserve} from '../../scripts/preopen-recovery/consumed-claim-successor-host.mjs';
+import {successorHost,successorObserve,successorBundleBound} from '../../scripts/preopen-recovery/consumed-claim-successor-host.mjs';
 const enc=x=>Buffer.from(JSON.stringify(x)),sha=x=>createHash('sha256').update(x).digest('hex'),h=x=>x.repeat(64),g=x=>x.repeat(40),now=Date.now();
 const keys=generateKeyPairSync('ed25519'),pub=keys.publicKey.export({type:'spki',format:'der'}).toString('base64'),hostKey=hostKeySha256(pub);
 const oldAt=now-1000,typed=h('b'),failedRun='4567';
@@ -21,6 +21,7 @@ function recovery(reg,osCommit,at){
 const original=recovery('FAILED_FIXTURE',g('d'),oldAt),oldManifest=Buffer.from(canonical(original));
 const oldH=createHandoffChallenge({runId:failedRun,intentSha256:sha(oldManifest),hostKeySha256:hostKey,expiresAt:new Date(oldAt+175000).toISOString()},oldAt),oldArm={armedAt:oldAt,challenge:oldH.challenge},oldArmBytes=enc(oldArm),proof=(kind,blob)=>enc({schema:'preopen-recovery-claim-v1',kind,manifest:sha(oldManifest),run:failedRun,predecessor:typed,arm:sha(oldArmBytes),blob:sha(blob)});
 const claim=sign(null,proof('claim',Buffer.alloc(0)),keys.privateKey),claimedAt=now-500,ready=enc({claimedAt,ready:sign(null,proof('durable',enc(claimedAt)),keys.privateKey).toString('base64')});
+const actualBound=successorBundleBound(Buffer.alloc(3944),Buffer.alloc(483),{predecessor:Buffer.alloc(64),run:Buffer.alloc(64),intent:Buffer.alloc(64),ready:Buffer.alloc(126)});assert.ok(actualBound.gzipBound<=8192&&actualBound.wireBound<=30000);assert.throws(()=>successorBundleBound(Buffer.alloc(20000),Buffer.alloc(1024),{predecessor:Buffer.alloc(64),run:Buffer.alloc(64),intent:Buffer.alloc(64),ready:Buffer.alloc(126)}));
 const next=recovery('SUCCESSOR_FIXTURE',g('e'),now);
 const outer={purpose:'RECOVER_CONSUMED_PREOPEN_CLAIM_SUCCESSOR_NO_START',recovery:next,recoverySha256:sha(canonical(next)),failedRun,failedJobId:'7654',failedOsCommit:original.envelope.intent.osCommit,failedManifest:sha(oldManifest),failedLogSha256:h('a'),oldArmSha256:sha(oldArmBytes),oldReadySha256:sha(ready),oldClaimSha256:sha(claim)};
 const body=canonical(outer),a=successorParse(body,sha(body),'8765',now);
@@ -31,7 +32,7 @@ for(const [n,b] of Object.entries({['predecessor-'+old.run]:claim,['run-'+failed
 const before=Object.fromEntries(fs.readdirSync(root).map(n=>[n,fs.readFileSync(path.join(root,n))]));
 const h1=createHandoffChallenge({runId:a.runId,intentSha256:a.manifest,hostKeySha256:hostKey,expiresAt:new Date(now+175000).toISOString()},now),arm={armedAt:now,challenge:h1.challenge};
 assert.equal(successorHost('claim',root,keys.privateKey,a,arm,oldManifest,oldArmBytes,null),'SUCCESSOR_CLAIM_DURABLE');
-const journal=Buffer.from('SYNTHETIC WRITER OBSERVATION'),wire=Buffer.from(successorHost('seal',root,keys.privateKey,a,arm,oldManifest,oldArmBytes,journal));
+const journal=enc({event:'PREOPEN_SESSION_AWAITING_REGISTRATION',worldId:a.i.worldId,holder:a.i.holderId,registrationRef:a.i.registrationRef,writerSession:{login:'world_v2_preopen_writer',effective_login:'world_v2_preopen_writer',auth:'scram-sha-256:world_v2_preopen_writer',login_oid:'123',session_pid:456,server_start:'2027-01-01 00:00:00+00',backend_start:'2027-01-01 00:00:01+00',read_only:'off'},clockStarted:false}),wire=Buffer.from(successorHost('seal',root,keys.privateKey,a,arm,oldManifest,oldArmBytes,journal));
 const consumed=new Set,o=successorObserve(a,arm,wire,h1.recipientPrivateKey,consumed);assert.ok(o.observation.journal.equals(journal));assert.throws(()=>successorObserve(a,arm,wire,h1.recipientPrivateKey,consumed));
 assert.throws(()=>successorHost('claim',root,keys.privateKey,a,arm,oldManifest,oldArmBytes,null),{code:'EEXIST'});assert.throws(()=>successorHost('seal',root,keys.privateKey,a,arm,oldManifest,oldArmBytes,journal),{code:'EEXIST'});
 const b=successorParse(body,sha(body),'8766',now),h2=createHandoffChallenge({runId:b.runId,intentSha256:b.manifest,hostKeySha256:hostKey,expiresAt:new Date(now+175000).toISOString()},now);
