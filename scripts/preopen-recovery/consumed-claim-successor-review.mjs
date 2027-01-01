@@ -46,7 +46,7 @@ export function reviewConsumedClaimSuccessor(pins, evidence, now=Date.now()) {
  // Stable across manifests/attempts; fresh intent must never open more slots
  // for the same consumed predecessor. Future implementation must persist wx
  // and independently lock the DB before rechecking. No actual claim here.
- const slot=digest(canonical({schema:'consumed-predecessor-successor-review-v1',oldRun,oldTypedTicket,target}));
+ const slot=digest(canonical({schema:'consumed-predecessor-successor-review-v1',oldRun,target}));
  const evidenceSha256=digest(canonical({pins,evidence}));
  return Object.freeze({classification:'CONSUMED_CLAIM_SUCCESSOR_REVIEW_ONLY',slot,evidenceSha256,canClaim:false,canIssue:false,canRegister:false,canStart:false});
 }
