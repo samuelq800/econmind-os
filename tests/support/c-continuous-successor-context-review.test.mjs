@@ -457,6 +457,17 @@ const leaseRows = [
 ];
 const dual = { pair, leaseRows };
 assert.equal(verifyFreshBObservationReview(m, live, now, { leaseRows }), true);
+const first = { ...common, acquired: common.renewed };
+denies(
+  () =>
+    verifyFreshBObservationReview(m, live, now, {
+      leaseRows: [
+        [{ ...first, ordinal: "1" }],
+        [{ ...first, observed: live.observedAt, revoked: false }],
+      ],
+    }),
+  /EXACT_B_DUAL_READER_BINDING/,
+);
 denies(
   () => verifyFreshBObservationReview(m, live, now),
   /EXISTING_B_DUAL_READER_REQUIRED/,

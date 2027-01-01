@@ -2,6 +2,8 @@ name: Continuous C successor context source review
 on:
   pull_request:
     paths:
+      - "scripts/preopen-recovery/session.mjs"
+      - "tests/support/current-preopen-lease-reader.test.mjs"
       - "scripts/c-continuous-successor-context-review.mjs"
       - "tests/support/c-continuous-successor-context-review.test.mjs"
       - ".github/workflows/continuous-c-successor-context-source-review.yml"
@@ -23,3 +25,5 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run pure source-only context tests using actual existing imports
         run: node tests/support/c-continuous-successor-context-review.test.mjs
+      - name: Run synthetic PREOPEN lease reader tests
+        run: node --experimental-test-module-mocks --test tests/support/current-preopen-lease-reader.test.mjs
