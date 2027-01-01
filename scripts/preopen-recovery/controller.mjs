@@ -1,6 +1,7 @@
 // Fixed protected entry. No imported executor accepting caller SQL, endpoints,
 // callbacks, preapproved results, a writer password or a replacement clock.
 import { beginRecoveryProgress } from './recovery-progress.mjs';
+import { assertHandoffWindow, recoveryHandoffError } from './handoff-window-review.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -69,20 +70,36 @@ async function publish(a, arm) {
 }
 async function receive(a, arm) {
   const branch = 'preopen-recovery/' + a.manifest + '/' + a.runId;
-  const ref = await waitForHandoffRef(
-    {
-      branch,
-      challengeExpiresAt: new Date(
-        Math.min(arm.armedAt + 100000, Date.parse(arm.challenge.expiresAt)),
-      ).toISOString(),
-      intentExpiresAt: a.i.expiresAt,
-    },
-    () => handoffGet(base + '/git/ref/heads/' + branch, e.GITHUB_TOKEN, true),
-  );
-  const file = await handoffGet(
-    base + '/contents/preopen-recovery.json?ref=' + ref.object.sha,
-    e.GITHUB_TOKEN,
-  );
+  const w = assertHandoffWindow(a, arm);
+  let ref;
+  try {
+    ref = await waitForHandoffRef(
+      {
+        branch,
+        challengeExpiresAt: w.pollChallengeExpiresAt,
+        intentExpiresAt: a.i.expiresAt,
+      },
+      () => handoffGet(base + '/git/ref/heads/' + branch, e.GITHUB_TOKEN, true,
+        Math.min(8000, w.cutoff - Date.now())),
+    );
+  } catch (error) {
+    if (Date.now() >= w.cutoff) throw Error('RECOVERY_HANDOFF_REF_TIMEOUT');
+    throw recoveryHandoffError('ref', error);
+  }
+  assertHandoffWindow(a, arm);
+  let file;
+  try {
+    file = await handoffGet(
+      base + '/contents/preopen-recovery.json?ref=' + ref.object.sha,
+      e.GITHUB_TOKEN,
+      false,
+      Math.min(8000, w.cutoff - Date.now()),
+    );
+  } catch (error) {
+    if (Date.now() >= w.cutoff) throw Error('RECOVERY_HANDOFF_WINDOW');
+    throw recoveryHandoffError('content', error);
+  }
+  assertHandoffWindow(a, arm);
   need(
     file.type === 'file' &&
       file.encoding === 'base64' &&
@@ -93,7 +110,11 @@ async function receive(a, arm) {
   );
   const raw = Buffer.from(file.content, 'base64');
   need(raw.length === file.size, 'HANDOFF_SIZE');
-  return verifyClaim(a, arm, raw);
+  try {
+    return verifyClaim(a, arm, raw);
+  } catch {
+    throw recoveryHandoffError('claim');
+  }
 }
 export function budget(a, arm, reserve, now = Date.now(), ticket = Infinity) {
   need(
