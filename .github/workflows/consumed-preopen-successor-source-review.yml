@@ -1,0 +1,52 @@
+name: Consumed PREOPEN successor source review
+on:
+  pull_request:
+    paths:
+      - 'scripts/preopen-recovery/consumed-claim-*.mjs'
+      - 'scripts/preopen-recovery-successor/**'
+      - '.github/workflows/recover-consumed-preopen-claim-successor.yml'
+      - '.github/workflows/consumed-preopen-successor-source-review.yml'
+      - 'tests/support/consumed-claim-*.mjs'
+      - 'tests/support/consumed-claim-*.sql'
+permissions:
+  contents: read
+jobs:
+  source-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      pg17:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture_admin
+          POSTGRES_PASSWORD: fixture-password
+          POSTGRES_DB: postgres
+        ports:
+          - 55484:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Import only, never invoke protected controller
+        run: |
+          node --input-type=module -e "await import('./scripts/preopen-recovery/consumed-claim-successor-controller.mjs'); await import('./scripts/preopen-recovery/consumed-claim-successor-host.mjs');"
+      - name: Run synthetic original and successor regression
+        run: |
+          node --test tests/support/preopen-handoff-window.test.mjs tests/support/preopen-progress.test.mjs tests/support/consumed-claim-*.test.mjs
+      - name: Isolated native PG17 restricted-role fixture
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '55484'
+          PGDATABASE: postgres
+          PGPASSWORD: fixture-password
+        run: |
+          psql -U fixture_admin -v ON_ERROR_STOP=1 -f tests/support/consumed-claim-pg17-setup.sql
+          psql -U postgres -v ON_ERROR_STOP=1 -f tests/support/consumed-claim-pg17-test.sql

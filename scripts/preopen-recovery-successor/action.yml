@@ -1,0 +1,5 @@
+name: Protected consumed PREOPEN claim successor
+description: Separate successor handoff, with existing protected environment and preserved historical claims
+runs:
+  using: node24
+  main: controller.mjs

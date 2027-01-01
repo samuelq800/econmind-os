@@ -1,0 +1,17 @@
+import {verifyOriginalClaimRecords} from '../../scripts/preopen-recovery/consumed-claim-original-host-readonly.mjs';
+import {createHash} from 'node:crypto';const sha=x=>createHash('sha256').update(x).digest('hex');const encode=x=>Buffer.from(JSON.stringify(x));
+import assert from 'node:assert/strict';import {generateKeyPairSync,sign} from 'node:crypto';
+const keys=generateKeyPairSync('ed25519'),rc=generateKeyPairSync('x25519');
+const der=keys.publicKey.export({format:'der',type:'spki'}),now=1700000000000;
+const h=x=>x.repeat(64);
+const pin={oldRun:'12',failedRun:'13',manifest:h('a'),claimed:h('b'),typedTicket:h('c'),hostKeySha256:sha(der),hostPublicKey:der.toString('base64'),intentExpiresAt:new Date(now+300000).toISOString()};
+const arm={challenge:{schema:'preopen-writer-handoff-challenge-v1',runId:'13',attempt:1,intentSha256:pin.manifest,hostKeySha256:pin.hostKeySha256,nonce:h('d'),recipientPublicKey:rc.publicKey.export({format:'der',type:'spki'}).toString('base64'),expiresAt:new Date(now+175000).toISOString()},armedAt:now};
+const proof=(kind,blob)=>encode({schema:'preopen-recovery-claim-v1',kind,manifest:pin.manifest,run:pin.failedRun,predecessor:pin.typedTicket,arm:sha(encode(arm)),blob:sha(blob)});
+const claim=sign(null,proof('claim',Buffer.alloc(0)),keys.privateKey),claimedAt=now+3000;
+const ready=encode({claimedAt,ready:sign(null,proof('durable',encode(claimedAt)),keys.privateKey).toString('base64')});
+const records={predecessor:claim,run:Buffer.from(claim),intent:Buffer.from(claim),ready,spentAbsent:true};
+assert.equal(verifyOriginalClaimRecords(pin,arm,records).canClaim,false);
+for (const v of [{...records,spentAbsent:false},{...records,run:Buffer.alloc(64)},{...records,ready:encode({claimedAt:now+55000,ready:'x'})},{...records,ready:encode({claimedAt,ready:Buffer.alloc(64).toString('base64')})}])assert.throws(()=>verifyOriginalClaimRecords(pin,arm,v),/SUCCESSOR_ORIGINAL_CLAIM_HOLD/);
+assert.throws(()=>verifyOriginalClaimRecords({...pin,typedTicket:h('e')},arm,records),/SUCCESSOR_ORIGINAL_CLAIM_HOLD/);
+assert.throws(()=>verifyOriginalClaimRecords(pin,{...arm,challenge:{...arm.challenge,runId:'14'}},records),/SUCCESSOR_ORIGINAL_CLAIM_HOLD/);
+console.log('ORIGINAL_CLAIM_SIGNATURE_TEST_ONLY_PASS 7');
