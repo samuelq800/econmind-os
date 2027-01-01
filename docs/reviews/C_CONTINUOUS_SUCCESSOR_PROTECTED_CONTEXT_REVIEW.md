@@ -43,10 +43,16 @@ verifiers/custody and actual B live predecessor still required.
    original-register+review+verifier digests, complete WORK scope approval,
    WAGE ten function pins, full STAGE/role/trigger/catalog pins, actual source
    revision, exact source inventory and current source review heads, bounded
-   expiry and execution budget. Exclude `nativeManifest` from the inner pins.
-   Compute inner SHA, pass only that as #416.nativemanifest pin. Render one
-   bound SQL transaction with inner SHA; outer canonical manifest contains
-   intent + intentSha256 + boundSqlSha256. Scope-independent native approval
+   expiry and execution budget. Exclude both renderer-added fields
+   `nativeIntentSha256` and `nativeIntentCanonical`, as well as legacy
+   `nativeManifest`, from the inner pins. Compute the official canonical
+   INNER bytes and SHA. Pass both to #416, whose SQL hashes those bytes and
+   requires its parsed inner pins, World and registration to equal the SQL
+   inputs. Render one exact SQL transaction with those fields; outer canonical
+   manifest contains intent + intentSha256 + boundSqlSha256. The outer digest
+   stays outside the SQL, avoiding a digest cycle. The source-only
+   `verifyBoundTransactionReview` compares exact SQL bytes without execution.
+   Scope-independent native approval
    validates outer SHA/title. This avoids circular hash dependency and prevents
    changed SQL/data after approval. Do not print raw source payloads, signatures,
    credentials, or actual evidence contents. No manifest is created now.

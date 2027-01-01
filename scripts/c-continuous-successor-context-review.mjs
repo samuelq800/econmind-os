@@ -170,7 +170,8 @@ export function parseContinuousSuccessorReview(
     ]),
     "INTENT_SHAPE",
   );
-  need(sha(canonical(i)) === m.intentSha256, "INNER_DIGEST");
+  const innerCanonical = canonical(i);
+  need(sha(innerCanonical) === m.intentSha256, "INNER_DIGEST");
   need(
     git(i.osCommit) &&
       git(i.worldCommit) &&
@@ -237,7 +238,8 @@ export function parseContinuousSuccessorReview(
     "PRIOR_B_BINDING",
   );
   const p = i.pins;
-  // NativeManifest is forbidden inside intent; see buildReviewPins.
+  // Both renderer-added inner binding fields and the legacy nativeManifest
+  // are forbidden inside intent.pins; see buildReviewPins.
   need(
     shape(p, [...PIN, "sourceRevision", "industryCount", "familyVerifiers"]) &&
       PIN.every((k) => dig(p[k])) &&
@@ -286,14 +288,36 @@ export function parseContinuousSuccessorReview(
     );
   }
   const f = immutable(m);
-  parsed.set(f, digest);
+  parsed.set(f, Object.freeze({ outerDigest: digest, innerCanonical }));
   return f;
 }
-/** Native renderer passes this exact inner intent SHA to #416; outer digest
- * remains the separately verified approval for the bound transaction. */
+/** #416 receives exact INNER canonical bytes + SHA, not outer digest.
+ * The existing native approval binds the outer manifest's inner and SQL SHA. */
 export function buildReviewPins(m) {
   need(parsed.has(m), "PARSED_MANIFEST_REQUIRED");
-  return immutable({ ...m.intent.pins, nativeManifest: m.intentSha256 });
+  return immutable({
+    ...m.intent.pins,
+    nativeIntentSha256: m.intentSha256,
+    nativeIntentCanonical: parsed.get(m).innerCanonical,
+  });
+}
+/** Source-only byte check. Actual protected renderer must compare the exact
+ * SQL it would submit against the independently approved OUTER boundSqlSha256.
+ * No SQL execution, no authorization and no digest self-reference. */
+export function verifyBoundTransactionReview(m, digest, sqlBytes) {
+  need(parsed.get(m)?.outerDigest === digest, "PARSED_OUTER_DIGEST_REQUIRED");
+  need(
+    Buffer.isBuffer(sqlBytes) &&
+      sqlBytes.length > 0 &&
+      sha(sqlBytes) === m.boundSqlSha256,
+    "EXACT_BOUND_TRANSACTION_SHA",
+  );
+  return Object.freeze({
+    classification: "SOURCE_ONLY_BOUND_SQL_BYTES_REVIEW",
+    canRegister: false,
+    canIssue: false,
+    canStart: false,
+  });
 }
 /** Prior B is a COMPLETED run of its own workflow, never the old C original
  * registrar or the earlier failed PREOPEN attempt. Existing approval verifier
@@ -527,7 +551,7 @@ export function verifyNativeContextReview(
     verifySeason1NativeApproval = officialNativeApproval,
   },
 ) {
-  need(parsed.get(m) === digest, "PARSED_OUTER_DIGEST_REQUIRED");
+  need(parsed.get(m)?.outerDigest === digest, "PARSED_OUTER_DIGEST_REQUIRED");
   need(
     [
       validateProtection,

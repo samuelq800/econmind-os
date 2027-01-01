@@ -16,6 +16,7 @@ import { pair } from "../../scripts/preopen-recovery/session.mjs";
 import {
   parseContinuousSuccessorReview,
   buildReviewPins,
+  verifyBoundTransactionReview,
   verifyCompletedBReview,
   verifyFreshBObservationReview,
   verifyNativeContextReview,
@@ -172,6 +173,18 @@ const intent = {
     ]),
   ),
 };
+function fixtureBoundSql(i) {
+  const nativeIntentCanonical = canonical(i);
+  return Buffer.from(
+    "SYNTHETIC REVIEW-ONLY SQL " +
+      canonical({
+        ...i.pins,
+        nativeIntentCanonical,
+        nativeIntentSha256: sha(nativeIntentCanonical),
+      }),
+    "utf8",
+  );
+}
 function outer(i) {
   const inner = sha(canonical(i));
   return {
@@ -179,7 +192,7 @@ function outer(i) {
     purpose: "REGISTER_WORLD_SEASON1_NATIVE_CONTINUOUS_SUCCESSOR_NO_START",
     intent: i,
     intentSha256: inner,
-    boundSqlSha256: sha("SYNTHETIC REVIEW-ONLY SQL " + inner),
+    boundSqlSha256: sha(fixtureBoundSql(i)),
   };
 }
 function parsed(o) {
@@ -215,14 +228,56 @@ const natives = {
     };
   },
 };
-assert.equal(buildReviewPins(m).nativeManifest, o.intentSha256);
-assert.notEqual(o.intentSha256, digest);
+const reviewPins = buildReviewPins(m);
+assert.equal(reviewPins.nativeIntentSha256, o.intentSha256);
+assert.equal(reviewPins.nativeIntentCanonical, canonical(m.intent));
+assert.equal(
+  sha(reviewPins.nativeIntentCanonical),
+  reviewPins.nativeIntentSha256,
+);
+assert.deepEqual(
+  JSON.parse(reviewPins.nativeIntentCanonical).pins,
+  m.intent.pins,
+);
+assert.equal(Object.hasOwn(reviewPins, "nativeManifest"), false);
+assert.notEqual(reviewPins.nativeIntentSha256, digest);
+assert.equal(fixtureBoundSql(intent).includes(digest), false);
+assert.equal(
+  verifyBoundTransactionReview(m, digest, fixtureBoundSql(intent)).canRegister,
+  false,
+);
 let negative = 0;
 const denies = (fn, pattern) => {
   assert.throws(fn, pattern);
   negative++;
 };
 denies(() => parsed({ ...o, intentSha256: H("f") }), /INNER_DIGEST/);
+denies(
+  () =>
+    verifyBoundTransactionReview(
+      m,
+      digest,
+      Buffer.concat([fixtureBoundSql(intent), Buffer.from(" ")]),
+    ),
+  /EXACT_BOUND_TRANSACTION_SHA/,
+);
+denies(
+  () =>
+    verifyBoundTransactionReview(m, o.intentSha256, fixtureBoundSql(intent)),
+  /PARSED_OUTER_DIGEST_REQUIRED/,
+);
+denies(
+  () => verifyBoundTransactionReview(o, digest, fixtureBoundSql(intent)),
+  /PARSED_OUTER_DIGEST_REQUIRED/,
+);
+for (const field of ["nativeIntentSha256", "nativeIntentCanonical"]) {
+  denies(() => {
+    const x = structuredClone(intent);
+    x.pins[field] = H("a");
+    return parsed(outer(x));
+  }, /EXACT_416_PINS/);
+}
+
 denies(
   () =>
     parseContinuousSuccessorReview(canonical(o), H("a"), { canonical, now }),
@@ -509,6 +564,17 @@ const protectedCtx = {
 assert.equal(
   verifyNativeContextReview(m, digest, protectedCtx).canStart,
   false,
+);
+const changedOuter = { ...o, boundSqlSha256: H("f") };
+const changedParsed = parsed(changedOuter);
+denies(
+  () =>
+    verifyNativeContextReview(
+      changedParsed,
+      sha(canonical(changedOuter)),
+      protectedCtx,
+    ),
+  /CURRENT_EXACT_MAIN_RUN/,
 );
 denies(
   () => verifyNativeContextReview(m, digest, { ...ctx, worldMain: G("d") }),
