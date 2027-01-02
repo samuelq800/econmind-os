@@ -1,0 +1,93 @@
+{
+  "scope": "TEST_ONLY_PGLITE",
+  "approved": {
+    "decisionRef": "TEST_ONLY_WITNESS",
+    "worldId": "WORLD_TEST_ONLY_CAP_ADAPTER_01",
+    "commandId": "COMMAND_TEST_ONLY_MANUAL",
+    "commandFingerprint": "sha256:6b14527cddd6a53dda479404680d2ee280efff367ebd6e6a569d88ac7d455587",
+    "beforeVersion": "0",
+    "beforeSequence": "0",
+    "simTime": "16000"
+  },
+  "response": {
+    "status": "OBSERVED",
+    "result": {
+      "schemaVersion": "season1-pilot-economic-witness-v1",
+      "classification": "PILOT_RESULT_ONLY_NOT_CURRENT_LEDGER_OR_APPROVAL",
+      "decisionRef": "TEST_ONLY_WITNESS",
+      "worldId": "WORLD_TEST_ONLY_CAP_ADAPTER_01",
+      "countryId": "COUNTRY_70",
+      "commandId": "COMMAND_TEST_ONLY_MANUAL",
+      "commandFingerprint": "sha256:6b14527cddd6a53dda479404680d2ee280efff367ebd6e6a569d88ac7d455587",
+      "eventId": "EVENT_COMMAND_TEST_ONLY_MANUAL_CAPITAL",
+      "eventFingerprint": "sha256:70f19de3fc5de168c3a5e56707c548570ce42f6535c6a4543a1d06f158fd3168",
+      "eventSequence": "1",
+      "worldVersionBefore": "0",
+      "worldVersionAfter": "1",
+      "simTime": "16000",
+      "metrics": [
+        {
+          "key": "POLITICAL_CAPITAL.FISCAL_REFORM",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "11.5",
+          "delta": "-2.75",
+          "after": "8.75"
+        },
+        {
+          "key": "POLITICAL_CAPITAL.INDUSTRIAL_STRATEGY",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "6.25",
+          "delta": "2.75",
+          "after": "9"
+        },
+        {
+          "key": "POLITICAL_CAPITAL.TRADE_NEGOTIATIONS",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "4",
+          "delta": "0",
+          "after": "4"
+        },
+        {
+          "key": "POLITICAL_CAPITAL.SOCIAL_REFORM_PROTECTION",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "5",
+          "delta": "0",
+          "after": "5"
+        },
+        {
+          "key": "POLITICAL_CAPITAL.STRATEGIC_PROJECT_SUPPORT",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "3",
+          "delta": "0",
+          "after": "3"
+        },
+        {
+          "key": "POLITICAL_CAPITAL.CRISIS_RESPONSE",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "2",
+          "delta": "0",
+          "after": "2"
+        },
+        {
+          "key": "POLITICAL_CAPITAL.UNALLOCATED_CRISIS_RESERVE",
+          "unit": "political_capital",
+          "status": "EXACT_CHANGE",
+          "before": "6.25",
+          "delta": "0",
+          "after": "6.25"
+        }
+      ],
+      "financialPostingCount": 0,
+      "inventoryPostingCount": 0
+    }
+  },
+  "expired": {
+    "status": "FORBIDDEN"
+  }
+}
