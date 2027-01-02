@@ -440,10 +440,15 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
       - name: Exercise Season 1 migration and permissions in disposable PostgreSQL
         env:
           PGPASSWORD: disposable-test-only
-        run: psql -h localhost -U postgres -d season1_test -f scripts/test-season1-my-team.sql
+        run: |
+          psql -h localhost -U postgres -d season1_test -f scripts/test-season1-my-team.sql
+          node scripts/test-season1-last-seat-concurrency.mjs
 
   season1-lifecycle-database:
     runs-on: ubuntu-latest
