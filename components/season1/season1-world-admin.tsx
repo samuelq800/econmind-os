@@ -415,8 +415,9 @@ function WorldWorkspace({ platformAdmin }: { platformAdmin: boolean }) {
             )}
             {position.section === "access" && (
               <AccessStatus
+                key={data.readAt}
                 data={data}
-                platformAdmin={platformAdmin}
+                platformAdmin={platformAdmin && loadState === "ready"}
                 prepare={prepare}
               />
             )}
